@@ -4,6 +4,30 @@ Plataforma web de catálogo cinematográfico basada en microservicios, ingesta a
 
 ---
 
+## Estructura del repositorio
+
+```text
+Starflix/
+├── frontend/          # SPA React servida por Nginx
+├── services/          # Microservicios FastAPI y librería compartida
+│   ├── shared/
+│   ├── api-gateway/
+│   ├── catalog-service/
+│   ├── interaction-service/
+│   ├── interaction-worker/
+│   ├── recommendation-service/
+│   ├── cleaning-service/
+│   └── ai-service/
+├── infra/             # Docker Compose, redes y volúmenes
+├── dataset/           # Datos semilla e inicialización de MongoDB
+├── tests/             # Pruebas de integración, aislamiento y carga
+└── docs/              # Documentación de arquitectura
+```
+
+Cada directorio de servicio incluye su propio `README.md` con responsabilidad, contratos y dependencias.
+
+---
+
 ## Estructura del Sistema
 
 * **Frontend**: Cliente web (interfaz de usuario).
@@ -27,6 +51,7 @@ El detalle de la ingeniería del sistema se encuentra documentado en la carpeta 
 * [Visión general de arquitectura y diagrama](docs/README.md)
 * [Requerimientos y flujo](docs/requerimientos-y-flujo.md)
 * [Componentes](docs/componentes.md)
+* [Sistema de diseño del frontend](docs/frontend.md)
 * [Notas y propuestas](docs/notas-y-propuestas.md)
 
 ---
