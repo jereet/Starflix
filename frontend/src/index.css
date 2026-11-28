@@ -1,0 +1,95 @@
+@import "tailwindcss";
+
+@theme {
+  --color-starflix-bg: #1E1E1E;
+  --color-starflix-accent: #732EE1;
+  --color-starflix-text: #D8D8D8;
+  --color-starflix-muted: #656565;
+  --color-starflix-surface: color-mix(in srgb, #D8D8D8 6%, #1E1E1E);
+  --color-starflix-border: color-mix(in srgb, #656565 40%, transparent);
+  --color-starflix-text-secondary: rgba(216, 216, 216, 0.75);
+
+  --font-sans: 'Inter Variable', system-ui, "Segoe UI", sans-serif;
+  --font-display: 'Inter Variable', system-ui, "Segoe UI", sans-serif;
+}
+
+:root {
+  --color-bg: #1E1E1E;
+  --color-accent: #732EE1;
+  --color-text: #D8D8D8;
+  --color-muted: #656565;
+  --surface-elevated: color-mix(in srgb, #D8D8D8 6%, #1E1E1E);
+  --border-subtle: color-mix(in srgb, #656565 40%, transparent);
+  --text-secondary: rgba(216, 216, 216, 0.75);
+
+  color-scheme: dark;
+}
+
+body {
+  margin: 0;
+  background-color: var(--color-bg);
+  color: var(--color-text);
+  font-family: 'Inter Variable', system-ui, "Segoe UI", sans-serif;
+  min-height: 100vh;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+/* Typography styles according to design.md D11.3 */
+.font-display-title {
+  text-transform: uppercase;
+  font-weight: 800;
+  letter-spacing: -0.01em;
+  line-height: 0.95;
+  font-size: clamp(2.75rem, 6vw, 4.5rem);
+}
+
+.font-page-title {
+  font-size: 2.25rem;
+  font-weight: 700;
+  line-height: 1.2;
+}
+
+.font-section-title {
+  font-size: 1.75rem;
+  font-weight: 700;
+  line-height: 1.25;
+}
+
+.font-card-title {
+  font-size: 1rem;
+  font-weight: 600;
+  line-height: 1.35;
+}
+
+.font-body {
+  font-size: 1rem;
+  line-height: 1.6;
+}
+
+.font-metadata {
+  font-size: 0.875rem;
+  color: var(--text-secondary);
+  font-variant-numeric: tabular-nums;
+}
+
+.font-eyebrow {
+  font-size: 0.8125rem;
+  text-transform: uppercase;
+  letter-spacing: 0.18em;
+  font-weight: 600;
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Shell & Container according to D11.4 */
+.starflix-container {
+  width: 100%;
+  max-width: 1680px;
+  margin-left: auto;
+  margin-right: auto;
+  padding-left: clamp(1rem, 4vw, 4rem);
+  padding-right: clamp(1rem, 4vw, 4rem);
+}

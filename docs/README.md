@@ -46,4 +46,5 @@ Visión general y diseño de componentes de la plataforma Starflix (DCIC-Flix26)
 
 * [Requerimientos y flujo](requerimientos-y-flujo.md): Mapeo de flujos técnicos asociados a cada requerimiento del sistema.
 * [Componentes](componentes.md): Detalle y responsabilidades de cada microservicio, cliente, broker y repositorios.
+* [Sistema de diseño del frontend](frontend.md): Tokens, tipografía, espaciado, componentes base, breakpoints, estados y criterios de adaptación de las referencias visuales.
 * [Notas y propuestas](notas-y-propuestas.md): Consideraciones y propuestas técnicas del equipo.
