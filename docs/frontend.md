@@ -16,8 +16,8 @@ Documento de referencia para construir y revisar pantallas de Starflix sin inven
 | `frontend/src/index.css` | Tokens de color y tipografía (`@theme`), clases tipográficas, `.starflix-container`, fondo global. |
 | `frontend/src/components/layout/AppShell.tsx` | Shell: header, `main` y footer. |
 | `frontend/src/components/layout/Header.tsx` | Header sticky, navegación, pill de usuario y menú móvil. |
-| `frontend/src/components/layout/Footer.tsx` | Footer de tres columnas y barra inferior. |
-| `frontend/src/pages/*.tsx` | Composiciones de home, exploración, detalle, auditoría y 404. |
+| `frontend/src/components/layout/Footer.tsx` | Footer compacto con marca y copyright. |
+| `frontend/src/pages/*.tsx` | Composiciones de home, exploración, detalle y 404. |
 | `openspec/changes/build-starflix-platform/design.md` | Decisiones D11 (referencias, tokens, tipografía, layout, componentes, accesibilidad). |
 
 > Si se cambia un token, se actualiza `index.css` **y** este documento en el mismo cambio. Las recetas de clases de este documento son copiables tal cual.
@@ -145,7 +145,7 @@ Base de 4 px (escala Tailwind). Pasos usados:
 | `5` | 20 | Padding de metric cards. |
 | `6` | 24 | Gap de grillas, padding de tarjetas/tiles. |
 | `8` | 32 | Separación entre bloques, `py` de página móvil. |
-| `10` | 40 | Gap del detalle y padding de página de auditoría. |
+| `10` | 40 | Gap del detalle. |
 | `12` | 48 | `py` de sección móvil, `py` de página desktop. |
 | `16` | 64 | `py` de sección desktop, hero móvil. |
 | `24` | 96 | Hero desktop / 404. |
@@ -154,7 +154,7 @@ No se usan valores fuera de la escala salvo las medidas de componente documentad
 
 ### 5.2 Ritmo vertical
 
-- Página: `py-8 md:py-12` (32/48 px). Auditoría: `py-10`.
+- Página: `py-8 md:py-12` (32/48 px).
 - Sección: `py-12 md:py-16` (48/64 px).
 - Encabezado de sección → contenido: `mb-8` (32 px).
 - Título → subtítulo: `mb-2` (8 px).
@@ -182,7 +182,7 @@ Toda sección de página usa `.starflix-container`. El header y el footer tambi�
 | Header | `h-[64px] md:h-[88px]`, sticky, `z-50`, fondo `#1E1E1E`. |
 | Header al hacer scroll (>10 px) | Borde inferior `#656565/40` + `shadow-lg`. |
 | `main` | `flex-1`, `id="main-content"`. |
-| Footer | `border-t #656565/30`, `py-8 md:py-12`, `mt-auto`. |
+| Footer | `border-t #656565/30`, `py-8 md:py-10`, `mt-auto`. |
 | Página | `min-h-screen flex flex-col`. |
 
 ### 5.5 Hero y backdrop
@@ -200,9 +200,7 @@ Toda sección de página usa `.starflix-container`. El header y el footer tambi�
 |---|---|---|---|
 | Posters | `grid-cols-2 sm:grid-cols-3 md:grid-cols-4 xl:grid-cols-5 2xl:grid-cols-6` | `gap-6` (24 px) | Poster `aspect-[2/3]`, radio 12 px. |
 | Tiles de género | `grid-cols-1 sm:grid-cols-2 lg:grid-cols-4` | `gap-6` | Altura mínima 140 px. |
-| Métricas de auditoría | `grid-cols-1 sm:grid-cols-3` | `gap-6` | Tarjetas `p-5`. |
 | Detalle | `grid-cols-1 md:grid-cols-3` | `gap-10` | Contenido `md:col-span-2`, sidebar 1 columna. |
-| Footer | `grid-cols-1 md:grid-cols-3` | `gap-8` | — |
 
 ### 5.7 Radios, bordes y sombras
 
@@ -343,30 +341,14 @@ Con enlace “Ver todo →” a la derecha, el enlace es fantasma y se alinea al
 - Glow decorativo de 96 px con `blur-2xl` (40 px) en la esquina superior derecha.
 - Enlaza a `/movies?genre=...` con el género codificado en la URL.
 
-### 7.7 MetricCard (auditoría)
-
-```tsx
-<div className="p-5 rounded-xl bg-starflix-surface border border-starflix-border">
-  <span className="text-xs text-starflix-text-secondary uppercase font-semibold">Etiqueta</span>
-  <p className="text-2xl font-bold text-starflix-text mt-1 tabular-nums">4.812</p>
-  <div className="flex items-center gap-1 text-xs text-emerald-400 mt-2">
-    <CheckCircle2 className="w-3.5 h-3.5" /> Detalle
-  </div>
-</div>
-```
-
-- Número en `2xl` (24 px), bold, `tabular-nums`.
-- El acento se usa solo cuando la métrica es la principal (p. ej. inferencias LLM).
-- El color de estado va en la línea de detalle, no en el número.
-
-### 7.8 InfoCard (ficha técnica)
+### 7.7 InfoCard (ficha técnica)
 
 - `p-6 rounded-xl bg-starflix-surface border border-starflix-border`.
 - Título `font-card-title text-sm uppercase font-bold`.
 - Filas `text-xs` con `border-b border-starflix-muted/20`; etiqueta en `#D8D8D8` al 75 %, valor en `#D8D8D8`.
 - En mobile se apila debajo del contenido principal.
 
-### 7.9 UserMenu pill
+### 7.8 UserMenu pill
 
 - Pill `px-3 py-1.5 rounded-full bg-starflix-surface border border-starflix-border text-xs`.
 - Avatar de 24 px con `bg-starflix-accent/30` e icono `User` de 14 px.
@@ -374,24 +356,22 @@ Con enlace “Ver todo →” a la derecha, el enlace es fantasma y se alinea al
 - Chevron de 14 px en `#656565`.
 - Foco visible con anillo de 2 px en acento. El menú desplegable debe ser navegable por teclado y cerrarse con `Escape`.
 
-### 7.10 Header
+### 7.9 Header
 
 - Sticky, `z-50`, fondo `#1E1E1E`, altura 64/88 px.
 - Nav desktop: enlaces `text-sm font-semibold`; activo con subrayado de 2 px en acento; inactivo al 75 %.
 - Nav mobile: panel debajo del header, ítems `px-4 py-2.5 rounded text-sm font-semibold`; activo con fondo acento.
 - Enlace “Saltar al contenido” visible solo con foco.
-- Logo: cuadrado de 32 px con `bg-starflix-accent`, icono `Film` blanco y wordmark `Starflix` (la parte “flix” en acento).
+- Logo: imagen `logo.png` (28/44 px de alto) y wordmark `Starflix` (la parte “flix” en acento).
 
-### 7.11 Footer
+### 7.10 Footer
 
-- `border-t border-starflix-muted/30`, `py-8 md:py-12`.
-- Logo del footer: cuadrado de 28 px (`w-7 h-7`), icono `Film` de 16 px y wordmark `text-xl`.
-- Tres columnas en desktop: marca + descripción, navegación, estado de plataforma.
-- Títulos de columna: `text-xs uppercase tracking-wider text-starflix-text-secondary font-semibold`.
-- Enlaces: `text-xs text-starflix-text-secondary hover:text-starflix-text`.
-- Barra inferior: `text-xs text-starflix-muted`, separada por `border-t border-starflix-muted/20`.
+- `border-t border-starflix-muted/30`, `py-8 md:py-10`.
+- Una sola fila: marca a la izquierda y copyright a la derecha (`flex items-center justify-between gap-4`).
+- Logo del footer: imagen `logo.png` de 28 px (`h-7`) y wordmark `text-xl`.
+- Copyright: `text-[11px] sm:text-xs text-starflix-muted text-right leading-tight`.
 
-### 7.12 Hero, eyebrow y fila de metadatos
+### 7.11 Hero, eyebrow y fila de metadatos
 
 - Eyebrow: `font-eyebrow px-3 py-1 rounded bg-starflix-accent/20 border border-starflix-accent/40 text-starflix-text`, con icono de 14 px en acento.
 - Título: `.font-display-title`.
@@ -400,20 +380,20 @@ Con enlace “Ver todo →” a la derecha, el enlace es fantasma y se alinea al
 - Sinopsis: `.font-body text-sm md:text-base text-starflix-text/80 line-clamp-3`.
 - CTAs: primario “Ver ficha” y secundario “Explorar catálogo” (o “Ver reseñas” según el contexto).
 
-### 7.13 Badge
+### 7.12 Badge
 
 - Solo cuando el dato existe: `NEW`, clasificación por edad, calidad o rating.
 - Contorno o fondo de acento según el caso; altura y radio de chip.
 - Prohibido inventar `NEW`, `4K`, `HDR` o clasificaciones si el dataset no los provee.
 
-### 7.14 Carousel
+### 7.13 Carousel
 
 - Controles anterior/siguiente de 44 px, indicador numérico y barras.
 - Navegación por teclado; sin autoplay por defecto.
 - Si se habilita autoplay: 8 s, se pausa al interactuar y se desactiva con `prefers-reduced-motion`.
 - Controles en acento; el resto en tokens.
 
-### 7.15 Feedback
+### 7.14 Feedback
 
 | Componente | Receta | Estado |
 |---|---|---|
@@ -503,12 +483,11 @@ Referencias: `docs/imgs_ejemplo/inicio.png`, `docs/imgs_ejemplo/movies.png` y `d
 | Acento de la referencia | Acento **violeta `#732EE1`** | Identidad propia de Starflix. |
 | Densidad y cantidad de columnas de la referencia | Contenedor de 1680 px y grilla 2/3/4/5/6 | Adaptación al viewport y al tamaño real del catálogo. |
 | Hero con carrusel | Hero estático en la implementación actual; carrusel especificado para cuando haya datos | No autoplay sin contenido real; el carrusel se habilita con el riel de destacados. |
-| Footer de la referencia | Footer de tres columnas con navegación, estado y nota legal | Simplicidad y alcance del producto. |
-| Pantalla de auditoría | Sin referencia directa; reutiliza el mismo lenguaje visual | La auditoría es una vista interna del sistema. |
+| Footer de la referencia | Footer compacto con marca y copyright | Simplicidad y alcance del producto. |
 
 ## 12. Cómo construir una pantalla nueva
 
-1. **Elegir la ruta y el shell**: toda pantalla pública vive dentro de `AppShell` (`Header` + `main` + `Footer`). La auditoría no se enlaza en la navegación principal del header; puede aparecer como enlace terciario en el footer.
+1. **Elegir la ruta y el shell**: toda pantalla pública vive dentro de `AppShell` (`Header` + `main` + `Footer`).
 2. **Abrir con `.starflix-container`** y aplicar el ritmo de página (`py-8 md:py-12`) o de sección (`py-12 md:py-16`).
 3. **Elegir la jerarquía tipográfica**: un `.font-page-title`, secciones con `.font-section-title`, tarjetas con `.font-card-title`, cuerpo con `.font-body`, metadatos con `.font-metadata`.
 4. **Usar solo tokens**: `bg-starflix-bg`, `bg-starflix-surface`, `text-starflix-text`, `text-starflix-text-secondary`, `text-starflix-muted`, `bg-starflix-accent`, `border-starflix-border`. Las variantes de opacidad permitidas están en §3.3.
@@ -568,7 +547,7 @@ export function NuevaPagina() {
 ## 14. Pendientes conocidos
 
 - Las páginas usan clases arbitrarias (`bg-[#732EE1]`) en lugar de las utilidades semánticas; migrar al tocar cada archivo.
-- Las etiquetas de `MetricCard`, `InfoCard` y `Footer` usan `#656565`; migrar a `text-starflix-text-secondary` para cumplir AA.
+- Las etiquetas de `InfoCard` y el copyright del `Footer` usan `#656565`; migrar a `text-starflix-text-secondary` para cumplir AA.
 - Algunas vistas sobreescriben tamaños de `.font-page-title`, `.font-section-title` y `.font-display-title` (`text-2xl`, `text-3xl`, `text-5xl`, `text-7xl`); para pantallas nuevas usar la escala de §4.2 y corregir al tocar cada vista.
 - El botón hamburguesa (40 px) y el pill de usuario (36 px) no alcanzan el área táctil de 44 px; ampliarla sin cambiar su altura visual.
 - `Header` usa `animate-fadeIn`, que no está definido en `index.css`; definir la animación o reemplazarla por una transición documentada.

@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react'
 import { NavLink, Link } from 'react-router-dom'
-import { Film, User, ChevronDown, Menu, X } from 'lucide-react'
+import { User, ChevronDown, Menu, X } from 'lucide-react'
+import { BrandLogo } from './BrandLogo'
 
 export const Header: React.FC = () => {
   const [isScrolled, setIsScrolled] = useState(false)
@@ -39,14 +40,9 @@ export const Header: React.FC = () => {
         <div className="flex items-center gap-8 md:gap-12">
           <Link
             to="/"
-            className="flex items-center gap-2 text-xl md:text-2xl font-black tracking-wider text-[#D8D8D8] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#732EE1] rounded px-1"
+            className="flex items-center focus:outline-none focus-visible:ring-2 focus-visible:ring-[#732EE1] rounded px-1"
           >
-            <div className="w-8 h-8 rounded bg-[#732EE1] flex items-center justify-center text-white shadow-md">
-              <Film className="w-5 h-5 text-white" aria-hidden="true" />
-            </div>
-            <span className="font-extrabold uppercase tracking-tight">
-              Star<span className="text-[#732EE1]">flix</span>
-            </span>
+            <BrandLogo size="md" />
           </Link>
 
           <nav className="hidden md:flex items-center gap-8" aria-label="Navegación principal">

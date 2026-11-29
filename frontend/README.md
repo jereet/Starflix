@@ -12,7 +12,7 @@ SPA del catálogo Starflix, servida por Nginx. Es la única interfaz publicada a
 
 ## Responsabilidad
 
-- Renderizar la home, la exploración, la ficha de película y la vista de auditoría.
+- Renderizar la home, la exploración y la ficha de película.
 - Consumir exclusivamente el `api-gateway` bajo el prefijo `/api`.
 - Mantener la identidad activa del usuario en `localStorage`.
 - Mostrar el estado del sistema y habilitar funcionalidades de forma progresiva.
@@ -24,7 +24,6 @@ SPA del catálogo Starflix, servida por Nginx. Es la única interfaz publicada a
 | `/` | Home con hero, recomendaciones y tiles de género |
 | `/movies` | Exploración con búsqueda, filtros y paginación |
 | `/movies/:id` | Detalle, reseñas, formulario y similares |
-| `/audit` | Auditoría de curación (fuera de la navegación pública) |
 
 ## Dependencias
 
