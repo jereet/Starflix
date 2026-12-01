@@ -6,7 +6,7 @@ Pruebas transversales del sistema. Las pruebas unitarias viven junto a cada serv
 
 | Directorio | Contenido |
 |---|---|
-| `fixtures/` | Fixtures reducidos del dataset para pruebas |
+| `fixtures/` | Fixtures reducidos del dataset para pruebas; se verifican con `node tests/fixtures/verify-load.mjs` |
 | `integration/` | Cold start, flujo de interacciones, auditoría y estado |
 | `isolation/` | Verificación de aislamiento de redes Docker |
 | `load/` | Medición de latencia p95 de recomendaciones |
