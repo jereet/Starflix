@@ -30,6 +30,16 @@ SPA del catálogo Starflix, servida por Nginx. Es la única interfaz publicada a
 - `api-gateway` por la red `frontend_net`.
 - Sin dependencia de `mongodb`, `rabbitmq` ni de los microservicios internos.
 
+## Ejecución local
+
+Todos los comandos de desarrollo y build del frontend se ejecutan desde este directorio (`frontend/`), nunca desde la raíz del repositorio:
+
+```bash
+cd frontend
+npm ci
+npm run dev
+```
+
 ## Documentación relacionada
 
 - `docs/frontend.md` — sistema de diseño, tokens y criterios de adaptación.
