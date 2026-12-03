@@ -20,7 +20,7 @@ Microservicios backend de Starflix. Cada servicio es independiente y su desarrol
 - Los errores usan la forma `{"error": {"code": "...", "message": "..."}}`.
 - Los servicios con acceso a datos usan su propio módulo `repository` y solo escriben las colecciones de las que son dueños.
 - La comunicación asincrónica usa el exchange `starflix.events` con mensajes persistentes y sobre `{version, type, occurredAt, payload}`.
-- Cada servicio incluye su `Dockerfile` y se orquesta desde `infra/docker-compose.yml`.
+- Cada servicio incluye su `Dockerfile` y se orquesta desde `docker-compose.yml` en la raíz del repositorio.
 
 ## Estructura sugerida por servicio
 

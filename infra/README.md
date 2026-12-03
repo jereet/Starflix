@@ -6,8 +6,8 @@ Orquestación del sistema con Docker Compose. Un único `docker compose up --bui
 
 | Archivo | Propósito |
 |---|---|
-| `docker-compose.yml` | Servicios, redes, volúmenes y healthchecks |
-| `.env.example` | Variables de entorno de referencia |
+| `../docker-compose.yml` | Servicios, redes, volúmenes y healthchecks (raíz del repositorio) |
+| `../.env.example` | Variables de entorno de referencia |
 | `nginx/` | Configuración de Nginx si no vive en `frontend/` |
 
 ## Servicios del compose
@@ -33,6 +33,8 @@ Orquestación del sistema con Docker Compose. Un único `docker compose up --bui
 | `data_net` | servicios con datos, `mongodb`, `rabbitmq` |
 
 `mongodb` solo pertenece a `data_net`; `frontend` solo a `frontend_net`. Así el frontend no resuelve ni alcanza MongoDB.
+
+`frontend_net` queda declarada desde T4 y se materializa cuando el frontend y el API Gateway se conectan (T6/T7); hasta entonces Docker no la crea porque no tiene miembros.
 
 ## Volúmenes
 
