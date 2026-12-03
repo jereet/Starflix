@@ -1,107 +1,295 @@
-import React, { useState } from 'react'
-import { Link, useSearchParams } from 'react-router-dom'
-import { Search, Film, Star } from 'lucide-react'
+import type React from 'react'
+import { useEffect, useMemo, useState } from 'react'
+import { useSearchParams } from 'react-router-dom'
+import { keepPreviousData, useQuery } from '@tanstack/react-query'
+import { SearchX } from 'lucide-react'
+import { DEFAULT_MOVIES_PAGE_SIZE, fetchMovies } from '../api/catalog'
+import { GENRE_OPTIONS, getGenreLabel } from '../mocks/catalog'
+import { Chip } from '../components/ui/Chip'
+import { EmptyState } from '../components/ui/EmptyState'
+import { ErrorState } from '../components/ui/ErrorState'
+import { Pagination } from '../components/ui/Pagination'
+import { PosterCard } from '../components/ui/PosterCard'
+import { SearchField } from '../components/ui/SearchField'
+import { MoviesGridSkeleton } from '../components/ui/Skeleton'
 
-const GENRES = ['Todos', 'Acción', 'Drama', 'Comedia', 'Ciencia Ficción', 'Suspenso', 'Terror']
+const SEARCH_DEBOUNCE_MS = 250
+
+function parsePageParam(raw: string | null): number {
+  if (!raw) return 1
+  const parsed = Number.parseInt(raw, 10)
+  return Number.isFinite(parsed) && parsed >= 1 ? parsed : 1
+}
 
 export const MoviesPage: React.FC = () => {
   const [searchParams, setSearchParams] = useSearchParams()
-  const activeGenre = searchParams.get('genre') || 'Todos'
-  const [searchTerm, setSearchTerm] = useState('')
 
-  const handleGenreClick = (genre: string) => {
-    if (genre === 'Todos') {
-      searchParams.delete('genre')
-      setSearchParams(searchParams)
-    } else {
-      searchParams.set('genre', genre)
-      setSearchParams(searchParams)
+  const activeQuery = (searchParams.get('q') ?? '').trim()
+  const activeGenre = (searchParams.get('genre') ?? '').trim()
+  const page = parsePageParam(searchParams.get('page'))
+
+  const [searchState, setSearchState] = useState({ synced: activeQuery, value: activeQuery })
+  const searchInput = searchState.synced === activeQuery ? searchState.value : activeQuery
+
+  const setSearchInput = (nextValue: string) => {
+    setSearchState({ synced: activeQuery, value: nextValue })
+  }
+
+  // Debounce typing into URL ?q= parameter and reset page to 1
+  useEffect(() => {
+    const trimmed = searchInput.trim()
+    if (trimmed === activeQuery) return
+
+    const timer = window.setTimeout(() => {
+      setSearchParams(
+        (prev) => {
+          const next = new URLSearchParams(prev)
+          if (trimmed) {
+            next.set('q', trimmed)
+          } else {
+            next.delete('q')
+          }
+          next.delete('page')
+          return next
+        },
+        { replace: true },
+      )
+    }, SEARCH_DEBOUNCE_MS)
+
+    return () => window.clearTimeout(timer)
+  }, [searchInput, activeQuery, setSearchParams])
+
+  const genreChips = useMemo(() => {
+    if (!activeGenre) return GENRE_OPTIONS
+    const exists = GENRE_OPTIONS.some(
+      (option) => option.value.toLowerCase() === activeGenre.toLowerCase(),
+    )
+    if (exists) return GENRE_OPTIONS
+    return [...GENRE_OPTIONS, { value: activeGenre, label: getGenreLabel(activeGenre) }]
+  }, [activeGenre])
+
+  const { data, isPending, isError, error, refetch, isFetching } = useQuery({
+    queryKey: [
+      'movies',
+      {
+        page,
+        limit: DEFAULT_MOVIES_PAGE_SIZE,
+        q: activeQuery,
+        genre: activeGenre,
+      },
+    ],
+    queryFn: ({ signal }) =>
+      fetchMovies(
+        {
+          page,
+          limit: DEFAULT_MOVIES_PAGE_SIZE,
+          q: activeQuery || undefined,
+          genre: activeGenre || undefined,
+        },
+        signal,
+      ),
+    placeholderData: keepPreviousData,
+  })
+
+  const handleSearchSubmit = (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault()
+    const trimmed = searchInput.trim()
+    setSearchParams((prev) => {
+      const next = new URLSearchParams(prev)
+      if (trimmed) {
+        next.set('q', trimmed)
+      } else {
+        next.delete('q')
+      }
+      next.delete('page')
+      return next
+    })
+  }
+
+  const handleClearSearch = () => {
+    setSearchParams((prev) => {
+      const next = new URLSearchParams(prev)
+      next.delete('q')
+      next.delete('page')
+      return next
+    })
+  }
+
+  const handleGenreSelect = (genreValue: string) => {
+    setSearchParams((prev) => {
+      const next = new URLSearchParams(prev)
+      if (!genreValue) {
+        next.delete('genre')
+      } else {
+        next.set('genre', genreValue)
+      }
+      next.delete('page')
+      return next
+    })
+  }
+
+  const handlePageChange = (nextPage: number) => {
+    setSearchParams((prev) => {
+      const next = new URLSearchParams(prev)
+      if (nextPage <= 1) {
+        next.delete('page')
+      } else {
+        next.set('page', String(nextPage))
+      }
+      return next
+    })
+
+    if (typeof window !== 'undefined' && typeof window.scrollTo === 'function') {
+      const prefersReducedMotion =
+        typeof window.matchMedia === 'function' &&
+        window.matchMedia('(prefers-reduced-motion: reduce)').matches
+      window.scrollTo({ top: 0, behavior: prefersReducedMotion ? 'auto' : 'smooth' })
     }
   }
 
+  const handleResetFilters = () => {
+    setSearchInput('')
+    setSearchParams(new URLSearchParams())
+  }
+
+  const hasActiveFilters = Boolean(activeQuery || activeGenre)
+  const movies = data?.items ?? []
+  const total = data?.total ?? 0
+  const totalPages = data?.totalPages ?? 0
+
   return (
-    <div className="starflix-container py-8 md:py-12 flex-1">
-      {/* Header section */}
-      <div className="max-w-2xl mb-8">
-        <h1 className="font-page-title text-[#D8D8D8] mb-2">
+    <div className="starflix-container py-8 md:py-12 flex-1 min-w-0">
+      {/* Header */}
+      <header className="max-w-2xl mb-8">
+        <h1 className="font-page-title text-starflix-text mb-2">
           Encontrá tu próxima favorita
         </h1>
-        <p className="text-sm text-[#D8D8D8]/75">
-          Explorá nuestro catálogo completo con filtros por género, búsqueda en tiempo real y fichas técnicas.
+        <p className="text-sm text-starflix-text-secondary">
+          Explorá el catálogo completo de Starflix con búsqueda por título, filtros por género y
+          navegación paginada.
         </p>
-      </div>
+      </header>
 
-      {/* Search and Filters per D11.5 */}
-      <div className="flex flex-col sm:flex-row gap-4 mb-8">
-        <div className="relative flex-1">
-          <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-[#656565]" aria-hidden="true" />
-          <input
-            type="search"
-            value={searchTerm}
-            onChange={(e) => setSearchTerm(e.target.value)}
-            placeholder="Buscar por título, director o actor..."
-            className="w-full h-11 pl-10 pr-4 rounded-lg bg-[color-mix(in_srgb,#D8D8D8_6%,#1E1E1E)] border border-[#656565]/40 text-[#D8D8D8] placeholder-[#656565] text-sm focus:outline-none focus:border-[#732EE1] focus:ring-1 focus:ring-[#732EE1] transition-colors"
-          />
-        </div>
-      </div>
+      {/* Search bar */}
+      <form
+        onSubmit={handleSearchSubmit}
+        role="search"
+        aria-label="Buscar películas en el catálogo"
+        className="flex flex-col sm:flex-row gap-4 mb-6"
+      >
+        <SearchField
+          value={searchInput}
+          onChange={setSearchInput}
+          onClear={handleClearSearch}
+          placeholder="Buscar por título..."
+        />
+      </form>
 
-      {/* Genre Filter Chips (pill 36px) */}
-      <div className="flex flex-wrap gap-2 mb-10" role="group" aria-label="Filtro por género">
-        {GENRES.map((genre) => {
-          const isSelected = activeGenre === genre
+      {/* Genre Filter Chips */}
+      <div
+        className="flex flex-wrap gap-2 mb-8"
+        role="group"
+        aria-label="Filtro por género"
+      >
+        <Chip
+          label="Todos"
+          active={!activeGenre}
+          onClick={() => handleGenreSelect('')}
+        />
+        {genreChips.map((genre) => {
+          const isSelected = activeGenre.toLowerCase() === genre.value.toLowerCase()
           return (
-            <button
-              key={genre}
-              onClick={() => handleGenreClick(genre)}
-              className={`h-9 px-4 rounded-full text-xs font-semibold tracking-wide transition-all focus:outline-none focus-visible:ring-2 focus-visible:ring-[#732EE1] border ${
-                isSelected
-                  ? 'bg-[#732EE1] text-[#D8D8D8] border-[#732EE1] shadow-md'
-                  : 'bg-[color-mix(in_srgb,#D8D8D8_6%,#1E1E1E)] text-[#D8D8D8]/75 border-[#656565]/40 hover:border-[#732EE1] hover:text-[#D8D8D8]'
-              }`}
-            >
-              {genre}
-            </button>
+            <Chip
+              key={genre.value}
+              label={genre.label}
+              active={isSelected}
+              onClick={() => handleGenreSelect(genre.value)}
+            />
           )
         })}
       </div>
 
-      {/* Placeholder Posters Grid (6/5/4/3/2 cols per D11.4) */}
-      <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 xl:grid-cols-5 2xl:grid-cols-6 gap-6">
-        {[1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12].map((id) => (
-          <Link
-            key={id}
-            to={`/movies/${id}`}
-            className="group flex flex-col rounded-xl overflow-hidden focus:outline-none focus-visible:ring-2 focus-visible:ring-[#732EE1]"
-          >
-            {/* Poster Card with 2:3 aspect ratio and 12px radius */}
-            <div className="relative aspect-[2/3] w-full rounded-xl overflow-hidden bg-[color-mix(in_srgb,#D8D8D8_6%,#1E1E1E)] border border-[#656565]/30 group-hover:border-[#732EE1] transition-all">
-              <div className="absolute inset-0 flex items-center justify-center text-[#656565] group-hover:scale-105 transition-transform duration-300">
-                <Film className="w-12 h-12 stroke-[1.2]" />
-              </div>
-              
-              {/* Bottom scrim */}
-              <div className="absolute inset-0 bg-gradient-to-t from-[#1E1E1E] via-[#1E1E1E]/20 to-transparent opacity-80" />
-              
-              <div className="absolute bottom-3 left-3 right-3">
-                <p className="font-card-title text-xs uppercase tracking-tight text-[#D8D8D8] font-bold line-clamp-1">
-                  Película #{id}
-                </p>
-              </div>
-            </div>
+      {/* Results summary & reset */}
+      {!isPending && !isError && (
+        <div
+          className="flex flex-wrap items-center justify-between gap-3 mb-6 min-h-7"
+          aria-live="polite"
+        >
+          <p className="font-metadata text-xs text-starflix-text-secondary tabular-nums">
+            {total === 0
+              ? 'Sin coincidencias'
+              : `${total} ${total === 1 ? 'película' : 'películas'}`}
+            {activeQuery ? ` para “${activeQuery}”` : ''}
+            {activeGenre ? ` en ${getGenreLabel(activeGenre)}` : ''}
+            {isFetching ? ' · Actualizando…' : ''}
+          </p>
 
-            {/* Metadata below poster */}
-            <div className="pt-2 px-1">
-              <p className="font-metadata text-xs text-[#D8D8D8]/75 flex items-center justify-between">
-                <span>202{id % 6} • Drama</span>
-                <span className="inline-flex items-center gap-1 text-[#732EE1] font-semibold">
-                  <Star className="w-3 h-3 fill-current" />
-                  8.{id % 9}
-                </span>
-              </p>
-            </div>
-          </Link>
-        ))}
-      </div>
+          {hasActiveFilters && (
+            <button
+              type="button"
+              onClick={handleResetFilters}
+              className="text-xs font-semibold text-starflix-text-secondary hover:text-starflix-text transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-starflix-accent rounded px-2 py-1"
+            >
+              Limpiar filtros
+            </button>
+          )}
+        </div>
+      )}
+
+      {/* Main Content States */}
+      {isPending ? (
+        <MoviesGridSkeleton count={DEFAULT_MOVIES_PAGE_SIZE} />
+      ) : isError ? (
+        <ErrorState
+          message={
+            error instanceof Error
+              ? error.message
+              : 'Ocurrió un error al consultar el catálogo.'
+          }
+          onRetry={() => {
+            void refetch()
+          }}
+        />
+      ) : movies.length === 0 ? (
+        page > 1 && total > 0 ? (
+          <EmptyState
+            title="No hay películas en esta página"
+            description={`La página ${page} supera los resultados disponibles (${totalPages} ${
+              totalPages === 1 ? 'página' : 'páginas'
+            }).`}
+            actionLabel="Volver a la página 1"
+            onAction={() => handlePageChange(1)}
+          />
+        ) : hasActiveFilters ? (
+          <EmptyState
+            icon={<SearchX className="w-10 h-10 stroke-[1.5]" />}
+            title="No encontramos resultados"
+            description="Probá con otro título o limpiá los filtros de género para ver todo el catálogo."
+            actionLabel="Limpiar filtros"
+            onAction={handleResetFilters}
+          />
+        ) : (
+          <EmptyState
+            title="Todavía no hay películas cargadas"
+            description="El catálogo no tiene títulos disponibles en este momento."
+          />
+        )
+      ) : (
+        <>
+          <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 xl:grid-cols-5 2xl:grid-cols-6 gap-6">
+            {movies.map((movie) => (
+              <PosterCard key={movie.id} movie={movie} />
+            ))}
+          </div>
+
+          <Pagination
+            page={page}
+            totalPages={totalPages}
+            totalItems={total}
+            onPageChange={handlePageChange}
+          />
+        </>
+      )}
     </div>
   )
 }
