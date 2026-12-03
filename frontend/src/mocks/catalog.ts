@@ -486,12 +486,16 @@ export function queryMockMovies(params: MoviesQueryParams = {}): PaginatedRespon
   const page = Math.max(1, Math.floor(params.page ?? 1))
   const limit = Math.max(1, Math.floor(params.limit ?? 12))
   const query = (params.q ?? '').trim().toLowerCase()
-  const genre = (params.genre ?? '').trim().toLowerCase()
+  const genres = (params.genre ?? '')
+    .split(',')
+    .map((item) => item.trim().toLowerCase())
+    .filter(Boolean)
 
   const filtered = MOCK_MOVIES.filter((movie) => {
     const matchesQuery = !query || movie.title.toLowerCase().includes(query)
     const matchesGenre =
-      !genre || movie.genres.some((item) => item.toLowerCase() === genre)
+      genres.length === 0 ||
+      movie.genres.some((item) => genres.includes(item.toLowerCase()))
     return matchesQuery && matchesGenre
   })
 

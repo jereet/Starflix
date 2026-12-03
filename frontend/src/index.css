@@ -93,3 +93,55 @@ body {
   padding-left: clamp(1rem, 4vw, 4rem);
   padding-right: clamp(1rem, 4vw, 4rem);
 }
+
+/* Hero carousel transitions & autoplay progress */
+@keyframes hero-slide-in-right {
+  from {
+    opacity: 0;
+    transform: translateX(28px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+@keyframes hero-slide-in-left {
+  from {
+    opacity: 0;
+    transform: translateX(-28px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+@keyframes hero-progress-fill {
+  from {
+    transform: scaleX(0);
+  }
+  to {
+    transform: scaleX(1);
+  }
+}
+
+.hero-slide-next {
+  animation: hero-slide-in-right 420ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.hero-slide-prev {
+  animation: hero-slide-in-left 420ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.hero-progress-bar {
+  transform-origin: left center;
+  animation: hero-progress-fill 15000ms linear forwards;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hero-slide-next,
+  .hero-slide-prev {
+    animation: none;
+  }
+}

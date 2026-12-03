@@ -21,11 +21,35 @@ function parsePageParam(raw: string | null): number {
   return Number.isFinite(parsed) && parsed >= 1 ? parsed : 1
 }
 
+function parseGenresParam(raw: string | null): string[] {
+  if (!raw) return []
+  const seen = new Set<string>()
+  const result: string[] = []
+  for (const token of raw.split(',')) {
+    const trimmed = token.trim()
+    if (!trimmed) continue
+    const lower = trimmed.toLowerCase()
+    if (seen.has(lower)) continue
+    seen.add(lower)
+    result.push(trimmed)
+  }
+  return result
+}
+
+function formatGenresSummary(genres: string[]): string {
+  const labels = genres.map(getGenreLabel)
+  if (labels.length <= 1) return labels[0] ?? ''
+  if (labels.length === 2) return `${labels[0]} o ${labels[1]}`
+  return `${labels.slice(0, -1).join(', ')} o ${labels[labels.length - 1]}`
+}
+
 export const MoviesPage: React.FC = () => {
   const [searchParams, setSearchParams] = useSearchParams()
 
   const activeQuery = (searchParams.get('q') ?? '').trim()
-  const activeGenre = (searchParams.get('genre') ?? '').trim()
+  const rawGenreParam = searchParams.get('genre')
+  const activeGenres = useMemo(() => parseGenresParam(rawGenreParam), [rawGenreParam])
+  const activeGenreParam = activeGenres.join(',')
   const page = parsePageParam(searchParams.get('page'))
 
   const [searchState, setSearchState] = useState({ synced: activeQuery, value: activeQuery })
@@ -60,13 +84,12 @@ export const MoviesPage: React.FC = () => {
   }, [searchInput, activeQuery, setSearchParams])
 
   const genreChips = useMemo(() => {
-    if (!activeGenre) return GENRE_OPTIONS
-    const exists = GENRE_OPTIONS.some(
-      (option) => option.value.toLowerCase() === activeGenre.toLowerCase(),
-    )
-    if (exists) return GENRE_OPTIONS
-    return [...GENRE_OPTIONS, { value: activeGenre, label: getGenreLabel(activeGenre) }]
-  }, [activeGenre])
+    const known = new Set(GENRE_OPTIONS.map((option) => option.value.toLowerCase()))
+    const extras = activeGenres
+      .filter((genre) => !known.has(genre.toLowerCase()))
+      .map((genre) => ({ value: genre, label: getGenreLabel(genre) }))
+    return extras.length > 0 ? [...GENRE_OPTIONS, ...extras] : GENRE_OPTIONS
+  }, [activeGenres])
 
   const { data, isPending, isError, error, refetch, isFetching } = useQuery({
     queryKey: [
@@ -75,7 +98,7 @@ export const MoviesPage: React.FC = () => {
         page,
         limit: DEFAULT_MOVIES_PAGE_SIZE,
         q: activeQuery,
-        genre: activeGenre,
+        genre: activeGenreParam,
       },
     ],
     queryFn: ({ signal }) =>
@@ -84,7 +107,7 @@ export const MoviesPage: React.FC = () => {
           page,
           limit: DEFAULT_MOVIES_PAGE_SIZE,
           q: activeQuery || undefined,
-          genre: activeGenre || undefined,
+          genre: activeGenreParam || undefined,
         },
         signal,
       ),
@@ -115,13 +138,25 @@ export const MoviesPage: React.FC = () => {
     })
   }
 
-  const handleGenreSelect = (genreValue: string) => {
+  const handleGenreToggle = (genreValue: string) => {
     setSearchParams((prev) => {
       const next = new URLSearchParams(prev)
       if (!genreValue) {
         next.delete('genre')
       } else {
-        next.set('genre', genreValue)
+        const current = parseGenresParam(prev.get('genre'))
+        const exists = current.some(
+          (item) => item.toLowerCase() === genreValue.toLowerCase(),
+        )
+        const updated = exists
+          ? current.filter((item) => item.toLowerCase() !== genreValue.toLowerCase())
+          : [...current, genreValue]
+
+        if (updated.length === 0) {
+          next.delete('genre')
+        } else {
+          next.set('genre', updated.join(','))
+        }
       }
       next.delete('page')
       return next
@@ -152,7 +187,7 @@ export const MoviesPage: React.FC = () => {
     setSearchParams(new URLSearchParams())
   }
 
-  const hasActiveFilters = Boolean(activeQuery || activeGenre)
+  const hasActiveFilters = Boolean(activeQuery || activeGenres.length > 0)
   const movies = data?.items ?? []
   const total = data?.total ?? 0
   const totalPages = data?.totalPages ?? 0
@@ -185,7 +220,7 @@ export const MoviesPage: React.FC = () => {
         />
       </form>
 
-      {/* Genre Filter Chips */}
+      {/* Genre Filter Chips (OR multi-select) */}
       <div
         className="flex flex-wrap gap-2 mb-8"
         role="group"
@@ -193,17 +228,19 @@ export const MoviesPage: React.FC = () => {
       >
         <Chip
           label="Todos"
-          active={!activeGenre}
-          onClick={() => handleGenreSelect('')}
+          active={activeGenres.length === 0}
+          onClick={() => handleGenreToggle('')}
         />
         {genreChips.map((genre) => {
-          const isSelected = activeGenre.toLowerCase() === genre.value.toLowerCase()
+          const isSelected = activeGenres.some(
+            (item) => item.toLowerCase() === genre.value.toLowerCase(),
+          )
           return (
             <Chip
               key={genre.value}
               label={genre.label}
               active={isSelected}
-              onClick={() => handleGenreSelect(genre.value)}
+              onClick={() => handleGenreToggle(genre.value)}
             />
           )
         })}
@@ -220,7 +257,7 @@ export const MoviesPage: React.FC = () => {
               ? 'Sin coincidencias'
               : `${total} ${total === 1 ? 'película' : 'películas'}`}
             {activeQuery ? ` para “${activeQuery}”` : ''}
-            {activeGenre ? ` en ${getGenreLabel(activeGenre)}` : ''}
+            {activeGenres.length > 0 ? ` en ${formatGenresSummary(activeGenres)}` : ''}
             {isFetching ? ' · Actualizando…' : ''}
           </p>
 

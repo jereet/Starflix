@@ -179,6 +179,23 @@ describe('MovieDetailPage', () => {
     expect(screen.getByTestId('location-full')).toHaveTextContent('/movies')
   })
 
+  it('scrolls directly to #reviews when navigated with #reviews hash', async () => {
+    const scrollIntoViewMock = vi.fn()
+    Object.defineProperty(HTMLElement.prototype, 'scrollIntoView', {
+      value: scrollIntoViewMock,
+      configurable: true,
+      writable: true,
+    })
+
+    renderMovieDetail('/movies/blade-runner#reviews')
+
+    expect(await screen.findByRole('heading', { name: 'Blade Runner' })).toBeInTheDocument()
+
+    await waitFor(() => {
+      expect(scrollIntoViewMock).toHaveBeenCalled()
+    })
+  })
+
   it('renders error state and recovers on retry when fetch fails', async () => {
     const user = userEvent.setup()
     const spy = vi

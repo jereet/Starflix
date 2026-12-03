@@ -1,5 +1,5 @@
 import type React from 'react'
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import {
@@ -67,6 +67,32 @@ export const MovieDetailPage: React.FC = () => {
 
   const movie = movieQuery.data
   const movieId = movie?.id ?? ''
+
+  // Scroll directly to hash section (e.g. #reviews) once the movie detail renders, or to top on fresh navigation
+  useEffect(() => {
+    if (!movieId) return
+
+    const prefersReducedMotion =
+      typeof window !== 'undefined' &&
+      typeof window.matchMedia === 'function' &&
+      window.matchMedia('(prefers-reduced-motion: reduce)').matches
+
+    if (location.hash) {
+      const targetId = location.hash.slice(1)
+      const targetElement = document.getElementById(targetId)
+      if (targetElement && typeof targetElement.scrollIntoView === 'function') {
+        targetElement.scrollIntoView({
+          behavior: prefersReducedMotion ? 'auto' : 'smooth',
+          block: 'start',
+        })
+      }
+      return
+    }
+
+    if (typeof window !== 'undefined' && typeof window.scrollTo === 'function') {
+      window.scrollTo({ top: 0, behavior: 'auto' })
+    }
+  }, [movieId, location.hash])
 
   const reviewsQuery = useQuery({
     queryKey: [

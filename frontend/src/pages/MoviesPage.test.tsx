@@ -152,6 +152,31 @@ describe('MoviesPage', () => {
     expect(await screen.findByRole('link', { name: /blade runner/i })).toBeInTheDocument()
   })
 
+  it('supports multi-genre OR filtering from URL and toggling chips', async () => {
+    const user = userEvent.setup()
+    renderMoviesPage('/movies?genre=Action,Adventure')
+
+    // Both Action and Adventure chips are active
+    expect(await screen.findByRole('link', { name: /the dark knight/i })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Acción' })).toHaveAttribute('aria-pressed', 'true')
+    expect(screen.getByRole('button', { name: 'Aventura' })).toHaveAttribute('aria-pressed', 'true')
+
+    // Includes Adventure-only (Spirited Away) AND Action-only (The Matrix), excludes Comedy-only (Superbad)
+    expect(screen.getByRole('link', { name: /spirited away/i })).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: /the matrix/i })).toBeInTheDocument()
+    expect(screen.queryByRole('link', { name: /superbad/i })).not.toBeInTheDocument()
+    expect(screen.getByText(/en acción o aventura/i)).toBeInTheDocument()
+
+    // Clicking an active chip removes only that genre from the filter
+    await user.click(screen.getByRole('button', { name: 'Acción' }))
+
+    await waitFor(() => {
+      expect(screen.getByTestId('location-search')).toHaveTextContent('?genre=Adventure')
+    })
+    expect(screen.getByRole('link', { name: /spirited away/i })).toBeInTheDocument()
+    expect(screen.queryByRole('link', { name: /the matrix/i })).not.toBeInTheDocument()
+  })
+
   it('renders error state and retries when fetchMovies fails', async () => {
     const user = userEvent.setup()
     const spy = vi
