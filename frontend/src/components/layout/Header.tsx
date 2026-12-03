@@ -1,7 +1,9 @@
-import React, { useState, useEffect } from 'react'
-import { NavLink, Link } from 'react-router-dom'
-import { User, ChevronDown, Menu, X } from 'lucide-react'
+import type React from 'react'
+import { useEffect, useState } from 'react'
+import { Link, NavLink } from 'react-router-dom'
+import { Menu, X } from 'lucide-react'
 import { BrandLogo } from './BrandLogo'
+import { UserMenu } from './UserMenu'
 
 export const Header: React.FC = () => {
   const [isScrolled, setIsScrolled] = useState(false)
@@ -16,21 +18,21 @@ export const Header: React.FC = () => {
   }, [])
 
   const navLinkClasses = ({ isActive }: { isActive: boolean }) =>
-    `relative text-sm font-semibold tracking-wide transition-colors py-2 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#732EE1] rounded ${
+    `relative text-sm font-semibold tracking-wide transition-colors py-2 focus:outline-none focus-visible:ring-2 focus-visible:ring-starflix-accent rounded ${
       isActive
-        ? 'text-[#D8D8D8] after:absolute after:bottom-0 after:left-0 after:right-0 after:h-[2px] after:bg-[#732EE1]'
-        : 'text-[#D8D8D8]/75 hover:text-[#D8D8D8]'
+        ? 'text-starflix-text after:absolute after:bottom-0 after:left-0 after:right-0 after:h-[2px] after:bg-starflix-accent'
+        : 'text-starflix-text-secondary hover:text-starflix-text'
     }`
 
   return (
     <header
-      className={`sticky top-0 z-50 w-full bg-[#1E1E1E] transition-all duration-200 ${
-        isScrolled ? 'border-b border-[#656565]/40 shadow-lg' : 'border-b border-transparent'
+      className={`sticky top-0 z-50 w-full bg-starflix-bg transition-all duration-200 ${
+        isScrolled ? 'border-b border-starflix-border shadow-lg' : 'border-b border-transparent'
       }`}
     >
       <a
         href="#main-content"
-        className="sr-only focus:not-sr-only focus:absolute focus:top-4 focus:left-4 z-50 px-4 py-2 bg-[#732EE1] text-[#D8D8D8] font-medium rounded outline-none ring-2 ring-[#732EE1]"
+        className="sr-only focus:not-sr-only focus:absolute focus:top-4 focus:left-4 z-50 px-4 py-2 bg-starflix-accent text-starflix-text font-medium rounded outline-none ring-2 ring-starflix-accent"
       >
         Saltar al contenido
       </a>
@@ -40,7 +42,7 @@ export const Header: React.FC = () => {
         <div className="flex items-center gap-8 md:gap-12">
           <Link
             to="/"
-            className="flex items-center focus:outline-none focus-visible:ring-2 focus-visible:ring-[#732EE1] rounded px-1"
+            className="flex items-center focus:outline-none focus-visible:ring-2 focus-visible:ring-starflix-accent rounded px-1"
           >
             <BrandLogo size="md" />
           </Link>
@@ -56,30 +58,22 @@ export const Header: React.FC = () => {
         </div>
 
         {/* User Identity Pill & Mobile Toggle */}
-        <div className="flex items-center gap-4">
-          {/* User selector pill placeholder (D11.5) */}
-          <div
-            className="flex items-center gap-2.5 px-3 py-1.5 rounded-full bg-[color-mix(in_srgb,#D8D8D8_6%,#1E1E1E)] border border-[#656565]/40 text-xs font-medium text-[#D8D8D8] cursor-pointer hover:border-[#732EE1] transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-[#732EE1]"
-            role="button"
-            tabIndex={0}
-            aria-label="Identidad activa de usuario"
-          >
-            <div className="w-6 h-6 rounded-full bg-[#732EE1]/30 flex items-center justify-center text-[#D8D8D8]">
-              <User className="w-3.5 h-3.5" aria-hidden="true" />
-            </div>
-            <span className="hidden sm:inline tabular-nums">usr_0001</span>
-            <ChevronDown className="w-3.5 h-3.5 text-[#656565]" aria-hidden="true" />
-          </div>
+        <div className="flex items-center gap-2 sm:gap-4">
+          <UserMenu />
 
-          {/* Mobile hamburger button */}
+          {/* Mobile hamburger button (44px minimum touch area per docs/frontend.md §14) */}
           <button
             type="button"
-            className="md:hidden p-2 rounded text-[#D8D8D8] hover:text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-[#732EE1]"
-            onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
+            className="md:hidden min-w-11 min-h-11 inline-flex items-center justify-center rounded text-starflix-text hover:text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-starflix-accent"
+            onClick={() => setMobileMenuOpen((prev) => !prev)}
             aria-expanded={mobileMenuOpen}
-            aria-label="Abrir menú de navegación"
+            aria-label={mobileMenuOpen ? 'Cerrar menú de navegación' : 'Abrir menú de navegación'}
           >
-            {mobileMenuOpen ? <X className="w-6 h-6" /> : <Menu className="w-6 h-6" />}
+            {mobileMenuOpen ? (
+              <X className="w-6 h-6" aria-hidden="true" />
+            ) : (
+              <Menu className="w-6 h-6" aria-hidden="true" />
+            )}
           </button>
         </div>
       </div>
@@ -87,7 +81,7 @@ export const Header: React.FC = () => {
       {/* Mobile navigation panel */}
       {mobileMenuOpen && (
         <nav
-          className="md:hidden border-b border-[#656565]/40 bg-[#1E1E1E] px-4 py-4 space-y-2 animate-fadeIn"
+          className="md:hidden border-b border-starflix-border bg-starflix-bg px-4 py-4 space-y-2 transition-opacity duration-200 motion-reduce:transition-none"
           aria-label="Navegación móvil"
         >
           <NavLink
@@ -96,7 +90,9 @@ export const Header: React.FC = () => {
             onClick={() => setMobileMenuOpen(false)}
             className={({ isActive }) =>
               `block px-4 py-2.5 rounded text-sm font-semibold transition-colors ${
-                isActive ? 'bg-[#732EE1] text-white' : 'text-[#D8D8D8] hover:bg-[#656565]/20'
+                isActive
+                  ? 'bg-starflix-accent text-white'
+                  : 'text-starflix-text hover:bg-starflix-muted/20'
               }`
             }
           >
@@ -107,7 +103,9 @@ export const Header: React.FC = () => {
             onClick={() => setMobileMenuOpen(false)}
             className={({ isActive }) =>
               `block px-4 py-2.5 rounded text-sm font-semibold transition-colors ${
-                isActive ? 'bg-[#732EE1] text-white' : 'text-[#D8D8D8] hover:bg-[#656565]/20'
+                isActive
+                  ? 'bg-starflix-accent text-white'
+                  : 'text-starflix-text hover:bg-starflix-muted/20'
               }`
             }
           >

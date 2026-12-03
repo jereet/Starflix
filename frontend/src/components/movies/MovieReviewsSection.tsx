@@ -1,5 +1,5 @@
 import type React from 'react'
-import { MessageSquare, Sparkles, Star, User } from 'lucide-react'
+import { MessageSquare, Star, User } from 'lucide-react'
 import type { PaginatedResponse, Review } from '../../types/catalog'
 import { EmptyState } from '../ui/EmptyState'
 import { ErrorState } from '../ui/ErrorState'
@@ -117,19 +117,6 @@ export const MovieReviewsSection: React.FC<MovieReviewsSectionProps> = ({
                   </div>
 
                   <div className="flex items-center gap-2 flex-wrap">
-                    {review.llmInference?.applied && (
-                      <span
-                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-semibold bg-starflix-accent/20 border border-starflix-accent/40 text-starflix-text"
-                        title={
-                          review.llmInference.justification ??
-                          'Calificación inferida automáticamente por LLM'
-                        }
-                      >
-                        <Sparkles className="w-3 h-3 text-starflix-accent" aria-hidden="true" />
-                        <span>Rating inferido</span>
-                      </span>
-                    )}
-
                     {review.rating !== null ? (
                       <span
                         className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-semibold bg-starflix-bg border border-starflix-border text-starflix-accent tabular-nums"

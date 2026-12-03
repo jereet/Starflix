@@ -117,7 +117,7 @@ describe('MovieDetailPage', () => {
     expect(reviewItems).toHaveLength(5)
     expect(within(reviewItems[0]).getByText('Alice Smith')).toBeInTheDocument()
     expect(within(reviewItems[4]).getByText('Sofía Herrera')).toBeInTheDocument()
-    expect(within(reviewsRegion).getByText(/rating inferido/i)).toBeInTheDocument()
+    expect(within(reviewsRegion).queryByText(/rating inferido/i)).not.toBeInTheDocument()
     expect(within(reviewsRegion).getByText(/página 1 de 2 \(7 reseñas\)/i)).toBeInTheDocument()
 
     // Navigate to page 2 of reviews

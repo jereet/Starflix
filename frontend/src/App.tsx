@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { RouterProvider } from 'react-router-dom'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { ApiRequestError } from './api/client'
+import { UserProvider } from './context/UserProvider'
 import { router } from './router'
 
 export default function App() {
@@ -25,7 +26,9 @@ export default function App() {
 
   return (
     <QueryClientProvider client={queryClient}>
-      <RouterProvider router={router} />
+      <UserProvider>
+        <RouterProvider router={router} />
+      </UserProvider>
     </QueryClientProvider>
   )
 }
