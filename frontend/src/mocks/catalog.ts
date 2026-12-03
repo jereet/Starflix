@@ -1,4 +1,12 @@
-import type { GenreOption, Movie, MoviesQueryParams, PaginatedResponse } from '../types/catalog'
+import type {
+  GenreOption,
+  Movie,
+  MovieReviewsQueryParams,
+  MoviesQueryParams,
+  PaginatedResponse,
+  Review,
+} from '../types/catalog'
+import { toMovieSlug } from '../utils/slug'
 
 export const GENRE_OPTIONS: GenreOption[] = [
   { value: 'Action', label: 'Acción' },
@@ -491,6 +499,173 @@ export function queryMockMovies(params: MoviesQueryParams = {}): PaginatedRespon
   const totalPages = total === 0 ? 0 : Math.ceil(total / limit)
   const start = (page - 1) * limit
   const items = filtered.slice(start, start + limit)
+
+  return {
+    items,
+    page,
+    limit,
+    total,
+    totalPages,
+    hasNextPage: page < totalPages,
+    hasPrevPage: page > 1 && totalPages > 0,
+  }
+}
+
+export const MOCK_REVIEWS: Review[] = [
+  {
+    id: '64f100000000000000000001',
+    movieId: '64f000000000000000000001',
+    userId: 'usr_0001',
+    userName: 'Alice Smith',
+    rating: 5,
+    comment:
+      'Una obra maestra visual y filosófica. La atmósfera cyberpunk de Ridley Scott y la banda sonora siguen vigentes décadas después.',
+    date: '2025-11-18T21:30:00Z',
+    source: 'user',
+  },
+  {
+    id: '64f100000000000000000002',
+    movieId: '64f000000000000000000001',
+    userId: 'usr_0006',
+    userName: 'Facundo Vera',
+    rating: 4,
+    comment:
+      'Ritmo pausado pero hipnótico. El monólogo final de Rutger Hauer eleva toda la película.',
+    date: '2025-08-04T15:10:00Z',
+    source: 'dataset',
+  },
+  {
+    id: '64f100000000000000000003',
+    movieId: '64f000000000000000000001',
+    userId: 'usr_0012',
+    userName: 'Lucía Fernández',
+    rating: 5,
+    comment:
+      'Cada plano parece una fotografía pensada al milímetro. Imprescindible para cualquiera que ame la ciencia ficción.',
+    date: '2025-05-22T19:45:00Z',
+    source: 'dataset',
+  },
+  {
+    id: '64f100000000000000000004',
+    movieId: '64f000000000000000000001',
+    userId: 'usr_0019',
+    userName: 'Martín Quiroga',
+    rating: 4,
+    comment:
+      'Muy sólida en construcción de mundo y actuaciones, aunque exige paciencia en la primera mitad.',
+    date: '2025-02-11T12:00:00Z',
+    source: 'dataset',
+    llmInference: {
+      applied: true,
+      model: 'qwen2.5:1.5b-instruct',
+      confidence: 0.89,
+      justification:
+        'Valoración positiva sobre ambientación y actuaciones con matiz leve en el ritmo.',
+    },
+  },
+  {
+    id: '64f100000000000000000005',
+    movieId: '64f000000000000000000001',
+    userId: 'usr_0025',
+    userName: 'Sofía Herrera',
+    rating: 5,
+    comment:
+      'La vi por tercera vez y siempre descubro detalles nuevos en los diálogos y el diseño de producción.',
+    date: '2024-11-02T23:15:00Z',
+    source: 'dataset',
+  },
+  {
+    id: '64f100000000000000000006',
+    movieId: '64f000000000000000000001',
+    userId: 'usr_0031',
+    userName: 'Diego Ruiz',
+    rating: 3,
+    comment:
+      'Técnicamente impecable, aunque la historia me pareció un poco fría en comparación con otros clásicos del género.',
+    date: '2024-07-19T14:20:00Z',
+    source: 'dataset',
+  },
+  {
+    id: '64f100000000000000000007',
+    movieId: '64f000000000000000000001',
+    userId: 'usr_0042',
+    userName: 'Carla Gómez',
+    rating: 4,
+    comment:
+      'Excelente fotografía nocturna y cierre memorable. Un clásico que merece pantalla grande.',
+    date: '2024-03-10T00:01:43Z',
+    source: 'dataset',
+  },
+  {
+    id: '64f100000000000000000008',
+    movieId: '64f000000000000000000003',
+    userId: 'usr_0003',
+    userName: 'Carla Gómez',
+    rating: 5,
+    comment:
+      'Emocionante de principio a fin. La música de Hans Zimmer y la escala espacial son insuperables.',
+    date: '2025-10-12T20:00:00Z',
+    source: 'user',
+  },
+  {
+    id: '64f100000000000000000009',
+    movieId: '64f000000000000000000003',
+    userId: 'usr_0007',
+    userName: 'Gabriela Núñez',
+    rating: 4,
+    comment:
+      'Ambiciosa y conmovedora; por momentos se extiende demasiado, pero el clímax lo compensa.',
+    date: '2025-04-09T17:30:00Z',
+    source: 'dataset',
+  },
+  {
+    id: '64f100000000000000000010',
+    movieId: '64f000000000000000000004',
+    userId: 'usr_0002',
+    userName: 'Bruno Díaz',
+    rating: 5,
+    comment:
+      'Guion milimétrico que pasa de la comedia negra al suspenso puro sin perder tensión ni un segundo.',
+    date: '2025-09-25T22:10:00Z',
+    source: 'dataset',
+  },
+  {
+    id: '64f100000000000000000011',
+    movieId: '64f000000000000000000005',
+    userId: 'usr_0005',
+    userName: 'Elena Paz',
+    rating: 5,
+    comment:
+      'Heath Ledger compone un villano inolvidable. Sigue siendo el techo del cine de superhéroes.',
+    date: '2025-07-14T18:40:00Z',
+    source: 'dataset',
+  },
+]
+
+export function getMockMovieById(idOrSlug: string): Movie | null {
+  const normalized = idOrSlug.trim().toLowerCase()
+  return (
+    MOCK_MOVIES.find(
+      (movie) => movie.id === idOrSlug || toMovieSlug(movie.title) === normalized,
+    ) ?? null
+  )
+}
+
+export function queryMockMovieReviews(
+  movieId: string,
+  params: MovieReviewsQueryParams = {},
+): PaginatedResponse<Review> {
+  const page = Math.max(1, Math.floor(params.page ?? 1))
+  const limit = Math.max(1, Math.floor(params.limit ?? 5))
+
+  const matching = MOCK_REVIEWS.filter((review) => review.movieId === movieId).sort(
+    (a, b) => new Date(b.date).getTime() - new Date(a.date).getTime(),
+  )
+
+  const total = matching.length
+  const totalPages = total === 0 ? 0 : Math.ceil(total / limit)
+  const start = (page - 1) * limit
+  const items = matching.slice(start, start + limit)
 
   return {
     items,

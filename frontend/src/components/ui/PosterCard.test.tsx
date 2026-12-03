@@ -28,7 +28,7 @@ describe('PosterCard', () => {
     )
 
     const link = screen.getByRole('link')
-    expect(link).toHaveAttribute('href', '/movies/movie-1')
+    expect(link).toHaveAttribute('href', '/movies/blade-runner')
 
     const img = screen.getByRole('img', { name: /póster de blade runner/i })
     expect(img).toHaveAttribute('src', 'https://example.com/blade-runner.jpg')

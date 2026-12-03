@@ -47,3 +47,27 @@ export interface GenreOption {
   value: string
   label: string
 }
+
+export interface ReviewLlmInference {
+  applied: boolean
+  model?: string | null
+  confidence?: number | null
+  justification?: string | null
+}
+
+export interface Review {
+  id: string
+  movieId: string
+  userId: string
+  userName?: string | null
+  rating: number | null
+  comment: string
+  date: string
+  source?: 'dataset' | 'user'
+  llmInference?: ReviewLlmInference | null
+}
+
+export interface MovieReviewsQueryParams {
+  page?: number
+  limit?: number
+}

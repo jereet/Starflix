@@ -6,6 +6,9 @@ export interface PaginationProps {
   totalPages: number
   totalItems: number
   onPageChange: (nextPage: number) => void
+  ariaLabel?: string
+  itemLabelSingular?: string
+  itemLabelPlural?: string
 }
 
 function getVisiblePages(current: number, total: number): Array<number | 'ellipsis'> {
@@ -32,6 +35,9 @@ export const Pagination: React.FC<PaginationProps> = ({
   totalPages,
   totalItems,
   onPageChange,
+  ariaLabel = 'Paginación del catálogo',
+  itemLabelSingular = 'película',
+  itemLabelPlural = 'películas',
 }) => {
   if (totalPages <= 1) return null
 
@@ -41,11 +47,12 @@ export const Pagination: React.FC<PaginationProps> = ({
 
   return (
     <nav
-      aria-label="Paginación del catálogo"
+      aria-label={ariaLabel}
       className="mt-10 pt-6 border-t border-starflix-muted/30 flex flex-col sm:flex-row items-center justify-between gap-4"
     >
       <p className="font-metadata text-xs text-starflix-text-secondary tabular-nums">
-        Página {page} de {totalPages} ({totalItems} {totalItems === 1 ? 'película' : 'películas'})
+        Página {page} de {totalPages} ({totalItems}{' '}
+        {totalItems === 1 ? itemLabelSingular : itemLabelPlural})
       </p>
 
       <div className="flex items-center gap-2 flex-wrap justify-center">
