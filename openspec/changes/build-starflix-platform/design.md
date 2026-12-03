@@ -20,7 +20,7 @@ Restricciones que condicionan el diseño:
 
 - Definir una topología de servicios, redes y volúmenes reproducible en Docker Compose.
 - Fijar contratos REST y eventos versionados entre frontend, gateway y microservicios.
-- Elegir un stack uniforme que cubra web, datos y machine learning sin multiplicar lenguajes.
+- Permitir una arquitectura de microservicios políglota donde cada desarrollador elige el lenguaje y framework de su servicio, integrándose mediante contratos REST, eventos y esquemas de datos comunes.
 - Definir el modelo de datos de MongoDB, incluidos auditoría y estado del sistema.
 - Diseñar la curación idempotente, la inferencia con LLM y su trazabilidad.
 - Diseñar recomendaciones precalculadas con latencia O(1) por consulta.
@@ -36,12 +36,12 @@ Restricciones que condicionan el diseño:
 
 ## Decisions
 
-### D1. Stack: backend Python + frontend React/TypeScript
+### D1. Stack: backend políglota por servicio + frontend React/TypeScript
 
-Todos los microservicios backend usan **Python 3.12 + FastAPI + Pydantic**. El frontend usa **React 19 + Vite + TypeScript + React Router + TanStack Query + Tailwind CSS**.
+Cada microservicio backend es autónomo: **el desarrollador responsable de cada servicio decide el lenguaje y framework** (Python, Node/TypeScript, Go, Java, etc.) y empaqueta su servicio con su propio `Dockerfile`. **No existe una librería compartida (`services/shared`)** entre microservicios; el acoplamiento se limita a los contratos HTTP (`/internal/*`, `/health`, errores uniformes), los eventos de RabbitMQ (`starflix.events` y sobre JSON versionado) y el modelo de datos de MongoDB. El frontend usa **React 19 + Vite + TypeScript + React Router + TanStack Query + Tailwind CSS**.
 
-- **Por qué**: un solo lenguaje backend evita inconsistencias estilísticas, y Python concentra el ecosistema necesario para curación (`pandas`), recomendación (`scikit-surprise`, `scikit-learn`) y clientes de LLM. FastAPI aporta validación, async y OpenAPI automático.
-- **Alternativas**: Node/TypeScript en todo el backend (peor ecosistema ML); stack políglota Node + Python (más imágenes, más contratos y más superficie de error).
+- **Por qué**: respeta el principio de independencia tecnológica de microservicios, evita el acoplamiento por código compartido y permite que cada integrante use el ecosistema que mejor se adapte a su servicio (por ejemplo, Python para ML/curación o Node/Go/Java para servicios HTTP).
+- **Alternativas**: forzar un único lenguaje y una librería compartida en todo el backend (acopla el ciclo de vida y las dependencias entre servicios y limita la libertad tecnológica del equipo).
 
 ### D2. Descomposición en servicios
 
@@ -126,7 +126,7 @@ Cada corrección escribe un `audit_logs` con antes/después y motivo. Los docume
 
 ### D7. LLM: abstracción de proveedor con Ollama por defecto
 
-`cleaning-service` y `ai-service` usan una interfaz común `LLMProvider` con dos implementaciones:
+`cleaning-service` y `ai-service` implementan cada uno su propia abstracción de proveedor LLM (`LLMProvider`, sin código compartido) con soporte para dos modos configurables por variables de entorno:
 
 - `ollama`: contenedor oficial `ollama/ollama` con un modelo pequeño (`qwen2.5:1.5b-instruct`), descargado automáticamente al primer arranque y persistido en un volumen.
 - `openai-compatible`: endpoint y credenciales por variables de entorno, para usar una API externa.
@@ -141,7 +141,7 @@ La inferencia de rating pide JSON estricto `{rating, confidence, justification}`
 En la indexación (arranque o evento `catalog.cleaned`):
 
 - **Contenido**: `metadata soup` con géneros, director, reparto y sinopsis; vectorización TF-IDF; similitud coseno; top-20 de similares por película.
-- **Colaborativo**: SVD o KNN con `scikit-surprise` sobre `(user_id, movie_id, rating)`.
+- **Colaborativo**: SVD o KNN (por ejemplo con `scikit-surprise` u otra librería equivalente según el lenguaje elegido) sobre `(user_id, movie_id, rating)`.
 - **Baseline**: rating ponderado tipo IMDb para usuarios sin historial.
 - **Dos etapas**: candidatos por SVD + vecinos de contenido de las películas mejor valoradas; re-ranking por score combinado y penalización de ya vistos.
 

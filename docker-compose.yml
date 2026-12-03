@@ -1,0 +1,53 @@
+name: starflix
+
+services:
+  mongodb:
+    image: mongo:7.0
+    restart: unless-stopped
+    environment:
+      MONGO_INITDB_DATABASE: "${MONGO_INITDB_DATABASE:-peliculas-proyectos}"
+    volumes:
+      - mongo_data:/data/db
+    networks:
+      - data_net
+    healthcheck:
+      test: ["CMD", "mongosh", "--quiet", "--eval", "quit(db.adminCommand('ping').ok ? 0 : 1)"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+
+  rabbitmq:
+    image: rabbitmq:3.13-management
+    restart: unless-stopped
+    environment:
+      RABBITMQ_DEFAULT_USER: "${RABBITMQ_DEFAULT_USER:-starflix}"
+      RABBITMQ_DEFAULT_PASS: "${RABBITMQ_DEFAULT_PASS:-starflix}"
+      RABBITMQ_DEFAULT_VHOST: "${RABBITMQ_DEFAULT_VHOST:-/}"
+    volumes:
+      - rabbitmq_data:/var/lib/rabbitmq
+    networks:
+      - backend_net
+      - data_net
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 10s
+      timeout: 10s
+      retries: 5
+      start_period: 30s
+
+networks:
+  # Reservada para frontend y api-gateway (T6/T7). Docker la crea cuando
+  # el primer servicio se conecta; por eso no aparece en `compose config`.
+  frontend_net:
+    name: frontend_net
+  backend_net:
+    name: backend_net
+  data_net:
+    name: data_net
+
+volumes:
+  mongo_data:
+    name: mongo_data
+  rabbitmq_data:
+    name: rabbitmq_data
