@@ -4,7 +4,7 @@ Recepción de valoraciones y reseñas de usuarios. No persiste datos: valida y p
 
 ## Stack
 
-Python 3.12 + FastAPI + Pydantic, sobre `services/shared`.
+Lenguaje y framework a elección del desarrollador del servicio (empaquetado con su propio `Dockerfile`, respetando los contratos HTTP y de RabbitMQ).
 
 ## Responsabilidad
 

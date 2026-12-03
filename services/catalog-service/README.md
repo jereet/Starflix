@@ -4,7 +4,7 @@ Servicio de lectura del catálogo: películas, reseñas y usuarios.
 
 ## Stack
 
-Python 3.12 + FastAPI + Pydantic, sobre `services/shared`. Acceso a MongoDB mediante su propio módulo `repository`.
+Lenguaje y framework a elección del desarrollador del servicio (empaquetado con su propio `Dockerfile`). Acceso a MongoDB mediante su propio módulo `repository`.
 
 ## Responsabilidad
 

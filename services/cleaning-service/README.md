@@ -4,7 +4,7 @@ Pipeline de curación del dataset: normaliza, deduplica, infiere ratings con LLM
 
 ## Stack
 
-Python 3.12 + FastAPI, sobre `services/shared`. `pandas` para el procesamiento y `LLMProvider` para la inferencia.
+Lenguaje, framework y librerías de procesamiento a elección del desarrollador del servicio (empaquetado con su propio `Dockerfile`). Implementa su propio adaptador de proveedor LLM configurable por entorno (`ollama` y `openai-compatible`).
 
 ## Responsabilidad
 

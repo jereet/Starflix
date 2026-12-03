@@ -9,8 +9,7 @@ Plataforma web de catálogo cinematográfico basada en microservicios, ingesta a
 ```text
 Starflix/
 ├── frontend/          # SPA React servida por Nginx
-├── services/          # Microservicios FastAPI y librería compartida
-│   ├── shared/
+├── services/          # Microservicios backend (lenguaje a elección por servicio)
 │   ├── api-gateway/
 │   ├── catalog-service/
 │   ├── interaction-service/

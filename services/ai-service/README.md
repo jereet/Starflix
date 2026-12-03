@@ -4,7 +4,7 @@ Experiencias asistidas por LLM: traducción de contenidos y chat cinéfilo funda
 
 ## Stack
 
-Python 3.12 + FastAPI, sobre `services/shared`. Usa la interfaz `LLMProvider` con adaptadores `ollama` y `openai-compatible`.
+Lenguaje y framework a elección del desarrollador del servicio (empaquetado con su propio `Dockerfile`). Implementa su propio adaptador de proveedor LLM configurable por entorno (`ollama` y `openai-compatible`).
 
 ## Responsabilidad
 

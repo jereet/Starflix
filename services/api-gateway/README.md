@@ -4,7 +4,7 @@ Punto único de entrada al backend. Recibe el tráfico del frontend y lo enruta 
 
 ## Stack
 
-Python 3.12 + FastAPI + Pydantic, sobre `services/shared`.
+Lenguaje y framework a elección del desarrollador del servicio (empaquetado con su propio `Dockerfile`, respetando los contratos HTTP, de eventos y de datos).
 
 ## Responsabilidad
 

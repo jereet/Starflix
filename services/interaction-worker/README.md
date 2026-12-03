@@ -4,7 +4,7 @@ Worker asincrónico que procesa las interacciones encoladas y las persiste como 
 
 ## Stack
 
-Python 3.12 + `services/shared`. Sin servidor HTTP público; expone `/health` para el compose.
+Lenguaje y librerías a elección del desarrollador del servicio (empaquetado con su propio `Dockerfile`). Sin servidor HTTP público; expone `/health` para el compose.
 
 ## Responsabilidad
 

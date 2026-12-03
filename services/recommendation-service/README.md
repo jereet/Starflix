@@ -4,7 +4,7 @@ Motor de recomendaciones híbrido con resultados precalculados. Las consultas so
 
 ## Stack
 
-Python 3.12 + FastAPI, sobre `services/shared`. `scikit-learn` para contenido y `scikit-surprise` para colaborativo.
+Lenguaje, framework y librerías de recomendación (contenido y colaborativo) a elección del desarrollador del servicio (empaquetado con su propio `Dockerfile`).
 
 ## Responsabilidad
 
