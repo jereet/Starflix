@@ -3,8 +3,8 @@ import type { SystemLifecycleState, SystemStatus } from '../types/system'
 const MOCK_STATUS_STORAGE_KEY = 'starflix:mock-system-status'
 const MOCK_COLDSTART_STARTED_KEY = 'starflix:mock-coldstart-started-at'
 
-const COLDSTART_CURATING_MS = 6_000
-const COLDSTART_INDEXING_MS = 12_000
+const COLDSTART_CURATING_MS = 8_000
+const COLDSTART_INDEXING_MS = 14_000
 
 type MockStatusMode = SystemLifecycleState | 'coldstart'
 
@@ -70,6 +70,8 @@ export function buildMockSystemStatus(state: SystemLifecycleState): SystemStatus
   }
 }
 
+let coldstartStartedInCurrentLoad = false
+
 function resolveMockStatusMode(): MockStatusMode {
   if (typeof window === 'undefined') return 'ready'
 
@@ -79,15 +81,16 @@ function resolveMockStatusMode(): MockStatusMode {
 
     if (fromUrl && VALID_MODES.has(fromUrl)) {
       if (fromUrl === 'ready') {
+        coldstartStartedInCurrentLoad = false
         window.sessionStorage.removeItem(MOCK_STATUS_STORAGE_KEY)
         window.sessionStorage.removeItem(MOCK_COLDSTART_STARTED_KEY)
         return 'ready'
       }
 
-      const prevMode = window.sessionStorage.getItem(MOCK_STATUS_STORAGE_KEY)
       window.sessionStorage.setItem(MOCK_STATUS_STORAGE_KEY, fromUrl)
 
-      if (fromUrl === 'coldstart' && prevMode !== 'coldstart') {
+      if (fromUrl === 'coldstart' && !coldstartStartedInCurrentLoad) {
+        coldstartStartedInCurrentLoad = true
         window.sessionStorage.setItem(MOCK_COLDSTART_STARTED_KEY, String(Date.now()))
       }
       return fromUrl as MockStatusMode
@@ -132,17 +135,53 @@ export function getMockSystemStatus(): SystemStatus {
     return buildMockSystemStatus('indexing')
   }
 
+  return buildMockSystemStatus('ready')
+}
+
+export interface MockCurationProgress {
+  curationStatus: 'pending' | 'running' | 'done' | 'degraded'
+  progressRatio: number
+}
+
+export function getMockCurationProgress(): MockCurationProgress {
+  const mode = resolveMockStatusMode()
+
+  if (mode === 'curating') {
+    return { curationStatus: 'running', progressRatio: 0.5 }
+  }
+
+  if (mode === 'degraded') {
+    return { curationStatus: 'degraded', progressRatio: 0.75 }
+  }
+
+  if (mode !== 'coldstart') {
+    return { curationStatus: 'done', progressRatio: 1 }
+  }
+
+  let startedAt = Date.now()
   try {
-    window.sessionStorage.removeItem(MOCK_STATUS_STORAGE_KEY)
-    window.sessionStorage.removeItem(MOCK_COLDSTART_STARTED_KEY)
+    const raw = window.sessionStorage.getItem(MOCK_COLDSTART_STARTED_KEY)
+    if (raw) {
+      const parsed = Number(raw)
+      if (Number.isFinite(parsed)) startedAt = parsed
+    }
   } catch {
     // Ignore storage errors
   }
 
-  return buildMockSystemStatus('ready')
+  const elapsed = Math.max(0, Date.now() - startedAt)
+  if (elapsed < COLDSTART_CURATING_MS) {
+    return {
+      curationStatus: 'running',
+      progressRatio: Math.min(0.95, elapsed / COLDSTART_CURATING_MS),
+    }
+  }
+
+  return { curationStatus: 'done', progressRatio: 1 }
 }
 
 export function resetMockSystemStatus(): void {
+  coldstartStartedInCurrentLoad = false
   if (typeof window === 'undefined') return
   try {
     window.sessionStorage.removeItem(MOCK_STATUS_STORAGE_KEY)

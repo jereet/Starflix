@@ -48,11 +48,17 @@ export const SystemStatusProvider: React.FC<SystemStatusProviderProps> = ({
 
   useEffect(() => {
     const previous = prevStateRef.current
-    prevStateRef.current = statusQuery.data?.state ?? null
+    const current = statusQuery.data?.state ?? null
+    prevStateRef.current = current
 
-    if (previous && previous !== 'ready' && statusQuery.data?.state === 'ready') {
+    if (previous === 'curating' && current && current !== 'curating') {
+      void queryClient.invalidateQueries({ queryKey: ['audit'] })
+    }
+
+    if (previous && previous !== 'ready' && current === 'ready') {
       void queryClient.invalidateQueries({ queryKey: ['recommendations'] })
       void queryClient.invalidateQueries({ queryKey: ['movie-similar'] })
+      void queryClient.invalidateQueries({ queryKey: ['audit'] })
     }
   }, [statusQuery.data?.state, queryClient])
 
