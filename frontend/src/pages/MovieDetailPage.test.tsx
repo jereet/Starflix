@@ -137,6 +137,23 @@ describe('MovieDetailPage', () => {
     })
     expect(await screen.findByText('Diego Ruiz')).toBeInTheDocument()
     expect(screen.getByText('Carla Gómez')).toBeInTheDocument()
+
+    // Similar movies rail renders related titles, excludes the current movie, and appears above #reviews
+    const similarRail = await screen.findByRole('region', {
+      name: /lista horizontal de películas similares/i,
+    })
+    expect(within(similarRail).getAllByRole('link').length).toBeGreaterThan(0)
+    expect(
+      within(similarRail).queryByRole('link', { name: /blade runner/i }),
+    ).not.toBeInTheDocument()
+
+    const similarSection = document.getElementById('similar')
+    const reviewsContainer = document.getElementById('reviews')
+    expect(similarSection).not.toBeNull()
+    expect(reviewsContainer).not.toBeNull()
+    expect(
+      similarSection!.compareDocumentPosition(reviewsContainer!) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy()
   })
 
   it('shows brand placeholder when poster is missing and handles image load failure gracefully', async () => {

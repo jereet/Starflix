@@ -5,6 +5,7 @@ import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { HomePage } from './HomePage'
 import { UserProvider } from '../context/UserProvider'
+import { ACTIVE_USER_STORAGE_KEY } from '../context/userContext'
 import * as catalogApi from '../api/catalog'
 
 const LocationDisplay = () => {
@@ -193,5 +194,28 @@ describe('HomePage', () => {
     expect(
       await screen.findByRole('heading', { level: 1, name: 'The Dark Knight' }),
     ).toBeInTheDocument()
+  })
+
+  it('renders personalized recommendations rail excluding movies already rated by the active user', async () => {
+    window.localStorage.setItem(
+      ACTIVE_USER_STORAGE_KEY,
+      JSON.stringify({ id: 'usr_0001', displayName: 'Alice Smith' }),
+    )
+
+    renderHomePage()
+
+    expect(
+      await screen.findByRole('heading', { name: /recomendadas para vos/i }),
+    ).toBeInTheDocument()
+    expect(
+      screen.queryByText(/selección personalizada según tu historial/i),
+    ).not.toBeInTheDocument()
+
+    // usr_0001 already rated Blade Runner in MOCK_REVIEWS -> must be excluded from recommendations rail
+    const rail = await screen.findByRole('region', {
+      name: /lista horizontal de recomendadas para vos/i,
+    })
+    expect(within(rail).queryByRole('link', { name: /blade runner/i })).not.toBeInTheDocument()
+    expect(within(rail).getAllByRole('link').length).toBeGreaterThan(0)
   })
 })

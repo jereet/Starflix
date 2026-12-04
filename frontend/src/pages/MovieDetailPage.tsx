@@ -9,6 +9,7 @@ import {
   Clock,
   Film,
   MessageSquare,
+  Sparkles,
   Star,
   Users,
 } from 'lucide-react'
@@ -17,8 +18,10 @@ import {
   fetchMovieById,
   fetchMovieReviews,
 } from '../api/catalog'
+import { fetchSimilarMovies } from '../api/recommendations'
 import { ApiRequestError } from '../api/client'
 import { getGenreLabel } from '../mocks/catalog'
+import { MovieRail } from '../components/movies/MovieRail'
 import { MovieReviewsSection } from '../components/movies/MovieReviewsSection'
 import { ReviewForm } from '../components/movies/ReviewForm'
 import { EmptyState } from '../components/ui/EmptyState'
@@ -109,6 +112,12 @@ export const MovieDetailPage: React.FC = () => {
       ),
     enabled: Boolean(movieId),
     placeholderData: keepPreviousData,
+  })
+
+  const similarQuery = useQuery({
+    queryKey: ['movie-similar', movieId],
+    queryFn: ({ signal }) => fetchSimilarMovies(movieId, signal),
+    enabled: Boolean(movieId),
   })
 
   const infoRows = useMemo<InfoCardRow[]>(() => {
@@ -336,7 +345,7 @@ export const MovieDetailPage: React.FC = () => {
                 </div>
               )}
 
-              {/* Action button */}
+              {/* Action buttons per D11.6 */}
               <div className="flex flex-wrap items-center gap-4 pt-2">
                 <a
                   href="#reviews"
@@ -344,6 +353,13 @@ export const MovieDetailPage: React.FC = () => {
                 >
                   <MessageSquare className="w-4 h-4" aria-hidden="true" />
                   <span>Escribir reseña</span>
+                </a>
+                <a
+                  href="#similar"
+                  className="h-12 px-6 rounded-md bg-starflix-text text-starflix-bg font-semibold inline-flex items-center gap-2 hover:bg-starflix-text/90 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-starflix-accent"
+                >
+                  <Sparkles className="w-4 h-4" aria-hidden="true" />
+                  <span>Ver similares</span>
                 </a>
               </div>
             </div>
@@ -434,30 +450,53 @@ export const MovieDetailPage: React.FC = () => {
               </div>
             </section>
           )}
-
-          {/* Review Form & Community Reviews */}
-          <div id="reviews" className="pt-8 border-t border-starflix-muted/30 space-y-8 scroll-mt-24">
-            <ReviewForm movieId={movie.id} movieTitle={movie.title} />
-
-            <MovieReviewsSection
-              data={reviewsQuery.data}
-              page={reviewsPage}
-              isPending={reviewsQuery.isPending}
-              isFetching={reviewsQuery.isFetching}
-              isError={reviewsQuery.isError}
-              errorMessage={
-                reviewsQuery.error instanceof Error ? reviewsQuery.error.message : undefined
-              }
-              onPageChange={handleReviewsPageChange}
-              onRetry={() => {
-                void reviewsQuery.refetch()
-              }}
-            />
-          </div>
         </div>
 
         {/* Technical Info Sidebar */}
         <InfoCard title="Ficha técnica" rows={infoRows} />
+      </div>
+
+      {/* Similar Movies Rail (above reviews) */}
+      <div className="starflix-container pb-10">
+        <MovieRail
+          id="similar"
+          title="Películas similares"
+          movies={similarQuery.data?.items ?? []}
+          isPending={similarQuery.isPending}
+          isError={similarQuery.isError}
+          error={similarQuery.error}
+          onRetry={() => {
+            void similarQuery.refetch()
+          }}
+          emptyTitle="No encontramos películas similares"
+          emptyDescription="Todavía no hay suficientes datos de similitud para esta película."
+          className="pt-8 border-t border-starflix-muted/30"
+        />
+      </div>
+
+      {/* Review Form & Community Reviews */}
+      <div className="starflix-container pb-12 md:pb-16">
+        <div
+          id="reviews"
+          className="pt-8 border-t border-starflix-muted/30 space-y-8 scroll-mt-24 max-w-4xl"
+        >
+          <ReviewForm movieId={movie.id} movieTitle={movie.title} />
+
+          <MovieReviewsSection
+            data={reviewsQuery.data}
+            page={reviewsPage}
+            isPending={reviewsQuery.isPending}
+            isFetching={reviewsQuery.isFetching}
+            isError={reviewsQuery.isError}
+            errorMessage={
+              reviewsQuery.error instanceof Error ? reviewsQuery.error.message : undefined
+            }
+            onPageChange={handleReviewsPageChange}
+            onRetry={() => {
+              void reviewsQuery.refetch()
+            }}
+          />
+        </div>
       </div>
     </div>
   )

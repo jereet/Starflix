@@ -59,6 +59,7 @@ export const ReviewForm: React.FC<ReviewFormProps> = ({
       setHoveredRating(0)
       setComment('')
       void queryClient.invalidateQueries({ queryKey: ['movie-reviews', movieId] })
+      void queryClient.invalidateQueries({ queryKey: ['recommendations'] })
     },
   })
 
