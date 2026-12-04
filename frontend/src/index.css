@@ -145,3 +145,13 @@ body {
     animation: none;
   }
 }
+
+/* Horizontal movie rails: keep touch/wheel/keyboard scroll without thick native scrollbars */
+.starflix-rail-scroll {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+
+.starflix-rail-scroll::-webkit-scrollbar {
+  display: none;
+}

@@ -7,6 +7,11 @@ Object.defineProperty(window, 'scrollTo', {
   writable: true,
 })
 
+Object.defineProperty(HTMLCanvasElement.prototype, 'getContext', {
+  value: () => null,
+  writable: true,
+})
+
 afterEach(() => {
   cleanup()
 })

@@ -262,20 +262,20 @@ export const HeroCarousel: React.FC<HeroCarouselProps> = ({
               </span>
             )}
             {currentMovie.runtime !== null && (
-              <>
-                <span aria-hidden="true">•</span>
-                <span className="tabular-nums">{currentMovie.runtime} min</span>
-              </>
+              <span className="inline-flex items-center gap-3 tabular-nums">
+                <span aria-hidden="true" className="hidden sm:inline">•</span>
+                <span>{currentMovie.runtime} min</span>
+              </span>
             )}
             {genresSummary && (
-              <>
-                <span aria-hidden="true">•</span>
+              <span className="inline-flex items-center gap-3">
+                <span aria-hidden="true" className="hidden sm:inline">•</span>
                 <span>{genresSummary}</span>
-              </>
+              </span>
             )}
             {rating !== null && (
-              <>
-                <span aria-hidden="true">•</span>
+              <span className="inline-flex items-center gap-3">
+                <span aria-hidden="true" className="hidden sm:inline">•</span>
                 <span
                   className="inline-flex items-center gap-1 text-starflix-accent font-semibold tabular-nums"
                   aria-label={`Calificación IMDb ${rating.toFixed(1)}`}
@@ -283,7 +283,7 @@ export const HeroCarousel: React.FC<HeroCarouselProps> = ({
                   <Star className="w-3 h-3 fill-current" aria-hidden="true" />
                   {rating.toFixed(1)}
                 </span>
-              </>
+              </span>
             )}
           </div>
 

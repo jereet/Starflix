@@ -129,12 +129,8 @@ export const MovieReviewsSection: React.FC<MovieReviewsSectionProps> = ({
                   </div>
                 </div>
 
-                {review.comment ? (
+                {review.comment.trim() && (
                   <p className="font-body text-sm text-starflix-text/80">{review.comment}</p>
-                ) : (
-                  <p className="font-body text-sm italic text-starflix-text-secondary">
-                    Sin comentario escrito.
-                  </p>
                 )}
               </li>
             ))}

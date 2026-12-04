@@ -216,7 +216,7 @@ export const UserMenu: React.FC = () => {
           role="dialog"
           aria-label="Selector de identidad de usuario"
           onKeyDown={handleKeyDown}
-          className="absolute right-0 mt-2 w-[min(21rem,calc(100vw-2rem))] rounded-xl bg-starflix-bg border border-starflix-border shadow-lg z-50 overflow-hidden"
+          className="fixed left-4 right-4 top-[4.5rem] sm:absolute sm:left-auto sm:right-0 sm:top-auto sm:mt-2 sm:w-[21rem] rounded-xl bg-starflix-bg border border-starflix-border shadow-lg z-50 overflow-hidden"
         >
           {/* Current identity banner */}
           <div className="px-4 py-3 bg-starflix-surface border-b border-starflix-muted/20 flex items-center justify-between gap-3">

@@ -195,7 +195,7 @@ export const MoviesPage: React.FC = () => {
   return (
     <div className="starflix-container py-8 md:py-12 flex-1 min-w-0">
       {/* Header */}
-      <header className="max-w-2xl mb-8">
+      <div className="max-w-2xl mb-8">
         <h1 className="font-page-title text-starflix-text mb-2">
           Encontrá tu próxima favorita
         </h1>
@@ -203,7 +203,7 @@ export const MoviesPage: React.FC = () => {
           Explorá el catálogo completo de Starflix con búsqueda por título, filtros por género y
           navegación paginada.
         </p>
-      </header>
+      </div>
 
       {/* Search bar */}
       <form

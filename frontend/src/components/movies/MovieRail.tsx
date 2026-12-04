@@ -261,7 +261,7 @@ export const MovieRail: React.FC<MovieRailProps> = ({
           aria-label={`Lista horizontal de ${title}`}
           tabIndex={0}
           onKeyDown={handleTrackKeyDown}
-          className="flex gap-6 overflow-x-auto pb-3 snap-x snap-mandatory focus:outline-none focus-visible:ring-2 focus-visible:ring-starflix-accent rounded-xl"
+          className="starflix-rail-scroll flex gap-6 overflow-x-auto pb-2 snap-x snap-mandatory focus:outline-none focus-visible:ring-2 focus-visible:ring-starflix-accent rounded-xl"
         >
           {movies.map((movie) => (
             <div

@@ -1,5 +1,5 @@
 import type React from 'react'
-import { useId, useState } from 'react'
+import { useId, useRef, useState } from 'react'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import {
   AlertTriangle,
@@ -43,6 +43,7 @@ export const ReviewForm: React.FC<ReviewFormProps> = ({
 
   const commentId = useId()
   const headingId = useId()
+  const starButtonRefs = useRef<Array<HTMLButtonElement | null>>([])
 
   const [rating, setRating] = useState<number>(0)
   const [hoveredRating, setHoveredRating] = useState<number>(0)
@@ -75,11 +76,13 @@ export const ReviewForm: React.FC<ReviewFormProps> = ({
       const next = Math.min(5, starValue + 1)
       setRating(next)
       setValidationError(null)
+      starButtonRefs.current[next - 1]?.focus()
     } else if (event.key === 'ArrowLeft' || event.key === 'ArrowDown') {
       event.preventDefault()
       const prev = Math.max(1, starValue - 1)
       setRating(prev)
       setValidationError(null)
+      starButtonRefs.current[prev - 1]?.focus()
     }
   }
 
@@ -193,11 +196,16 @@ export const ReviewForm: React.FC<ReviewFormProps> = ({
               {[1, 2, 3, 4, 5].map((starValue) => {
                 const isFilled = starValue <= activeStarValue
                 const isChecked = rating === starValue
+                const isFocusable = isChecked || (rating === 0 && starValue === 1)
                 return (
                   <button
                     key={starValue}
+                    ref={(el) => {
+                      starButtonRefs.current[starValue - 1] = el
+                    }}
                     type="button"
                     role="radio"
+                    tabIndex={isFocusable ? 0 : -1}
                     aria-checked={isChecked}
                     aria-label={`${starValue} ${starValue === 1 ? 'estrella' : 'estrellas'} — ${RATING_LABELS[starValue]}`}
                     disabled={isFormDisabled}

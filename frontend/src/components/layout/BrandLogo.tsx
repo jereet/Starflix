@@ -49,13 +49,13 @@ export const BrandLogo: React.FC<BrandLogoProps> = ({ size = 'md', className = '
         />
       ) : (
         <span
-          className={`${classes.box} rounded bg-[#732EE1] flex items-center justify-center text-white shadow-md`}
+          className={`${classes.box} rounded bg-starflix-accent flex items-center justify-center text-white shadow-md`}
         >
           <Film className={`${classes.icon} text-white`} aria-hidden="true" />
         </span>
       )}
-      <span className={`${classes.text} font-black uppercase tracking-tight text-[#D8D8D8]`}>
-        Star<span className="text-[#732EE1]">flix</span>
+      <span className={`${classes.text} font-black uppercase tracking-tight text-starflix-text`}>
+        Star<span className="text-starflix-accent">flix</span>
       </span>
     </span>
   )
