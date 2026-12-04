@@ -50,6 +50,7 @@ El detalle de la ingeniería del sistema se encuentra documentado en la carpeta 
 * [Visión general de arquitectura y diagrama](docs/README.md)
 * [Requerimientos y flujo](docs/requerimientos-y-flujo.md)
 * [Componentes](docs/componentes.md)
+* [Flujo de interacciones](docs/interactions.md)
 * [Sistema de diseño del frontend](docs/frontend.md)
 * [Notas y propuestas](docs/notas-y-propuestas.md)
 

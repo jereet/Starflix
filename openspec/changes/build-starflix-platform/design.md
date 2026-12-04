@@ -91,12 +91,14 @@ Errores uniformes: `{"error": {"code": "...", "message": "..."}}` con códigos H
 
 RabbitMQ con exchange `starflix.events` (topic, durable) y colas durables:
 
-- `interactions` ← routing key `interaction.created` (publica `interaction-service`, consume `interaction-worker`).
+- `interactions` ← routing key `interaction.received` (publica `interaction-service`, consume `interaction-worker`).
 - `interactions.dlq` ← mensajes agotados.
-- `catalog.cleaned` ← evento de fin de curación (publica `cleaning-service`, consume `recommendation-service`).
-- `recommendations.ready` ← evento de recomendador operativo (publica `recommendation-service`, consume `api-gateway`).
+- `catalog.cleaned` ← routing key `catalog.cleaned`, evento de fin de curación (publica `cleaning-service`, consume `recommendation-service`).
+- `recommendations.ready` ← routing key `recommendations.ready`, evento de recomendador operativo (publica `recommendation-service`, consume `api-gateway`).
 - `state.changed` ← fanout de invalidación de estado (publican `cleaning-service` y `recommendation-service`, consume `api-gateway`).
-- `recommendation.refresh` ← nuevas interacciones para actualización incremental.
+- `recommendation.refresh` ← routing key `interaction.created` (publica `interaction-worker` tras persistir, consume `recommendation-service`) para actualización incremental.
+
+El `type` del sobre coincide con la routing key de cada evento.
 
 Los mensajes son persistentes (`delivery_mode=2`), con `messageId` para idempotencia y un sobre `{version: 1, type, occurredAt, payload}`.
 
@@ -164,9 +166,9 @@ El frontend consulta el estado al cargar y cada 2 s mientras haya procesos pendi
 
 ### D10. Ingesta asincrónica y consistencia
 
-`interaction-service` valida rango y formato, consulta al `catalog-service` por existencia de película y usuario, y publica con publisher confirms. Responde `202 Accepted` con un `interactionId`.
+`interaction-service` valida rango y formato, consulta al `catalog-service` por existencia de película y usuario, y publica con publisher confirms el evento `interaction.received` (routing key `interaction.received`, cola `interactions`). Responde `202 Accepted` con un `interactionId`.
 
-`interaction-worker` consume con ack manual, hace `upsert` por `(user_id, movie_id)` y publica `interaction.created`. Un índice único garantiza la idempotencia aunque se reentregue el mensaje. Los fallos transitorios se reintentan con backoff; al agotar intentos pasan a `interactions.dlq`.
+`interaction-worker` consume `interaction.received` con ack manual, hace `upsert` por `(user_id, movie_id)` y publica `interaction.created` (routing key `interaction.created`, cola `recommendation.refresh`) para el refresco incremental. Un índice único garantiza la idempotencia aunque se reentregue el mensaje. Los fallos transitorios se reintentan con backoff; al agotar intentos pasan a `interactions.dlq`.
 
 ### D11. Frontend: arquitectura de información, identidad visual y auditoría
 

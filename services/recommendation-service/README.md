@@ -25,7 +25,7 @@ Lenguaje, framework y librerías de recomendación (contenido y colaborativo) a 
 ## Eventos
 
 - Consume `catalog.cleaned` para la indexación inicial.
-- Consume `interaction.created` para el refresco incremental.
+- Consume `interaction.created` desde la cola `recommendation.refresh` para el refresco incremental. Lo publica `interaction-worker` después de persistir la reseña.
 - Publica `recommendations.ready` y `state.changed`.
 
 ## Datos

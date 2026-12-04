@@ -15,8 +15,8 @@ Será el servicio encargado de:
 * Obtener sus reseñas.
 
 ## Interaction Service e Interaction Worker - Microservicios
-Interaction Service funciona como servicio intermediario para la publicación de reseñas y valoraciones. Encola en RabbitMQ para el procesamiento con 0 delay.  
-Interaction Worker las procesa a medida que dispone de tiempo.
+Interaction Service funciona como servicio intermediario para la publicación de reseñas y valoraciones. Valida la interacción y publica `interaction.received` en RabbitMQ para el procesamiento con 0 delay.  
+Interaction Worker consume `interaction.received`, persiste la reseña y publica `interaction.created` para el refresco incremental de recomendaciones.
 
 ## Recommendation service - Microservicio
 Funciones:
