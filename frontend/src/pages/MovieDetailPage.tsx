@@ -20,6 +20,7 @@ import {
 } from '../api/catalog'
 import { fetchSimilarMovies } from '../api/recommendations'
 import { ApiRequestError } from '../api/client'
+import { useSystemStatus } from '../context/systemStatusContext'
 import { getGenreLabel } from '../mocks/catalog'
 import { MovieRail } from '../components/movies/MovieRail'
 import { MovieReviewsSection } from '../components/movies/MovieReviewsSection'
@@ -59,6 +60,7 @@ export const MovieDetailPage: React.FC = () => {
   const navigate = useNavigate()
   const [searchParams, setSearchParams] = useSearchParams()
   const [failedPosterUrl, setFailedPosterUrl] = useState<string | null>(null)
+  const { features, disabledReasons } = useSystemStatus()
 
   const stateMovieId = (location.state as MovieDetailLocationState | null)?.movieId
   const reviewsPage = parseReviewsPage(searchParams.get('reviewsPage'))
@@ -117,7 +119,7 @@ export const MovieDetailPage: React.FC = () => {
   const similarQuery = useQuery({
     queryKey: ['movie-similar', movieId],
     queryFn: ({ signal }) => fetchSimilarMovies(movieId, signal),
-    enabled: Boolean(movieId),
+    enabled: Boolean(movieId) && features.recommendations,
   })
 
   const infoRows = useMemo<InfoCardRow[]>(() => {
@@ -465,6 +467,8 @@ export const MovieDetailPage: React.FC = () => {
           isPending={similarQuery.isPending}
           isError={similarQuery.isError}
           error={similarQuery.error}
+          disabled={!features.recommendations}
+          disabledReason={disabledReasons.recommendations || undefined}
           onRetry={() => {
             void similarQuery.refetch()
           }}
@@ -480,7 +484,12 @@ export const MovieDetailPage: React.FC = () => {
           id="reviews"
           className="pt-8 border-t border-starflix-muted/30 space-y-8 scroll-mt-24 max-w-4xl"
         >
-          <ReviewForm movieId={movie.id} movieTitle={movie.title} />
+          <ReviewForm
+            movieId={movie.id}
+            movieTitle={movie.title}
+            disabled={!features.interactions}
+            disabledReason={disabledReasons.interactions || undefined}
+          />
 
           <MovieReviewsSection
             data={reviewsQuery.data}

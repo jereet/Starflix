@@ -2,6 +2,7 @@ import type React from 'react'
 import { useEffect } from 'react'
 import { Outlet, useLocation } from 'react-router-dom'
 import { Header } from './Header'
+import { StatusBanner } from './StatusBanner'
 import { Footer } from './Footer'
 
 export const AppShell: React.FC = () => {
@@ -16,6 +17,7 @@ export const AppShell: React.FC = () => {
   return (
     <div className="min-h-screen flex flex-col bg-starflix-bg text-starflix-text">
       <Header />
+      <StatusBanner />
       <main id="main-content" className="flex-1 flex flex-col focus:outline-none">
         <Outlet />
       </main>

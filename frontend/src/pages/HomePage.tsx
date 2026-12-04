@@ -4,6 +4,7 @@ import { Link } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
 import { fetchMovies } from '../api/catalog'
 import { fetchRecommendations } from '../api/recommendations'
+import { useSystemStatus } from '../context/systemStatusContext'
 import { useActiveUser } from '../context/userContext'
 import { HeroCarousel } from '../components/home/HeroCarousel'
 import { MovieRail } from '../components/movies/MovieRail'
@@ -24,6 +25,7 @@ const MOOD_GENRES = [
 
 export const HomePage: React.FC = () => {
   const { activeUser, openUserMenu } = useActiveUser()
+  const { features, disabledReasons } = useSystemStatus()
 
   const featuredQuery = useQuery({
     queryKey: ['movies', 'featured', FEATURED_HERO_LIMIT],
@@ -33,6 +35,7 @@ export const HomePage: React.FC = () => {
   const recommendationsQuery = useQuery({
     queryKey: ['recommendations', activeUser?.id ?? 'popular'],
     queryFn: ({ signal }) => fetchRecommendations(activeUser?.id, signal),
+    enabled: features.recommendations,
   })
 
   const featuredMovies = useMemo(() => {
@@ -76,6 +79,8 @@ export const HomePage: React.FC = () => {
         isPending={recommendationsQuery.isPending}
         isError={recommendationsQuery.isError}
         error={recommendationsQuery.error}
+        disabled={!features.recommendations}
+        disabledReason={disabledReasons.recommendations || undefined}
         onRetry={() => {
           void recommendationsQuery.refetch()
         }}
