@@ -9,51 +9,45 @@ Plataforma web de catálogo cinematográfico basada en microservicios, ingesta a
 ```text
 Starflix/
 ├── frontend/          # SPA React servida por Nginx
-├── services/          # Microservicios backend (lenguaje a elección por servicio)
+├── services/          # Microservicios backend (lenguaje dependiente del servicio)
 │   ├── api-gateway/
 │   ├── catalog-service/
 │   ├── interaction-service/
 │   ├── interaction-worker/
 │   ├── recommendation-service/
 │   ├── cleaning-service/
-│   └── ai-service/
+│   ├── ai-service/
+|   └── repository/
 ├── infra/             # Docker Compose, redes y volúmenes
 ├── dataset/           # Datos semilla e inicialización de MongoDB
 ├── tests/             # Pruebas de integración, aislamiento y carga
-└── docs/              # Documentación de arquitectura
+└── docs/              # Documentación de arquitectura general
 ```
 
-Cada directorio de servicio incluye su propio `README.md` con responsabilidad, contratos y dependencias.
+Cada directorio de servicio incluye su propio `README.md` con una descripción general del microservicio y su directorio docs/ con toda la documentación del microservicio, incluyendo arquitectura, decisiones de implementación, tests y pendientes.
 
 ---
 
 ## Estructura del Sistema
 
-* **Frontend**: Cliente web (interfaz de usuario).
-* **API Gateway**: Punto único de entrada al backend.
+* **Frontend**: microservicio que procesa las requests del usuario y provee vistas.
 * **Microservicios**:
+  * **API Gateway**: Punto único de acceso del frontend a los servicios del backend distribuidos en el resto de microservicios.
   * **Catalog Service**: Exploración, búsqueda y detalle de películas.
   * **Interaction Service**: Recepción y encolado de valoraciones y reseñas.
   * **Interaction Worker**: Procesamiento desacoplado y persistencia de interacciones.
   * **Recommendation Service**: Cálculo y entrega de recomendaciones personalizadas y similares.
-  * **Cleaning Service**: Detección de anomalías y saneamiento del catálogo con soporte de Clean LLM.
+  * **Cleaning Service**: Detección de anomalías y saneamiento del catálogo.
   * **AI Service**: Traducción de contenidos y asistente cinéfilo conversacional.
+  * **Repository**: Interfaz común de acceso a los modelos de la base de datos, que abstrae la instancia concreta de la misma. Incluye la implementación de un Repository MCP para proveer el acceso a los LLMs usados en los microservicios que lo necesiten.
 * **Mensajería**: RabbitMQ (absorción de ráfagas y coordinación de eventos de estado).
-* **Persistencia**: MongoDB (`Movies`, `Reviews`, `Audit Logs`) mediado por una capa centralizada de `Repository` y `Repository MCP`.
+* **Persistencia**: actualmente MongoDB (`Movies`, `Reviews`, `Audit Logs`) mediado por una capa centralizada `Repository`.
 
 ---
 
 ## Documentación de Arquitectura
 
 El detalle de la ingeniería del sistema se encuentra documentado en la carpeta [docs/](docs/README.md):
-
-* [Visión general de arquitectura y diagrama](docs/README.md)
-* [Requerimientos y flujo](docs/requerimientos-y-flujo.md)
-* [Componentes](docs/componentes.md)
-* [Sistema de diseño del frontend](docs/frontend.md)
-* [Notas y propuestas](docs/notas-y-propuestas.md)
-
----
 
 ## Ejecución del entorno
 
