@@ -20,6 +20,7 @@ import {
 import { ApiRequestError } from '../api/client'
 import { getGenreLabel } from '../mocks/catalog'
 import { MovieReviewsSection } from '../components/movies/MovieReviewsSection'
+import { ReviewForm } from '../components/movies/ReviewForm'
 import { EmptyState } from '../components/ui/EmptyState'
 import { ErrorState } from '../components/ui/ErrorState'
 import { InfoCard, type InfoCardRow } from '../components/ui/InfoCard'
@@ -342,7 +343,7 @@ export const MovieDetailPage: React.FC = () => {
                   className="h-12 px-6 rounded-md bg-starflix-accent text-starflix-text font-semibold inline-flex items-center gap-2 hover:bg-starflix-accent/90 transition-colors shadow-lg shadow-[#732EE1]/25 focus:outline-none focus-visible:ring-2 focus-visible:ring-starflix-accent"
                 >
                   <MessageSquare className="w-4 h-4" aria-hidden="true" />
-                  <span>Ver reseñas</span>
+                  <span>Escribir reseña</span>
                 </a>
               </div>
             </div>
@@ -434,21 +435,25 @@ export const MovieDetailPage: React.FC = () => {
             </section>
           )}
 
-          {/* Reviews */}
-          <MovieReviewsSection
-            data={reviewsQuery.data}
-            page={reviewsPage}
-            isPending={reviewsQuery.isPending}
-            isFetching={reviewsQuery.isFetching}
-            isError={reviewsQuery.isError}
-            errorMessage={
-              reviewsQuery.error instanceof Error ? reviewsQuery.error.message : undefined
-            }
-            onPageChange={handleReviewsPageChange}
-            onRetry={() => {
-              void reviewsQuery.refetch()
-            }}
-          />
+          {/* Review Form & Community Reviews */}
+          <div id="reviews" className="pt-8 border-t border-starflix-muted/30 space-y-8 scroll-mt-24">
+            <ReviewForm movieId={movie.id} movieTitle={movie.title} />
+
+            <MovieReviewsSection
+              data={reviewsQuery.data}
+              page={reviewsPage}
+              isPending={reviewsQuery.isPending}
+              isFetching={reviewsQuery.isFetching}
+              isError={reviewsQuery.isError}
+              errorMessage={
+                reviewsQuery.error instanceof Error ? reviewsQuery.error.message : undefined
+              }
+              onPageChange={handleReviewsPageChange}
+              onRetry={() => {
+                void reviewsQuery.refetch()
+              }}
+            />
+          </div>
         </div>
 
         {/* Technical Info Sidebar */}

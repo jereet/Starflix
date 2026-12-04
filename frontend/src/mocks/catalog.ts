@@ -655,6 +655,55 @@ export function getMockMovieById(idOrSlug: string): Movie | null {
   )
 }
 
+const initialMockReviewsSnapshot: Review[] = MOCK_REVIEWS.map((review) => ({ ...review }))
+
+export function upsertMockReview(input: {
+  movieId: string
+  userId: string
+  userName?: string
+  rating: number
+  comment: string
+  date?: string
+}): Review {
+  const nowIso = input.date ?? new Date().toISOString()
+  const existingIndex = MOCK_REVIEWS.findIndex(
+    (review) => review.movieId === input.movieId && review.userId === input.userId,
+  )
+
+  if (existingIndex >= 0) {
+    const updated: Review = {
+      ...MOCK_REVIEWS[existingIndex],
+      rating: input.rating,
+      comment: input.comment,
+      date: nowIso,
+      source: 'user',
+    }
+    MOCK_REVIEWS[existingIndex] = updated
+    return updated
+  }
+
+  const created: Review = {
+    id: `mock-review-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+    movieId: input.movieId,
+    userId: input.userId,
+    userName: input.userName ?? input.userId,
+    rating: input.rating,
+    comment: input.comment,
+    date: nowIso,
+    source: 'user',
+  }
+  MOCK_REVIEWS.unshift(created)
+  return created
+}
+
+export function resetMockReviews(): void {
+  MOCK_REVIEWS.splice(
+    0,
+    MOCK_REVIEWS.length,
+    ...initialMockReviewsSnapshot.map((review) => ({ ...review })),
+  )
+}
+
 export function queryMockMovieReviews(
   movieId: string,
   params: MovieReviewsQueryParams = {},

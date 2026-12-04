@@ -42,11 +42,7 @@ export const MovieReviewsSection: React.FC<MovieReviewsSectionProps> = ({
   const totalPages = data?.totalPages ?? 0
 
   return (
-    <section
-      id="reviews"
-      aria-labelledby="reviews-heading"
-      className="pt-8 border-t border-starflix-muted/30 scroll-mt-24"
-    >
+    <section aria-labelledby="reviews-heading">
       <div className="flex flex-wrap items-baseline justify-between gap-2 mb-6">
         <div>
           <h2 id="reviews-heading" className="font-section-title text-starflix-text">

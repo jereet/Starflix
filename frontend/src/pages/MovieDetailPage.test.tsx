@@ -4,6 +4,8 @@ import userEvent from '@testing-library/user-event'
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { MovieDetailPage } from './MovieDetailPage'
+import { UserProvider } from '../context/UserProvider'
+import { resetMockReviews } from '../mocks/catalog'
 import * as catalogApi from '../api/catalog'
 import type { Movie } from '../types/catalog'
 
@@ -28,28 +30,30 @@ function renderMovieDetail(initialEntry: string) {
 
   return render(
     <QueryClientProvider client={queryClient}>
-      <MemoryRouter initialEntries={[initialEntry]}>
-        <Routes>
-          <Route
-            path="/movies/:slug"
-            element={
-              <>
-                <MovieDetailPage />
-                <LocationDisplay />
-              </>
-            }
-          />
-          <Route
-            path="/movies"
-            element={
-              <>
-                <h1>Catálogo de películas</h1>
-                <LocationDisplay />
-              </>
-            }
-          />
-        </Routes>
-      </MemoryRouter>
+      <UserProvider>
+        <MemoryRouter initialEntries={[initialEntry]}>
+          <Routes>
+            <Route
+              path="/movies/:slug"
+              element={
+                <>
+                  <MovieDetailPage />
+                  <LocationDisplay />
+                </>
+              }
+            />
+            <Route
+              path="/movies"
+              element={
+                <>
+                  <h1>Catálogo de películas</h1>
+                  <LocationDisplay />
+                </>
+              }
+            />
+          </Routes>
+        </MemoryRouter>
+      </UserProvider>
     </QueryClientProvider>,
   )
 }
@@ -73,6 +77,8 @@ const fullMovieFixture: Movie = {
 
 afterEach(() => {
   vi.restoreAllMocks()
+  window.localStorage.clear()
+  resetMockReviews()
 })
 
 describe('MovieDetailPage', () => {
