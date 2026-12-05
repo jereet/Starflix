@@ -8,9 +8,7 @@ y contrastándolos con las decisiones D5 y D12 de
 > **Resumen:** el dataset contiene `movies` (19.842 documentos) y `reviews`
 > (61.488 documentos) en JSON Lines con Extended JSON de MongoDB. **No incluye
 > un archivo semilla de `users`**: esa colección se documenta como contrato
-> esperado. Los fixtures reducidos de `tests/fixtures/` cubren las tres
-> colecciones y se cargan en una base temporal con
-> `node tests/fixtures/verify-load.mjs`.
+> esperado.
 
 ---
 
@@ -356,47 +354,7 @@ Problemas detectados:
 
 ---
 
-## 9. Fixtures reducidos y verificación
-
-Los fixtures viven en `tests/fixtures/` y reproducen el esquema **crudo** del
-dataset, incluyendo anomalías intencionales para las pruebas de curación.
-
-| Archivo | Documentos | Contenido |
-|---|---:|---|
-| `movies.json` | 14 | Documento canónico completo, duplicado por título/año, `year` string y corrupto, `year` nulo, `runtime` string/negativo, `genres` string, `imdb.rating` string/fuera de rango, documento disperso y una serie. |
-| `reviews.json` | 21 | Rating válido, nulo, string y fuera de rango; fechas `Date`, string y epoch; voto duplicado; reseña huérfana; `user_id` vacío y `usr_0000`; comentarios basura. |
-| `users.json` | 10 | `usr_0001`–`usr_0010` con `displayName`. |
-
-Verificación (requiere Docker en ejecución):
-
-```bash
-node tests/fixtures/verify-load.mjs
-```
-
-El script:
-
-1. Valida que cada línea sea JSON y que los `_id` no se repitan.
-2. Arranca un contenedor efímero `mongo:7` (configurable con `MONGO_IMAGE`).
-3. Copia los fixtures al contenedor y los importa con `mongoimport` en una base
-   temporal `starflix_fixtures_<pid>`.
-4. Compara los conteos con las líneas de cada archivo.
-5. Verifica tipos BSON (`ObjectId`, `Date`, arrays, strings) y las anomalías
-   intencionales (duplicados, huérfanas, ratings inválidos, etc.).
-6. Crea y comprueba los índices base.
-7. Elimina la base y el contenedor, incluso si hay errores.
-
-Resultado esperado:
-
-```text
-OK: fixtures cargados en la base temporal starflix_fixtures_<pid>
-    {"movies":14,"reviews":21,"users":10}
-     tipos BSON y anomalías intencionales verificados
-     índices base verificados
-```
-
----
-
-## 10. Referencias
+## 9. Referencias
 
 - `dataset/README.md` — notas del directorio.
 - `dataset/mongo-init.sh` — importación e índices.
@@ -404,4 +362,3 @@ OK: fixtures cargados en la base temporal starflix_fixtures_<pid>
   D12 (inicialización del dataset).
 - `openspec/changes/build-starflix-platform/specs/data-curation/spec.md` —
   reglas de saneamiento que consumen estas anomalías.
-- `tests/fixtures/README.md` — detalle de los fixtures y su verificación.
