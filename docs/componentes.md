@@ -20,37 +20,28 @@ Interaction Worker las procesa a medida que dispone de tiempo.
 
 ## Recommendation service - Microservicio
 Funciones:
-* Leer valoraciones y reseñas de MongoDB.
-* Construir los modelos de recomendación.
-* Implementar algún cacheado de recomendaciones (no definitivo, evaluar).
-* Responder solicitudes de recomendaciones personalizadas.
-* Obtener películas similares.
-* Actualizar sus modelos en cuanto recibe nuevas interacciones o cuando se cure el catálogo (evaluar si es necesaria la actualización de modelos).
-
-Servicios concretos desde una perspectiva funcional:
-* recomendaciones generales por puntuación (ponderada en clase collab)
-   * primera vez puede ser ordenada por rating, limitada a pocas reviews
-* recomendaciones de películas similares al entrar a una peli
-* recomendaciones de películas que pueden gustar en base a las miradas (revieweadas por el usuario)
+* Leer películas, valoraciones y reseñas a través de `Repository`.
+* Construir modelos de recomendación y precalcular resultados para responder con baja latencia (`< 100 ms`, sin entrenamiento durante las peticiones).
+* Responder solicitudes de recomendaciones personalizadas y de películas similares.
+* Mantener una estrategia de **baseline** (rating ponderado) para usuarios sin historial previo.
+* **Persistencia y actualización:** persistir resultados precalculados para evitar recomputar en cada reinicio y actualizarlos en segundo plano cuando se cure el catálogo (`catalog.cleaned`) o ante cambios en las interacciones, manteniendo disponible la versión anterior durante la reconstrucción.
 
 ## Cleaning Service - Microservicio
-1. Detecta una reseña con problemas.
-* Duplicados.
-* Años y duraciones inválidos.
-* Géneros incorrectos.
-* Ratings de IMDb anómalos.
-* Espacios innecesarios en títulos.
-* Reviews spam.
-* Fechas inválidas.
-* Reseñas huérfanas.
-* Votos duplicados.
-2. Determina que necesita una interpretación semántica.
-3. Envía el comentario al LLM.
-4. Recibe una calificación inferida.
-5. Valida el resultado.
-6. Actualiza MongoDB y registra la operación en la auditoría.
+Encargado de la curación idempotente del catálogo y las reseñas al inicializar el sistema:
+* **Idempotencia:** distingue arranque en frío de arranque en caliente para evitar reprocesar datos ya curados.
+* **Saneamiento de películas:** detección y deduplicación de redundancias (resguardando duplicados en cuarentena para auditoría) y normalización de metadatos (años, duraciones, géneros, ratings y títulos).
+* **Saneamiento de reseñas:** normalización de fechas, clasificación/purga de spam, eliminación de reseñas huérfanas y consolidación de votos duplicados.
+* **Inferencia semántica con LLM:** estimación de calificación (1–5) a partir del texto de la reseña cuando el rating es nulo, con validación de resultado y degradación controlada ante fallas del proveedor.
+* **Auditoría y notificación:** registra cada anomalía corregida o inferida en auditoría y publica `catalog.cleaned` en RabbitMQ al finalizar.
 
 ## AI Service - Microservicio
-El servicio se encarga de la traducción dinámica de contenido. Podría incluir:
-* Chat interactivo (Evaluar).
-* Persistencia de traducciones en BD (a definir)
+Encargado de las capacidades de IA orientadas al usuario (deseables):
+* Traducción dinámica multilingüe de contenidos (sinopsis y reseñas), con soporte de caché persistida mediante `Repository`.
+* Asistente cinéfilo conversacional fundamentado en el catálogo.
+* Integración desacoplada del proveedor de LLM (configurable por entorno entre modelo local o API externa).
+
+## Repository - Microservicio
+Interfaz común y centralizada de acceso a los modelos de la base de datos, que abstrae la instancia concreta de persistencia (actualmente MongoDB) frente al resto de los microservicios:
+* Centraliza las operaciones de lectura y escritura sobre las colecciones del sistema (`movies`, `reviews`, `audit_logs`, `system_state`, `translations`, `movies_quarantine` y, de materializarse, `users`).
+* Aísla la lógica de consultas, índices y esquema de almacenamiento del resto de la plataforma.
+* Incluye la implementación de **`Repository MCP`** para exponer acceso controlado a los datos hacia los LLMs utilizados por los microservicios que lo requieran (por ejemplo, `Cleaning Service`).

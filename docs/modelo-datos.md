@@ -1,0 +1,56 @@
+# Modelo de Datos (MongoDB)
+
+Base de datos: **`peliculas-proyectos`**, gestionada de forma centralizada por el microservicio `Repository`.
+
+Para el análisis detallado de los archivos semilla crudos y sus anomalías exactas, ver [dataset.md](dataset.md).
+
+---
+
+## 1. Colecciones del dataset semilla (curadas)
+
+### `movies` (19.842 documentos crudos)
+Campos reales del dataset semilla:
+- **Identidad y texto:** `_id` (`ObjectId`), `title` (`string`), `plot` (`string`), `fullplot` (`string`, 98,5 %), `type` (`"movie"` | `"series"`).
+- **Metadatos técnicos:** `year` (`int32`, normalizado tras curación), `runtime` (`int32`, normalizado tras curación), `genres` (`array<string>`, normalizado tras curación), `rated` (`string`, 67,2 %), `released` (`Date`, 98,6 %), `lastupdated` (`string`).
+- **Créditos y origen:** `cast` (`array<string>`), `directors` (`array<string>`), `writers` (`array<string>`), `languages` (`array<string>`), `countries` (`array<string>`).
+- **Media y ratings externos:** `poster` (`string` URL), `imdb` (`{ rating, votes, id }`), `awards` (`{ wins, nominations, text }`), `tomatoes` (`object`, 88,5 %), `metacritic` (`int32`, 39,1 %), `num_mflix_comments` (`int32`, 66,8 %).
+- **Campos añadidos por curación:** `dataQuality { status, issues }`, `curationVersion`.
+
+### `reviews` (61.488 documentos crudos)
+Campos reales del dataset semilla (100 % de presencia):
+- `_id` (`ObjectId`)
+- `movie_id` (`ObjectId` → referencia a `movies._id`)
+- `user_id` (`string`, formato `usr_0001`…`usr_2000`; existen valores anómalos `""` y `"usr_0000"` en crudo)
+- `user_name` (`string`, identidad desnormalizada del usuario)
+- `user_email` (`string`, identidad desnormalizada del usuario)
+- `rating` (`int32` 1–5 o `null` en crudo; normalizado/inferido tras curación)
+- `comment` (`string`)
+- `date` (`Date`, normalizado desde `Date`/`string`/epoch ms)
+- **Campos añadidos por curación / nuevas interacciones:** `source` (`"dataset"` | `"user"`), `status` (`"valid"` | `"spam"`), `llmInference { applied, model, confidence, justification }`, `curationVersion`.
+
+---
+
+## 2. Colecciones derivadas / operativas
+
+No existen en el dataset semilla; las crea o mantiene la aplicación a través de `Repository`:
+
+| Colección | Campos principales | Propósito |
+|---|---|---|
+| `users` *(opcional/derivada)* | `_id` (`usr_0001`…`usr_2000`), `displayName` (`user_name`), `email` (`user_email`) | El dataset **no incluye** colección `users`; las identidades vienen desnormalizadas en `reviews`. Puede materializarse durante el init/curación para acelerar `GET /api/users`. |
+| `audit_logs` | `runId`, `anomalyType`, `collection`, `documentId`, `field`, `before`, `after`, `reason`, `llm {model, justification, confidence}`, `status`, `createdAt` | Trazabilidad de correcciones e inferencias de curación (consultable en `/audit`). |
+| `system_state` | `_id: "global"`, `curation {status, startedAt, finishedAt, metrics}`, `recommendations {status, indexedAt, version}`, `dataVersion`, `updatedAt` | Persistencia del estado de curación e indexación. |
+| `translations` | `_id` (`hash(texto + idioma + modelo)`), `sourceHash`, `language`, `translated`, `model`, `createdAt` | Caché de traducciones generadas por `ai-service`. |
+| `movies_quarantine` | Documento original de `movies` descartado | Resguardo de películas duplicadas o irrecuperables para auditoría. |
+
+---
+
+## 3. Índices
+
+### Iniciales (creados por `dataset/mongo-init.sh`)
+- `movies`: `{ title: 1 }`, `{ year: 1 }`
+- `reviews`: `{ movie_id: 1 }`, `{ user_id: 1 }`, `{ movie_id: 1, user_id: 1 }` *(no único)*
+
+### Adicionales / post-curación
+- `movies`: `{ genres: 1 }` (para filtrado por género).
+- `reviews`: índice **único** `{ user_id: 1, movie_id: 1 }` *(crear únicamente **después** de consolidar los 458 pares duplicados del dataset crudo)*.
+- `audit_logs`: `{ anomalyType: 1 }`, `{ runId: 1 }`.
