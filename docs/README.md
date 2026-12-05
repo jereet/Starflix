@@ -46,5 +46,5 @@ Visión general y diseño de componentes de la plataforma Starflix, basada en mi
 
 * [Requerimientos y flujo](requerimientos-y-flujo.md): Mapeo de flujos técnicos asociados a cada requerimiento del sistema.
 * [Componentes](componentes.md): Detalle y responsabilidades de cada microservicio, cliente, broker y repositorios.
-* [Dataset y esquema MongoDB](dataset.md): Archivos reales, colecciones, campos, tipos, anomalías y fixtures reducidos.
+* [Dataset y esquema MongoDB](dataset.md): Archivos reales, colecciones, campos, tipos y anomalías.
 * [Notas y propuestas](notas-y-propuestas.md): Consideraciones y propuestas técnicas del equipo.

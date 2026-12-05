@@ -20,7 +20,6 @@ Starflix/
 |   └── repository/
 ├── infra/             # Docker Compose, redes y volúmenes
 ├── dataset/           # Datos semilla e inicialización de MongoDB
-├── tests/             # Pruebas de integración, aislamiento y carga
 └── docs/              # Documentación de arquitectura general
 ```
 
