@@ -72,3 +72,12 @@ La vista de auditoría DEBE estar disponible tanto durante como después del pro
 #### Escenario: Auditoría antes de la primera curación
 - **CUANDO** el evaluador abre `/audit` antes de que el agente haya registrado datos
 - **ENTONCES** la vista responde con métricas en cero y un mensaje que indica que aún no hay registros
+
+---
+
+## Referencias
+
+- Ver [curacion.md](curacion.md) para detalles sobre las anomalías corregidas e inferencias registradas en auditoría.
+- Ver [modelo-datos.md](../datos/modelo-datos.md) para detalles sobre el esquema de la colección `audit_logs`.
+- Ver [frontend.md](../arquitectura/frontend.md) para detalles sobre el diseño visual y responsive de la ruta `/audit`.
+- Ver [contratos.md](../arquitectura/contratos.md) para detalles sobre los endpoints `/api/audit/summary` y `/api/audit/entries`.

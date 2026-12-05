@@ -107,13 +107,13 @@ Referencia:
 * Una vista especializada que permita a los evaluadores inspeccionar el resumen macro de la curación y visualizar el detalle de los registros depurados o inferidos por el agente.
 
 ### RF-13. Gestión del estado de inicialización y RF-14. Disponibilidad progresiva de funcionalidades
-Cleaning Service → RabbitMQ  
-Recommendation service → RabbitMQ
+Cleaning Service → RabbitMQ (`catalog.cleaned`)  
+Recommendation Service → RabbitMQ (`recommendations.ready`)
 
 Referencia:
-* Hemos determinado que se utilice RabbitMQ para que cleaning service registre la finalización del proceso de limpieza, para que el recommendation service pueda generar las recomendaciones finales.
-* Una vez finalizado el proceso de limpieza, recommendation service genera las recomendaciones personalizadas sobre el dataset completo y curado.
-* Una vez finalizada la generación del modelo de recomendaciones, se registra en RabbitMQ que el sistema está en su estado final y los próximos pedidos a la api gateway se hacen con funcionalidades completas. API Gateway tiene que guardar de alguna forma dentro de sí mismo este estado para los pedidos próximos, dado que se eliminan de rabbitmq
+* RabbitMQ coordina la finalización del proceso de limpieza (`catalog.cleaned`) para que `Recommendation Service` genere las recomendaciones sobre el dataset curado.
+* Una vez finalizada la generación de recomendaciones, `Recommendation Service` publica `recommendations.ready` en RabbitMQ.
+* `API Gateway` no almacena estado de negocio ni consulta a `Repository`: los microservicios devuelven respuestas parciales (o `423`) mientras no están operativos, y el Gateway escucha `catalog.cleaned` y `recommendations.ready` para notificar al frontend cuándo se habilitan esas funcionalidades por primera vez.
 
 ---
 
@@ -123,15 +123,20 @@ Nota del enunciado:
 ---
 
 ### RF-15. Traducción de contenidos (deseable) y RF-16. Asistente cinéfilo conversacional (deseable)
-Frontend → API Gateway → Catalog Service → AI Service → LLM  
-                                          Catalog Service → Repository → MongoDB(Movies)
+Frontend → API Gateway → AI Service → LLM  
+AI Service → Repository → MongoDB (`movies`, `reviews`, `translations`)
 
 Referencia:
 * Traducción dinámica multilingüe de contenidos:  
-Dado que el catálogo semilla cuenta con sinopsis y opiniones de usuarios en inglés, es altamente deseable que el sistema integre un LLM para traducir al español (o a un idioma seleccionado por el usuario desde una suite de idiomas) todo texto recuperado de la base de datos (descripciones, tramas y reseñas de la comunidad), preservando preferentemente los nombres propios o títulos originales de las películas.
+Dado que el catálogo semilla cuenta con sinopsis y opiniones de usuarios en inglés, es altamente deseable que el sistema integre un LLM para traducir al español (o a un idioma seleccionado por el usuario desde una suite de idiomas) todo texto recuperado de la base de datos (descripciones, tramas y reseñas de la comunidad), preservando preferentemente los nombres propios o títulos originales de las películas, con caché persistida mediante `Repository`.
 * Asistente cinéfilo conversacional (chat interactivo):  
 Un chat integrado en la interfaz web donde el usuario pueda dialogar interactivamente con una IA cinéfila ("Recomiéndame una película de ciencia ficción de los años 90 con un giro inesperado", "¿Qué tienen en común Inception e Interstellar?"), respondiendo con conocimiento del catálogo y justificando las sugerencias.
 
 ---
 
-Propuesta a revisar con el equipo: puede añadirse un AI service repository MCP (revisar nombre) que permita persistir las traducciones en MongoDB, para evitar traducciones continuas sobre contenidos ya vistos previamente.
+## Referencias
+
+- Ver [README.md](../README.md) para detalles sobre el diagrama general de arquitectura.
+- Ver [componentes.md](componentes.md) para detalles sobre las responsabilidades de cada microservicio mencionado en los flujos.
+- Ver [contratos.md](contratos.md) para detalles sobre los endpoints REST y eventos de RabbitMQ que implementan estos flujos.
+- Ver [ciclo-vida.md](../specs/ciclo-vida.md) para detalles sobre escenarios de arranque en frío, arranque en caliente y disponibilidad progresiva.

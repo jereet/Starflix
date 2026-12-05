@@ -70,3 +70,11 @@ Cuando un servicio interno no responde o lo hace con error, el API Gateway DEBE 
 - **CUANDO** el Recommendation Service no responde dentro del tiempo límite
 - **ENTONCES** el Gateway responde con un error `503` de servicio no disponible
 - **Y** el frontend puede mostrar un mensaje de reintento al usuario
+
+---
+
+## Referencias
+
+- Ver [contratos.md](../arquitectura/contratos.md) para detalles sobre el mapeo de endpoints `/api/*` → `/internal/*`, formato de errores y eventos RabbitMQ.
+- Ver [infraestructura.md](../arquitectura/infraestructura.md) para detalles sobre el aislamiento en `frontend_net` y `backend_net`.
+- Ver [ciclo-vida.md](ciclo-vida.md) para detalles sobre la disponibilidad progresiva y las notificaciones de habilitación.

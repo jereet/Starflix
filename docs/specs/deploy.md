@@ -75,3 +75,11 @@ Cada servicio DEBE exponer un mecanismo de verificación de salud que permita al
 - **CUANDO** un servicio aún no completó su inicialización
 - **ENTONCES** su estado de salud se reporta como no saludable
 - **Y** el resto del sistema puede distinguir ese estado del de un servicio operativo
+
+---
+
+## Referencias
+
+- Ver [infraestructura.md](../arquitectura/infraestructura.md) para detalles sobre servicios del compose, redes aisladas y volúmenes.
+- Ver [dataset.md](../datos/dataset.md) para detalles sobre los archivos semilla y el script `mongo-init.sh`.
+- Ver [ciclo-vida.md](ciclo-vida.md) para detalles sobre la secuencia de arranque en frío y arranque en caliente.

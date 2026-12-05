@@ -168,3 +168,12 @@ El agente DEBE detectar que el catálogo ya fue saneado, NO DEBE repetir el proc
 #### Escenario: Interrupción durante la limpieza
 - **CUANDO** el agente se interrumpe antes de finalizar
 - **ENTONCES** al reiniciar retoma el trabajo pendiente sin volver a corregir lo ya corregido
+
+---
+
+## Referencias
+
+- Ver [dataset.md](../datos/dataset.md) para detalles sobre los conteos y tipos exactos de anomalías en el dataset semilla.
+- Ver [modelo-datos.md](../datos/modelo-datos.md) para detalles sobre `movies_quarantine`, `audit_logs` y los campos de curación.
+- Ver [componentes.md](../arquitectura/componentes.md) para detalles sobre el rol de `Cleaning Service` y `Repository MCP`.
+- Ver [auditoria.md](auditoria.md) para detalles sobre la visualización de los resultados de curación en `/audit`.

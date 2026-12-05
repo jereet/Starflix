@@ -81,3 +81,12 @@ Las recomendaciones DEBEN permanecer deshabilitadas hasta que la curación del c
 - **CUANDO** el frontend solicita recomendaciones durante el arranque en frío
 - **ENTONCES** el sistema responde que la funcionalidad no está disponible todavía
 - **Y** no devuelve resultados calculados sobre datos sucios
+
+---
+
+## Referencias
+
+- Ver [componentes.md](../arquitectura/componentes.md) para detalles sobre el `Recommendation Service`, su estrategia *baseline* y la persistencia/actualización en segundo plano.
+- Ver [contratos.md](../arquitectura/contratos.md) para detalles sobre los endpoints de recomendaciones y los eventos `catalog.cleaned` y `recommendations.ready`.
+- Ver [infraestructura.md](../arquitectura/infraestructura.md) para detalles sobre el volumen `recommendation_data`.
+- Ver [ciclo-vida.md](ciclo-vida.md) para detalles sobre la habilitación progresiva tras la indexación inicial.

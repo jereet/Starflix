@@ -33,5 +33,6 @@ SPA del catálogo Starflix, servida por Nginx. Es la única interfaz publicada a
 
 ## Documentación relacionada
 
-- `docs/frontend.md` — sistema de diseño, tokens y criterios de adaptación.
-- `docs/requerimientos-y-flujo.md` — flujo funcional.
+- Ver [frontend.md](../docs/arquitectura/frontend.md) para detalles sobre el sistema de diseño, tokens, rutas y componentes de la SPA.
+- Ver [requerimientos-y-flujo.md](../docs/arquitectura/requerimientos-y-flujo.md) para detalles sobre el flujo funcional del frontend.
+- Ver [contratos.md](../docs/arquitectura/contratos.md) para detalles sobre los endpoints `/api/*` del API Gateway.

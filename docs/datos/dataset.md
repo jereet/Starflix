@@ -16,20 +16,11 @@ contra una instancia real de MongoDB (`peliculas-proyectos`) inicializada con
 
 | Ruta | Bytes | Formato | SHA-256 |
 |---|---:|---|---|
-| `dataset/movies.json` | 34.446.956 | JSON Lines, 19.842 líneas | `2dde871ab9d64573b8ffa90543ad76a95655830bb57c9ae899480d6eeb85ec1e` |
-| `dataset/movies.json.gz` | 10.490.918 | gzip de `movies.json` | `fee4714335acdfb3417c162a83590030f12d863900caa4545a06b7663bb07527` |
-| `dataset/reviews.json.gz` | 3.129.852 | gzip de 24.843.940 bytes, 61.488 líneas | `f4dcd1765e40b4fce5b5c2b215e9a7da7f594836bbb3202329f669bccded60a0` |
-| `dataset/reviews.json/reviews.json` | 24.843.940 | JSON Lines, extracción accidental dentro de un directorio | `3003247439bc7f3479d1860c89c373e74d12fd606b25064afaf244637e0a5323` |
+| `dataset/movies.json.gz` | 10.490.918 | gzip de JSON Lines (19.842 líneas) | `fee4714335acdfb3417c162a83590030f12d863900caa4545a06b7663bb07527` |
+| `dataset/reviews.json.gz` | 3.129.852 | gzip de JSON Lines (61.488 líneas) | `f4dcd1765e40b4fce5b5c2b215e9a7da7f594836bbb3202329f669bccded60a0` |
 | `dataset/mongo-init.sh` | 1.010 | Script de inicialización | — |
 
-Comprobaciones realizadas:
-
-- El contenido descomprimido de `movies.json.gz` coincide byte a byte con
-  `movies.json` (mismo SHA-256).
-- El contenido descomprimido de `reviews.json.gz` coincide byte a byte con
-  `dataset/reviews.json/reviews.json` (mismo SHA-256).
-- Ambos JSON tienen una línea por documento, sin arreglo envolvente ni comas
-  entre líneas. Se importan con `mongoimport` sin `--jsonArray`.
+Ambos archivos comprimidos contienen JSON Lines (una línea por documento, sin arreglo envolvente ni comas entre líneas) y se importan con `mongoimport` sin `--jsonArray`.
 
 ### Codificación
 
@@ -285,17 +276,17 @@ El detalle de las colecciones creadas por la aplicación (`users` opcional, `aud
 5. Solo se ejecuta cuando el volumen de MongoDB está vacío; la idempotencia es
    por volumen, no por script.
 
-Problemas detectados:
+Consideraciones técnicas del script:
 
-| Problema | Impacto | Acción sugerida |
+| Consideración | Impacto | Recomendación |
 |---|---|---|
 | `gunzip -k -f /docker-entrypoint-initdb.d/*.gz` escribe en el directorio montado. | Falla con `Permission denied` si `/docker-entrypoint-initdb.d` está montado solo lectura o sin permisos de escritura para el usuario `mongodb` del contenedor. | Descomprimir hacia `/tmp` o usar `gunzip -c ... \| mongoimport`. |
-| `dataset/reviews.json` en el repo es un **directorio** que contiene `reviews.json`. | `gunzip -k -f .../reviews.json.gz` falla si ese directorio se monta en `/docker-entrypoint-initdb.d/`. | Eliminar los `.json` descomprimidos del repo y conservar solo los `.gz` (como en `dataset.zip`). |
 
 ---
 
 ## 9. Referencias
 
-- [modelo-datos.md](modelo-datos.md) — esquema operativo de colecciones e índices.
-- [componentes.md](componentes.md) — pipeline de curación (`Cleaning Service`).
-- `dataset/mongo-init.sh` — importación e índices.
+- Ver [modelo-datos.md](modelo-datos.md) para detalles sobre el esquema operativo curado de colecciones e índices en MongoDB.
+- Ver [componentes.md](../arquitectura/componentes.md) para detalles sobre el rol de `Cleaning Service` y `Repository`.
+- Ver [curacion.md](../specs/curacion.md) para detalles sobre las reglas de saneamiento que resuelven estas anomalías.
+- Ver [deploy.md](../specs/deploy.md) para detalles sobre la inicialización automática del dataset en `/docker-entrypoint-initdb.d/`.

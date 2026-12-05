@@ -88,3 +88,12 @@ El sistema DEBE devolver los campos del catálogo con tipos estables y predecibl
 - **ENTONCES** el año y la duración se devuelven como números
 - **Y** los géneros se devuelven como lista de cadenas
 - **Y** las fechas se devuelven en formato ISO
+
+---
+
+## Referencias
+
+- Ver [contratos.md](../arquitectura/contratos.md) para detalles sobre los endpoints `/api/movies` y `/api/movies/{id}/reviews`.
+- Ver [modelo-datos.md](../datos/modelo-datos.md) para detalles sobre el esquema de las colecciones `movies` y `reviews`.
+- Ver [frontend.md](../arquitectura/frontend.md) para detalles sobre las vistas `/`, `/movies` y `/movies/:id`.
+- Ver [curacion.md](curacion.md) para detalles sobre la normalización de tipos de los datos del catálogo.

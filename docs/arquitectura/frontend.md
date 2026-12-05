@@ -91,3 +91,13 @@ La paleta base consta de cuatro colores. No se agregan colores de marca; superfi
 - Posters con `loading="lazy"`, `decoding="async"` y dimensiones explícitas; ante error o ausencia se muestra placeholder con el título sobre `#656565` (sin icono de imagen rota).
 - Iconos con `lucide-react` y tipografía empaquetada sin dependencias de CDN en tiempo de ejecución.
 - Revisión visual objetivo en `1440×900`, `1024×768` y `390×844`, y auditoría de accesibilidad (`axe`) sin violaciones críticas en `/`, `/movies`, `/movies/:id` y `/audit`.
+
+---
+
+## Referencias
+
+- Ver [contratos.md](contratos.md) para detalles sobre los endpoints `/api/*` consumidos por el frontend.
+- Ver [catalogo.md](../specs/catalogo.md) para detalles sobre requerimientos de exploración, búsqueda, detalle y reseñas.
+- Ver [identidad-usuario.md](../specs/identidad-usuario.md) para detalles sobre el selector de identidad y persistencia en cliente.
+- Ver [auditoria.md](../specs/auditoria.md) para detalles sobre la ruta oculta `/audit`.
+- Ver [ia.md](../specs/ia.md) para detalles sobre selector de idioma y panel de chat cinéfilo.

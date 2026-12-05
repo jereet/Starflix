@@ -1,12 +1,12 @@
 # Arquitectura del Sistema
 
-Visión general y diseño de componentes de la plataforma Starflix, basada en microservicios, procesamiento asincrónico por eventos y agentes de IA.
+Visión general y diseño de componentes de la plataforma Starflix (DCIC-Flix26), basada en microservicios, procesamiento asincrónico por eventos y agentes de IA.
 
 ## Diagrama de Arquitectura
 
-![Diagrama de Arquitectura](architecture-diagram-v3.png)
+![Diagrama de Arquitectura](diagramas/architecture-diagram-v3.png)
 
-> Archivo fuente editable disponible en [Starflix architecture.drawio](Starflix%20architecture.drawio).
+> Archivo fuente editable disponible en [Starflix architecture.drawio](diagramas/Starflix%20architecture.drawio).
 
 ---
 
@@ -44,12 +44,26 @@ Visión general y diseño de componentes de la plataforma Starflix, basada en mi
 
 ## Índice de Documentación
 
-* [Requerimientos y flujo](requerimientos-y-flujo.md): Mapeo de flujos técnicos asociados a cada requerimiento del sistema.
-* [Componentes](componentes.md): Detalle y responsabilidades de cada microservicio, cliente, broker y repositorios.
-* [Dataset y esquema MongoDB](dataset.md): Archivos reales, colecciones, campos, tipos y anomalías.
-* [Modelo de datos](modelo-datos.md): Esquema operativo de colecciones en MongoDB e índices mínimos.
-* [Contratos REST y eventos](contratos.md): Endpoints del API Gateway, topología de RabbitMQ, ingesta asincrónica y estado del sistema.
-* [Sistema de diseño del frontend](frontend.md): Rutas, paleta, tipografía, layout, componentes y accesibilidad de la SPA.
-* [Infraestructura](infraestructura.md): Orquestación con Docker Compose, servicios, redes y volúmenes.
-* [Restricciones de despliegue](restricciones-deploy.md): Requisitos de despliegue, contenedores, redes y persistencia.
-* [Notas y propuestas](notas-y-propuestas.md): Consideraciones y propuestas técnicas del equipo.
+### Arquitectura (`arquitectura/`)
+* Ver [componentes.md](arquitectura/componentes.md) para detalles sobre responsabilidades y estrategias de cada microservicio.
+* Ver [contratos.md](arquitectura/contratos.md) para detalles sobre endpoints REST, eventos RabbitMQ, ingesta asincrónica y estado del sistema.
+* Ver [requerimientos-y-flujo.md](arquitectura/requerimientos-y-flujo.md) para detalles sobre el mapeo de requerimientos funcionales y flujos entre componentes.
+* Ver [infraestructura.md](arquitectura/infraestructura.md) para detalles sobre Docker Compose, servicios, redes aisladas y volúmenes.
+* Ver [frontend.md](arquitectura/frontend.md) para detalles sobre rutas, paleta, tipografía, layout, componentes y accesibilidad de la SPA.
+* Ver [notas-y-propuestas.md](arquitectura/notas-y-propuestas.md) para detalles sobre consideraciones y propuestas técnicas del equipo.
+
+### Datos (`datos/`)
+* Ver [dataset.md](datos/dataset.md) para detalles sobre el dataset semilla crudo, campos, tipos y anomalías.
+* Ver [modelo-datos.md](datos/modelo-datos.md) para detalles sobre el esquema operativo de colecciones en MongoDB e índices.
+
+### Especificaciones (`specs/`)
+* Ver [deploy.md](specs/deploy.md) para detalles sobre requerimientos verificables de despliegue y persistencia.
+* Ver [api-gateway.md](specs/api-gateway.md) para detalles sobre requerimientos verificables del API Gateway.
+* Ver [catalogo.md](specs/catalogo.md) para detalles sobre requerimientos verificables de exploración, búsqueda y detalle del catálogo.
+* Ver [identidad-usuario.md](specs/identidad-usuario.md) para detalles sobre requerimientos verificables del selector de identidad de usuarios.
+* Ver [interacciones.md](specs/interacciones.md) para detalles sobre requerimientos verificables de emisión e ingesta asincrónica de reseñas.
+* Ver [recomendaciones.md](specs/recomendaciones.md) para detalles sobre requerimientos verificables del motor de recomendaciones.
+* Ver [curacion.md](specs/curacion.md) para detalles sobre requerimientos verificables de curación de datos e inferencia con LLM.
+* Ver [auditoria.md](specs/auditoria.md) para detalles sobre requerimientos verificables de la vista de auditoría `/audit`.
+* Ver [ciclo-vida.md](specs/ciclo-vida.md) para detalles sobre requerimientos verificables de arranque en frío, arranque en caliente y disponibilidad progresiva.
+* Ver [ia.md](specs/ia.md) para detalles sobre requerimientos verificables de traducción dinámica y asistente cinéfilo.

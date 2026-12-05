@@ -78,3 +78,12 @@ Se utiliza el exchange **`starflix.events`** (tipo `topic`, durable) con colas d
 
 - **Respuestas parciales desde los microservicios:** cada microservicio conoce su propio estado operativo. Cuando puede entregar información completa lo hace normalmente; mientras la curación o el armado de recomendaciones siguen en curso, devuelve respuestas parciales indicando explícitamente que lo son (o bloquea operaciones no disponibles con `423`).
 - **Notificación de habilitación vía RabbitMQ:** `api-gateway` escucha las colas `catalog.cleaned` y `recommendations.ready` para enterarse de cuándo se habilitan esas funcionalidades por primera vez y exponer ese aviso al frontend (vía `GET /api/system/status`) para que pueda refrescar o habilitar controles sin intervención manual.
+
+---
+
+## Referencias
+
+- Ver [componentes.md](componentes.md) para detalles sobre las responsabilidades de cada microservicio participante.
+- Ver [api-gateway.md](../specs/api-gateway.md) para detalles sobre requerimientos verificables de ruteo, validación y notificaciones del Gateway.
+- Ver [interacciones.md](../specs/interacciones.md) para detalles sobre requerimientos verificables de ingesta asincrónica en la cola `interactions`.
+- Ver [ciclo-vida.md](../specs/ciclo-vida.md) para detalles sobre requerimientos verificables de arranque en frío, arranque en caliente y disponibilidad progresiva.

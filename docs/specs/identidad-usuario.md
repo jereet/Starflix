@@ -48,3 +48,12 @@ El sistema DEBE rechazar identificadores que no pertenezcan al conjunto válido 
 - **CUANDO** el frontend o un cliente envía una solicitud con un usuario inexistente o fuera de rango
 - **ENTONCES** el sistema responde con un error `400` de solicitud inválida
 - **Y** no registra ninguna interacción
+
+---
+
+## Referencias
+
+- Ver [dataset.md](../datos/dataset.md) para detalles sobre los usuarios `usr_0001`–`usr_2000` desnormalizados en `reviews` y las anomalías `""` y `"usr_0000"`.
+- Ver [modelo-datos.md](../datos/modelo-datos.md) para detalles sobre la colección derivada/opcional `users`.
+- Ver [frontend.md](../arquitectura/frontend.md) para detalles sobre el componente `UserMenu` y la persistencia en `localStorage`.
+- Ver [notas-y-propuestas.md](../arquitectura/notas-y-propuestas.md) para detalles sobre propuestas futuras de usuarios dinámicos.

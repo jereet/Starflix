@@ -92,3 +92,12 @@ Mientras el catálogo no esté saneado, el sistema DEBE rechazar o pausar la emi
 #### Escenario: Reanudación tras la curación
 - **CUANDO** el sistema confirma que el catálogo está curado
 - **ENTONCES** la emisión de nuevas interacciones se habilita automáticamente
+
+---
+
+## Referencias
+
+- Ver [contratos.md](../arquitectura/contratos.md) para detalles sobre `POST /api/interactions`, la cola `interactions` en RabbitMQ y la semántica de ingesta asincrónica.
+- Ver [componentes.md](../arquitectura/componentes.md) para detalles sobre `Interaction Service`, `Interaction Worker` y `Repository`.
+- Ver [modelo-datos.md](../datos/modelo-datos.md) para detalles sobre la colección `reviews` y el índice único `(user_id, movie_id)`.
+- Ver [ciclo-vida.md](ciclo-vida.md) para detalles sobre la pausa de interacciones durante la curación.

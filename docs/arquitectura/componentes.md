@@ -45,3 +45,12 @@ Interfaz común y centralizada de acceso a los modelos de la base de datos, que 
 * Centraliza las operaciones de lectura y escritura sobre las colecciones del sistema (`movies`, `reviews`, `audit_logs`, `system_state`, `translations`, `movies_quarantine` y, de materializarse, `users`).
 * Aísla la lógica de consultas, índices y esquema de almacenamiento del resto de la plataforma.
 * Incluye la implementación de **`Repository MCP`** para exponer acceso controlado a los datos hacia los LLMs utilizados por los microservicios que lo requieran (por ejemplo, `Cleaning Service`).
+
+---
+
+## Referencias
+
+- Ver [README.md](../README.md) para detalles sobre el diagrama general y el flujo entre componentes.
+- Ver [contratos.md](contratos.md) para detalles sobre endpoints REST, eventos de RabbitMQ y habilitación progresiva.
+- Ver [modelo-datos.md](../datos/modelo-datos.md) para detalles sobre las colecciones e índices gestionados por `Repository`.
+- Ver [infraestructura.md](infraestructura.md) para detalles sobre redes, volúmenes y orquestación en Docker Compose.

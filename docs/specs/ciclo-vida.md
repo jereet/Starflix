@@ -85,3 +85,12 @@ Cada microservicio dueño de estado (`Cleaning Service` vía `Repository` y `Rec
 #### Escenario: Reinicio durante la curación
 - **CUANDO** `Cleaning Service` se reinicia mientras la curación está en curso
 - **ENTONCES** retoma el trabajo pendiente y mantiene un estado coherente en sus respuestas
+
+---
+
+## Referencias
+
+- Ver [contratos.md](../arquitectura/contratos.md) para detalles sobre las colas `catalog.cleaned` y `recommendations.ready` y las respuestas parciales del Gateway.
+- Ver [curacion.md](curacion.md) para detalles sobre la idempotencia y reanudación de `Cleaning Service`.
+- Ver [recomendaciones.md](recomendaciones.md) para detalles sobre la indexación inicial y disponibilidad condicionada del recomendador.
+- Ver [deploy.md](deploy.md) para detalles sobre arranque en frío (`down -v`) y arranque en caliente (`down` / `up`).

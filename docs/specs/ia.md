@@ -73,3 +73,12 @@ Si el proveedor de LLM no está disponible, las funciones de traducción y chat 
 - **CUANDO** el usuario envía un mensaje al asistente y el proveedor de LLM no responde
 - **ENTONCES** el sistema informa que el asistente no está disponible en ese momento
 - **Y** no deja la conversación bloqueada
+
+---
+
+## Referencias
+
+- Ver [componentes.md](../arquitectura/componentes.md) para detalles sobre las responsabilidades de `AI Service` y la abstracción de proveedor LLM.
+- Ver [contratos.md](../arquitectura/contratos.md) para detalles sobre los endpoints `/api/ai/translate` y `/api/ai/chat`.
+- Ver [modelo-datos.md](../datos/modelo-datos.md) para detalles sobre la colección `translations` de caché.
+- Ver [frontend.md](../arquitectura/frontend.md) para detalles sobre el selector de idioma y el panel lateral de chat cinéfilo.

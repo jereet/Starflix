@@ -54,3 +54,12 @@ No existen en el dataset semilla; las crea o mantiene la aplicación a través d
 - `movies`: `{ genres: 1 }` (para filtrado por género).
 - `reviews`: índice **único** `{ user_id: 1, movie_id: 1 }` *(crear únicamente **después** de consolidar los 458 pares duplicados del dataset crudo)*.
 - `audit_logs`: `{ anomalyType: 1 }`, `{ runId: 1 }`.
+
+---
+
+## Referencias
+
+- Ver [dataset.md](dataset.md) para detalles sobre el esquema crudo y las anomalías del dataset semilla.
+- Ver [componentes.md](../arquitectura/componentes.md) para detalles sobre el microservicio `Repository` y `Repository MCP`.
+- Ver [curacion.md](../specs/curacion.md) para detalles sobre los campos añadidos por el proceso de curación y la cuarentena.
+- Ver [auditoria.md](../specs/auditoria.md) para detalles sobre la consulta y visualización de `audit_logs`.
