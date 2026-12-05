@@ -1,14 +1,14 @@
 # Dataset y esquema MongoDB
 
 Documento de referencia del dataset semilla de Starflix. Se generó inspeccionando
-los archivos reales de `dataset/` el **2026-11-30** (conteo completo, no muestras)
-y contrastándolos con las decisiones D5 y D12 de
-`openspec/changes/build-starflix-platform/design.md`.
+los archivos reales de `dataset/` (conteo completo, no muestras) y verificándolos
+contra una instancia real de MongoDB (`peliculas-proyectos`) inicializada con
+`dataset/mongo-init.sh`.
 
-> **Resumen:** el dataset contiene `movies` (19.842 documentos) y `reviews`
-> (61.488 documentos) en JSON Lines con Extended JSON de MongoDB. **No incluye
-> un archivo semilla de `users`**: esa colección se documenta como contrato
-> esperado.
+> **Resumen:** el dataset contiene únicamente dos colecciones: `movies` (19.842
+> documentos) y `reviews` (61.488 documentos) en JSON Lines con Extended JSON de
+> MongoDB. **No incluye archivo semilla de `users`**: las identidades de usuario
+> (`user_id`, `user_name`, `user_email`) vienen desnormalizadas dentro de `reviews`.
 
 ---
 
@@ -222,8 +222,8 @@ decidir si las marca como inválidas o las conserva.
 
 ### 4.3 Campos añadidos por la curación
 
-El archivo semilla **no** contiene estos campos. Según D5, el
-`cleaning-service` los agrega o actualiza:
+El archivo semilla **no** contiene estos campos; `cleaning-service` los agrega o
+actualiza (ver esquema completo en [modelo-datos.md](modelo-datos.md)):
 
 | Campo | Tipo esperado | Uso |
 |---|---|---|
@@ -234,76 +234,25 @@ El archivo semilla **no** contiene estos campos. Según D5, el
 
 ---
 
-## 5. Colección `users` (contrato esperado)
+## 5. Identidades de usuarios (`users`)
 
-**No existe `users.json` ni `users.json.gz` en `dataset/`.** El script
-`mongo-init.sh` tampoco importa usuarios, aunque `dataset/README.md` afirma que
-la colección se siembra. El contrato definido en D5 y en el README es:
-
-| Campo | Tipo BSON | Obligatorio | Descripción |
-|---|---|---|---|
-| `_id` | `string` | Sí | Identificador con formato `usr_0001` … `usr_2000` (4 dígitos, con ceros a la izquierda). |
-| `displayName` | `string` | Sí | Nombre visible del usuario. |
+**No existe `users.json` ni `users.json.gz` en el dataset semilla**, ni `mongo-init.sh`
+importa una colección `users`. Las identidades de los 2.000 usuarios (`usr_0001`…`usr_2000`)
+vienen desnormalizadas dentro de `reviews` mediante `user_id`, `user_name` y `user_email`.
 
 Notas:
-
-- Las reseñas desnormalizan `user_name` y `user_email`; la identidad canónica
-  debe ser `users._id`. La curación puede detectar inconsistencias entre
-  `users.displayName` y `reviews.user_name`.
-- `usr_0000` y `""` aparecen en `reviews` pero **no** pertenecen al contrato;
-  deben tratarse como anomalías.
-- Los fixtures incluyen `usr_0001`–`usr_0010` para poder probar el flujo sin
-  generar los 2.000 usuarios.
+- `usr_0000` (231 reseñas) y `""` (228 reseñas) aparecen en `reviews` pero **no**
+  pertenecen al rango válido `usr_0001`…`usr_2000` y deben tratarse como anomalías.
+- Si se decide materializar una colección `users` separada para acelerar `GET /api/users`,
+  debe derivarse de `reviews` durante el arranque o la curación (ver [modelo-datos.md](modelo-datos.md)).
 
 ---
 
 ## 6. Colecciones derivadas (post-curación)
 
-Estas colecciones no vienen en el dataset; las crea la aplicación. Se listan
-para que el contrato completo quede en un solo lugar (D5).
-
-### `audit_logs`
-
-| Campo | Tipo esperado |
-|---|---|
-| `runId` | `string` |
-| `anomalyType` | `string` |
-| `collection` | `string` |
-| `documentId` | `ObjectId` \| `string` |
-| `field` | `string` \| `null` |
-| `before` | cualquier BSON |
-| `after` | cualquier BSON |
-| `reason` | `string` |
-| `llm` | `object` `{ model, justification, confidence }` |
-| `status` | `string` |
-| `createdAt` | `Date` |
-
-### `system_state`
-
-| Campo | Tipo esperado |
-|---|---|
-| `_id` | `"global"` |
-| `curation` | `object` `{ status, startedAt, finishedAt, metrics }` |
-| `recommendations` | `object` `{ status, indexedAt, version }` |
-| `dataVersion` | `number` \| `string` |
-| `updatedAt` | `Date` |
-
-### `translations`
-
-| Campo | Tipo esperado |
-|---|---|
-| `_id` | `string` (hash de texto + idioma + modelo) |
-| `sourceHash` | `string` |
-| `language` | `string` |
-| `translated` | `string` |
-| `model` | `string` |
-| `createdAt` | `Date` |
-
-### `movies_quarantine`
-
-Contiene documentos de `movies` descartados por duplicados o datos
-irrecuperables. D5 no fija campos adicionales; se conserva el documento
-original para auditoría.
+El detalle de las colecciones creadas por la aplicación (`users` opcional, `audit_logs`,
+`system_state`, `translations`, `movies_quarantine`) se documenta en
+[modelo-datos.md](modelo-datos.md).
 
 ---
 
@@ -319,16 +268,10 @@ original para auditoría.
 | `reviews` | `{ user_id: 1 }` | No único |
 | `reviews` | `{ movie_id: 1, user_id: 1 }` | No único |
 
-D5 exige además:
-
+Índices adicionales requeridos por la aplicación (ver [modelo-datos.md](modelo-datos.md)):
 - `movies.genres` para filtrado.
-- Índice **único** `(user_id, movie_id)` en `reviews`, que debe crearse
-  **después** de consolidar los 458 pares duplicados. Si se intenta antes, la
-  creación falla.
-
-Los fixtures conservan un par duplicado a propósito, por lo que el script de
-verificación crea el índice compuesto como **no único**, igual que el script de
-inicialización.
+- Índice **único** `(user_id, movie_id)` en `reviews`, que debe crearse **después**
+  de consolidar los 458 pares duplicados (si se intenta antes, falla).
 
 ---
 
@@ -336,7 +279,7 @@ inicialización.
 
 `dataset/mongo-init.sh`:
 
-1. Descomprime `movies.json.gz` y `reviews.json.gz` con `gunzip -k -f`.
+1. Descomprime `movies.json.gz` y `reviews.json.gz` con `gunzip -k -f` dentro de `/docker-entrypoint-initdb.d/`.
 2. Importa ambas colecciones con `mongoimport` en `peliculas-proyectos`.
 3. Crea los índices de §7.
 4. Borra los archivos descomprimidos.
@@ -347,18 +290,15 @@ Problemas detectados:
 
 | Problema | Impacto | Acción sugerida |
 |---|---|---|
-| `dataset/README.md` menciona `init-mongo.sh`; el archivo real es `mongo-init.sh`. | Confusión al montar el volumen. | Usar `mongo-init.sh`. |
-| `dataset/README.md` dice que se siembra `users`, pero no hay archivo ni `mongoimport` de usuarios. | `users` queda vacía; el frontend no puede elegir identidad. | Agregar un semilla de usuarios o generarla en el arranque. |
-| `dataset/reviews.json` es un **directorio** que contiene `reviews.json`. | `gunzip -k -f .../reviews.json.gz` falla si ese directorio se monta en `/docker-entrypoint-initdb.d/`. | Normalizar el layout: mover `dataset/reviews.json/reviews.json` a `dataset/reviews.json` y eliminar el directorio vacío. |
-| `movies.json` y `reviews.json` descomprimidos son artefactos generados y no están versionados. | El repositorio no garantiza su presencia. | Usar los `.gz` como fuente de verdad o versionar los archivos según la entrega. |
+| `gunzip -k -f /docker-entrypoint-initdb.d/*.gz` escribe en el directorio montado. | Falla con `Permission denied` si `/docker-entrypoint-initdb.d` está montado solo lectura o sin permisos de escritura para el usuario `mongodb` del contenedor. | Descomprimir hacia `/tmp` o usar `gunzip -c ... \| mongoimport`. |
+| `dataset/README.md` dice que se siembra `users`, pero no hay archivo ni `mongoimport` de usuarios. | `users` no existe al iniciar MongoDB. | Corregir `dataset/README.md` y definir si `users` se deriva desde `reviews`. |
+| `dataset/reviews.json` en el repo es un **directorio** que contiene `reviews.json`. | `gunzip -k -f .../reviews.json.gz` falla si ese directorio se monta en `/docker-entrypoint-initdb.d/`. | Eliminar los `.json` descomprimidos del repo y conservar solo los `.gz` (como en `dataset.zip`). |
 
 ---
 
 ## 9. Referencias
 
+- [modelo-datos.md](modelo-datos.md) — esquema operativo de colecciones e índices.
+- [componentes.md](componentes.md) — pipeline de curación (`Cleaning Service`).
 - `dataset/README.md` — notas del directorio.
 - `dataset/mongo-init.sh` — importación e índices.
-- `openspec/changes/build-starflix-platform/design.md` — D5 (modelo de datos) y
-  D12 (inicialización del dataset).
-- `openspec/changes/build-starflix-platform/specs/data-curation/spec.md` —
-  reglas de saneamiento que consumen estas anomalías.
