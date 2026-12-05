@@ -12,8 +12,8 @@ Describir el camino completo de una valoración con reseña: desde el formulario
 |---|---|
 | `frontend` | Envía rating y comentario en una sola acción a `POST /api/interactions`. |
 | `api-gateway` | Valida el borde, aplica `423` si el catálogo no está curado y reenvía a `interaction-service`. |
-| `interaction-service` | Valida, verifica existencia en catálogo y publica `interaction.received`. No persiste. |
-| `catalog-service` | Responde si la película y el usuario existen. |
+| `interaction-service` | Valida, verifica la película en catálogo, valida el usuario localmente y publica `interaction.received`. No persiste. |
+| `catalog-service` | Responde si la película existe. |
 | `rabbitmq` | Exchange `starflix.events`, cola `interactions` y cola `recommendation.refresh`. |
 | `interaction-worker` | Consume `interaction.received`, hace `upsert` en `reviews` y publica `interaction.created`. |
 | `recommendation-service` | Consume `interaction.created` y refresca en segundo plano los usuarios y la película afectados. |
@@ -29,8 +29,8 @@ API Gateway ── 423 SYSTEM_NOT_READY si el catálogo no está curado
   │  POST /internal/interactions
   ▼
 Interaction Service
+  ├─ valida userId localmente (usr_0001–usr_2000)
   ├─ GET /internal/movies/{id} ─────────► Catalog Service
-  ├─ GET /internal/users?q={userId} ────► Catalog Service
   │
   │  publish interaction.received (publisher confirms)
   ▼
@@ -67,15 +67,17 @@ Recommendation Service (refresco incremental)
 
 | Campo | Tipo | Regla |
 |---|---|---|
-| `userId` | string | Obligatorio. Formato `usr_XXXX`. |
+| `userId` | string | Obligatorio. Formato `usr_XXXX` con cuatro dígitos. Debe estar entre `usr_0001` y `usr_2000`. |
 | `movieId` | string | Obligatorio. ObjectId de 24 caracteres hexadecimales. |
 | `rating` | entero | Obligatorio. Estrictamente entre 1 y 5; se rechazan strings, decimales y booleanos. |
 | `comment` | string \| null | Opcional. `trim`, máximo 2000 caracteres; vacío se normaliza a `null`. |
 
 - Body máximo: 1 MiB.
 - JSON estricto: se rechazan campos desconocidos y contenido extra.
+- `Content-Type` debe ser `application/json`.
 - `createdAt`/`occurredAt` los genera el servicio; el cliente no los envía.
 - El comentario es opcional: se acepta una interacción solo con rating.
+- La existencia del usuario se valida localmente mientras `catalog-service` no exponga un contrato estable de consulta.
 
 ### Respuesta exitosa
 
@@ -93,13 +95,13 @@ Forma uniforme: `{"error": {"code": "...", "message": "..."}}`.
 
 | HTTP | `code` | Cuándo |
 |---|---|---|
-| 400 | `INVALID_BODY` | JSON malformado, campos desconocidos o body excedido. |
+| 400 | `INVALID_BODY` | JSON malformado, campos desconocidos, body excedido o `Content-Type` inválido. |
 | 400 | `INVALID_RATING` | Rating ausente, no entero o fuera de 1–5. |
-| 400 | `INVALID_COMMENT` | Comentario con formato inválido o mayor a 2000 caracteres. |
+| 400 | `INVALID_COMMENT` | Comentario con tipo inválido o mayor a 2000 caracteres. |
 | 400 | `INVALID_USER_ID` | `userId` ausente o con formato inválido. |
 | 400 | `INVALID_MOVIE_ID` | `movieId` ausente o con formato inválido. |
 | 404 | `MOVIE_NOT_FOUND` | La película no existe en `catalog-service`. |
-| 404 | `USER_NOT_FOUND` | El usuario no existe en `catalog-service`. |
+| 404 | `USER_NOT_FOUND` | El usuario tiene formato válido pero está fuera de `usr_0001`–`usr_2000`. |
 | 423 | `SYSTEM_NOT_READY` | El catálogo aún no está curado; lo devuelve el gateway. |
 | 503 | `CATALOG_UNAVAILABLE` | `catalog-service` no responde o devuelve error. |
 | 503 | `QUEUE_UNAVAILABLE` | RabbitMQ no confirma la publicación o el mensaje es retornado. |
@@ -229,7 +231,7 @@ docker run --rm --network backend_net curlimages/curl \
 |---|---|
 | Rating fuera de 1–5 | `400 INVALID_RATING`, sin publicar. |
 | Película inexistente | `404 MOVIE_NOT_FOUND`, sin publicar. |
-| Usuario inexistente | `404 USER_NOT_FOUND`, sin publicar. |
+| Usuario fuera de `usr_0001`–`usr_2000` | `404 USER_NOT_FOUND`, sin publicar. |
 | Catálogo caído o timeout | `503 CATALOG_UNAVAILABLE`, sin publicar. |
 | RabbitMQ caído o sin confirmación | `503 QUEUE_UNAVAILABLE`, sin `202`. |
 | Worker no puede escribir en MongoDB | Reintentos con backoff; luego `interactions.dlq`. |
@@ -237,7 +239,7 @@ docker run --rm --network backend_net curlimages/curl \
 
 ## Coordinación pendiente
 
-- **catalog-service**: confirmar la forma exacta de verificar un usuario. El contrato actual solo expone `GET /internal/users?q=...`; se propone buscar coincidencia exacta del identificador. Si se agrega `GET /internal/users/{id}`, solo cambia el cliente del servicio.
+- **catalog-service**: definir la consulta de usuarios. Mientras tanto, `interaction-service` valida `usr_0001`–`usr_2000` con un directorio local detrás de una interfaz; cuando exista `GET /internal/users/{id}` se reemplaza solo esa implementación.
 - **interaction-worker**: confirmar el payload definitivo de `interaction.created` en T23.
 - **api-gateway**: mantener el `423` y reenviar el body camelCase sin transformarlo.
 

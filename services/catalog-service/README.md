@@ -32,7 +32,7 @@ Lenguaje y framework a elección del desarrollador del servicio (empaquetado con
 ## Consumidores
 
 - `api-gateway`.
-- `interaction-service`, para verificar la existencia de película y usuario.
+- `interaction-service`, para verificar la existencia de películas. La validación de usuarios es local y temporal en ese servicio.
 
 ## Documentación relacionada
 

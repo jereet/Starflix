@@ -166,7 +166,7 @@ El frontend consulta el estado al cargar y cada 2 s mientras haya procesos pendi
 
 ### D10. Ingesta asincrónica y consistencia
 
-`interaction-service` valida rango y formato, consulta al `catalog-service` por existencia de película y usuario, y publica con publisher confirms el evento `interaction.received` (routing key `interaction.received`, cola `interactions`). Responde `202 Accepted` con un `interactionId`.
+`interaction-service` valida rango y formato, valida el usuario en un directorio local temporal (`usr_0001`–`usr_2000`), consulta al `catalog-service` por la existencia de la película y publica con publisher confirms el evento `interaction.received` (routing key `interaction.received`, cola `interactions`). Responde `202 Accepted` con un `interactionId`. La verificación de usuario queda detrás de una interfaz para reemplazarla por una consulta al catálogo cuando su contrato de usuarios esté disponible.
 
 `interaction-worker` consume `interaction.received` con ack manual, hace `upsert` por `(user_id, movie_id)` y publica `interaction.created` (routing key `interaction.created`, cola `recommendation.refresh`) para el refresco incremental. Un índice único garantiza la idempotencia aunque se reentregue el mensaje. Los fallos transitorios se reintentan con backoff; al agotar intentos pasan a `interactions.dlq`.
 
