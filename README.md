@@ -18,7 +18,6 @@ Starflix/
 │   ├── cleaning-service/
 │   ├── ai-service/
 |   └── repository/
-├── infra/             # Docker Compose, redes y volúmenes
 ├── dataset/           # Datos semilla e inicialización de MongoDB
 └── docs/              # Documentación de arquitectura general
 ```

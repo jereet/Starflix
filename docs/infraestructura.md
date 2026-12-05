@@ -8,7 +8,6 @@ Orquestación del sistema con Docker Compose. Un único `docker compose up --bui
 |---|---|
 | `../docker-compose.yml` | Servicios, redes, volúmenes y healthchecks (raíz del repositorio) |
 | `../.env.example` | Variables de entorno de referencia |
-| `nginx/` | Configuración de Nginx si no vive en `frontend/` |
 
 ## Servicios del compose
 
@@ -20,6 +19,7 @@ Orquestación del sistema con Docker Compose. Un único `docker compose up --bui
 - `recommendation-service`
 - `cleaning-service`
 - `ai-service`
+- `repository`
 - `mongodb` (imagen oficial)
 - `rabbitmq` (imagen oficial)
 - `ollama` (imagen oficial)
@@ -29,8 +29,8 @@ Orquestación del sistema con Docker Compose. Un único `docker compose up --bui
 | Red | Miembros |
 |---|---|
 | `frontend_net` | `frontend`, `api-gateway` |
-| `backend_net` | `api-gateway`, microservicios, `rabbitmq` |
-| `data_net` | servicios con datos, `mongodb`, `rabbitmq` |
+| `backend_net` | `api-gateway`, microservicios (incluido `repository`), `rabbitmq` |
+| `data_net` | `repository`, `mongodb`, `rabbitmq` |
 
 `mongodb` solo pertenece a `data_net`; `frontend` solo a `frontend_net`. Así el frontend no resuelve ni alcanza MongoDB.
 
@@ -43,7 +43,15 @@ Orquestación del sistema con Docker Compose. Un único `docker compose up --bui
 - `recommendation_data`: artefactos del recomendador.
 - `ollama_models`: modelos descargados por Ollama.
 
+## Verificación de aislamiento de red
+
+Desde el contenedor del frontend, la resolución DNS hacia MongoDB debe fallar:
+
+```bash
+docker compose exec frontend getent hosts mongodb
+```
+
 ## Documentación relacionada
 
-- `openspec/changes/build-starflix-platform/design.md` — decisión D3.
-- `openspec/changes/build-starflix-platform/specs/platform-deployment/spec.md`
+- [restricciones-deploy.md](restricciones-deploy.md) — requerimientos y escenarios de despliegue.
+- [contratos.md](contratos.md) — contratos REST, eventos RabbitMQ y estado del sistema.
