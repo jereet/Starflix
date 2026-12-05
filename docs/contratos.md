@@ -6,20 +6,22 @@ Contratos HTTP, de mensajería y de estado entre el frontend, el API Gateway y l
 
 ## 1. Contratos REST (API Gateway)
 
-Toda comunicación desde el frontend pasa por el `api-gateway` bajo el prefijo `/api` en formato JSON:
+Toda comunicación desde el frontend pasa por el `api-gateway` bajo el prefijo `/api` en formato JSON y se enruta al servicio interno correspondiente bajo `/internal/*`:
 
-- `GET /api/movies?page&limit&q&genre`
-- `GET /api/movies/{id}`
-- `GET /api/movies/{id}/reviews?page&limit`
-- `GET /api/users?q`
-- `GET /api/recommendations?userId`
-- `GET /api/movies/{id}/similar`
-- `POST /api/interactions`
-- `GET /api/system/status`
-- `GET /api/audit/summary`
-- `GET /api/audit/entries?type&page&limit`
-- `POST /api/ai/translate`
-- `POST /api/ai/chat`
+| Endpoint público (`api-gateway`) | Endpoint interno | Servicio destino |
+|---|---|---|
+| `GET /api/movies?page&limit&q&genre` | `GET /internal/movies?page&limit&q&genre` | `catalog-service` |
+| `GET /api/movies/{id}` | `GET /internal/movies/{id}` | `catalog-service` |
+| `GET /api/movies/{id}/reviews?page&limit` | `GET /internal/movies/{id}/reviews?page&limit` | `catalog-service` |
+| `GET /api/users?q` | `GET /internal/users?q` | `catalog-service` |
+| `GET /api/recommendations?userId` | `GET /internal/recommendations?userId` | `recommendation-service` |
+| `GET /api/movies/{id}/similar` | `GET /internal/movies/{id}/similar` | `recommendation-service` |
+| `POST /api/interactions` | `POST /internal/interactions` | `interaction-service` |
+| `GET /api/system/status` | — *(resuelto por el gateway)* | `api-gateway` |
+| `GET /api/audit/summary` | `GET /internal/audit/summary` | `cleaning-service` |
+| `GET /api/audit/entries?type&page&limit` | `GET /internal/audit/entries?type&page&limit` | `cleaning-service` |
+| `POST /api/ai/translate` | `POST /internal/ai/translate` | `ai-service` |
+| `POST /api/ai/chat` | `POST /internal/ai/chat` | `ai-service` |
 
 ### Convenciones HTTP
 - **Operaciones internas:** los microservicios exponen sus rutas internas bajo `/internal/*` y un endpoint `/health`; ninguna ruta interna se publica al host.

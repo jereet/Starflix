@@ -21,7 +21,6 @@ contra una instancia real de MongoDB (`peliculas-proyectos`) inicializada con
 | `dataset/reviews.json.gz` | 3.129.852 | gzip de 24.843.940 bytes, 61.488 líneas | `f4dcd1765e40b4fce5b5c2b215e9a7da7f594836bbb3202329f669bccded60a0` |
 | `dataset/reviews.json/reviews.json` | 24.843.940 | JSON Lines, extracción accidental dentro de un directorio | `3003247439bc7f3479d1860c89c373e74d12fd606b25064afaf244637e0a5323` |
 | `dataset/mongo-init.sh` | 1.010 | Script de inicialización | — |
-| `dataset/README.md` | 962 | Notas del directorio | — |
 
 Comprobaciones realizadas:
 
@@ -291,7 +290,6 @@ Problemas detectados:
 | Problema | Impacto | Acción sugerida |
 |---|---|---|
 | `gunzip -k -f /docker-entrypoint-initdb.d/*.gz` escribe en el directorio montado. | Falla con `Permission denied` si `/docker-entrypoint-initdb.d` está montado solo lectura o sin permisos de escritura para el usuario `mongodb` del contenedor. | Descomprimir hacia `/tmp` o usar `gunzip -c ... \| mongoimport`. |
-| `dataset/README.md` dice que se siembra `users`, pero no hay archivo ni `mongoimport` de usuarios. | `users` no existe al iniciar MongoDB. | Corregir `dataset/README.md` y definir si `users` se deriva desde `reviews`. |
 | `dataset/reviews.json` en el repo es un **directorio** que contiene `reviews.json`. | `gunzip -k -f .../reviews.json.gz` falla si ese directorio se monta en `/docker-entrypoint-initdb.d/`. | Eliminar los `.json` descomprimidos del repo y conservar solo los `.gz` (como en `dataset.zip`). |
 
 ---
@@ -300,5 +298,4 @@ Problemas detectados:
 
 - [modelo-datos.md](modelo-datos.md) — esquema operativo de colecciones e índices.
 - [componentes.md](componentes.md) — pipeline de curación (`Cleaning Service`).
-- `dataset/README.md` — notas del directorio.
 - `dataset/mongo-init.sh` — importación e índices.
