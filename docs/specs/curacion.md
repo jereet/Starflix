@@ -64,13 +64,13 @@ El agente DEBE normalizar las calificaciones de IMDb al rango esperado y elimina
 - **CUANDO** un título tiene espacios al inicio, al final o repetidos
 - **ENTONCES** el agente lo guarda con un único espaciado consistente
 
-### Requerimiento: Purga o clasificación de comentarios basura
+### Requerimiento: Purga de comentarios basura
 
-El agente DEBE detectar comentarios vacíos o sin contenido útil, como `"..."`, `""`, `"none"` o `"test"`, y excluirlos de las reseñas válidas.
+El agente DEBE detectar comentarios vacíos o sin contenido útil en el dataset semilla, como `"..."`, `""`, `"none"` o `"test"`, y eliminarlos registrando la baja en auditoría.
 
 #### Escenario: Comentario sin contenido
-- **CUANDO** una reseña contiene solo texto vacío o una cadena de relleno conocida
-- **ENTONCES** el agente la elimina o la marca como spam
+- **CUANDO** una reseña del dataset semilla contiene solo texto vacío o una cadena de relleno conocida
+- **ENTONCES** el agente la elimina y registra la decisión en la auditoría
 - **Y** no se contabiliza como una reseña válida del catálogo
 
 ### Requerimiento: Normalización de fechas

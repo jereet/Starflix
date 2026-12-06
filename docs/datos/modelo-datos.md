@@ -26,7 +26,7 @@ Campos reales del dataset semilla (100 % de presencia):
 - `rating` (`int32` 1–5 o `null` en crudo; normalizado/inferido tras curación)
 - `comment` (`string`)
 - `date` (`Date`, normalizado desde `Date`/`string`/epoch ms)
-- **Campos añadidos por curación / nuevas interacciones:** `source` (`"dataset"` | `"user"`), `status` (`"valid"` | `"spam"`), `llmInference { applied, model, confidence, justification }`, `curationVersion`.
+- **Campos añadidos por curación / nuevas interacciones:** `source` (`"dataset"` | `"user"`), `llmInference { applied, model, confidence, justification }`, `curationVersion`.
 
 ---
 

@@ -218,7 +218,6 @@ actualiza (ver esquema completo en [modelo-datos.md](modelo-datos.md)):
 | Campo | Tipo esperado | Uso |
 |---|---|---|
 | `source` | `string` | `"dataset"` o `"user"`. |
-| `status` | `string` | `"valid"` o `"spam"`. |
 | `llmInference` | `object` | `{ applied: boolean, model: string, confidence: number, justification: string }`. |
 | `curationVersion` | `number` \| `string` | Evita reprocesar documentos ya curados. |
 
