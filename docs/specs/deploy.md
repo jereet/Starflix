@@ -55,7 +55,7 @@ El contenedor de MongoDB DEBE cargar el dataset semilla provisto por la cátedra
 
 #### Escenario: Carga inicial del dataset
 - **CUANDO** MongoDB arranca sobre un volumen vacío
-- **ENTONCES** las colecciones de películas, reseñas y usuarios quedan pobladas con el dataset semilla
+- **ENTONCES** las colecciones de películas y reseñas (con las identidades de usuario desnormalizadas) quedan pobladas con el dataset semilla
 - **Y** los scripts de inicialización no vuelven a ejecutarse en arranques posteriores
 
 ### Requerimiento: Configuración por variables de entorno
@@ -82,4 +82,5 @@ Cada servicio DEBE exponer un mecanismo de verificación de salud que permita al
 
 - Ver [infraestructura.md](../arquitectura/infraestructura.md) para detalles sobre servicios del compose, redes aisladas y volúmenes.
 - Ver [dataset.md](../datos/dataset.md) para detalles sobre los archivos semilla y el script `mongo-init.sh`.
+- Ver [inicializacion-mongodb.md](../datos/inicializacion-mongodb.md) para detalles sobre el montaje del dataset semilla y los modos de arranque de MongoDB.
 - Ver [ciclo-vida.md](ciclo-vida.md) para detalles sobre la secuencia de arranque en frío y arranque en caliente.

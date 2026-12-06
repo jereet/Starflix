@@ -18,7 +18,7 @@ contra una instancia real de MongoDB (`peliculas-proyectos`) inicializada con
 |---|---:|---|---|
 | `dataset/movies.json.gz` | 10.490.918 | gzip de JSON Lines (19.842 líneas) | `fee4714335acdfb3417c162a83590030f12d863900caa4545a06b7663bb07527` |
 | `dataset/reviews.json.gz` | 3.129.852 | gzip de JSON Lines (61.488 líneas) | `f4dcd1765e40b4fce5b5c2b215e9a7da7f594836bbb3202329f669bccded60a0` |
-| `dataset/mongo-init.sh` | 1.010 | Script de inicialización | — |
+| `dataset/mongo-init.sh` | 949 | Script de inicialización | — |
 
 Ambos archivos comprimidos contienen JSON Lines (una línea por documento, sin arreglo envolvente ni comas entre líneas) y se importan con `mongoimport` sin `--jsonArray`.
 
