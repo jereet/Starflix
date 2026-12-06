@@ -96,6 +96,7 @@ La paleta base consta de cuatro colores. No se agregan colores de marca; superfi
 
 ## Referencias
 
+- Ver [sistema-de-diseno.md](../../frontend/docs/sistema-de-diseno.md) para detalles sobre la implementación concreta en Tailwind/TSX, recetas de componentes y pendientes conocidos de `frontend/src`.
 - Ver [contratos.md](contratos.md) para detalles sobre los endpoints `/api/*` consumidos por el frontend.
 - Ver [catalogo.md](../specs/catalogo.md) para detalles sobre requerimientos de exploración, búsqueda, detalle y reseñas.
 - Ver [identidad-usuario.md](../specs/identidad-usuario.md) para detalles sobre el selector de identidad y persistencia en cliente.

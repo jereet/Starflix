@@ -20,9 +20,9 @@ Orquestación del sistema con Docker Compose. Un único `docker compose up --bui
 - `cleaning-service`
 - `ai-service`
 - `repository`
-- `mongodb` (imagen oficial)
-- `rabbitmq` (imagen oficial)
-- `ollama` (imagen oficial)
+- `mongodb`
+- `rabbitmq`
+- `ollama`
 
 ## Redes
 
