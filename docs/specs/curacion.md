@@ -1,0 +1,179 @@
+# Especificación de curación de datos
+
+## Generales
+
+Diagnosticar y sanear las anomalías del dataset cinematográfico mediante `Cleaning Service` (accediendo a los datos vía `Repository` y `Repository MCP`), aplicando reglas determinísticas y, para ambigüedades semánticas, inferencia con un modelo de lenguaje, registrando cada corrección para su auditoría.
+
+## Requerimientos
+
+### Requerimiento: Deduplicación de películas
+
+El agente DEBE detectar películas redundantes y conservar una única versión canónica por película, resguardando los duplicados en cuarentena (`movies_quarantine`) para auditoría.
+
+#### Escenario: Películas duplicadas
+- **CUANDO** dos o más documentos representan la misma película
+- **ENTONCES** el agente conserva un documento canónico
+- **Y** mueve los duplicados a cuarentena
+- **Y** registra la decisión en la auditoría
+
+### Requerimiento: Normalización de años
+
+El agente DEBE convertir los años corruptos o almacenados como texto a un valor numérico válido.
+
+#### Escenario: Año como cadena numérica
+- **CUANDO** el año de una película está almacenado como `"1994"`
+- **ENTONCES** el agente lo convierte al número `1994`
+
+#### Escenario: Año con caracteres espurios
+- **CUANDO** el año contiene caracteres adicionales, como `"2015è"`
+- **ENTONCES** el agente extrae el año válido y lo guarda como número
+- **Y** registra el valor original y el corregido
+
+### Requerimiento: Normalización de duraciones
+
+El agente DEBE convertir las duraciones a un número de minutos positivo, descartando formatos textuales y valores inválidos.
+
+#### Escenario: Duración con unidad
+- **CUANDO** la duración está almacenada como `"120 min"`
+- **ENTONCES** el agente la convierte al número `120`
+
+#### Escenario: Duración negativa
+- **CUANDO** la duración es negativa o no representa una cantidad válida de minutos
+- **ENTONCES** el agente la corrige o la marca como no disponible
+- **Y** registra la anomalía en la auditoría
+
+### Requerimiento: Homogeneización de géneros
+
+El agente DEBE convertir los géneros delimitados por texto en una lista de cadenas normalizadas.
+
+#### Escenario: Géneros como cadena delimitada
+- **CUANDO** los géneros están almacenados como `"Action, Drama"`
+- **ENTONCES** el agente los convierte en la lista `["Action", "Drama"]`
+- **Y** elimina espacios y duplicados internos
+
+### Requerimiento: Normalización de calificaciones y títulos
+
+El agente DEBE normalizar las calificaciones de IMDb al rango esperado y eliminar espacios espurios al inicio y al final de los títulos.
+
+#### Escenario: Rating de IMDb fuera de rango
+- **CUANDO** una calificación de IMDb es negativa o supera el máximo admitido
+- **ENTONCES** el agente la corrige o la marca como no disponible
+- **Y** registra la corrección
+
+#### Escenario: Título con espacios espurios
+- **CUANDO** un título tiene espacios al inicio, al final o repetidos
+- **ENTONCES** el agente lo guarda con un único espaciado consistente
+
+### Requerimiento: Purga o clasificación de comentarios basura
+
+El agente DEBE detectar comentarios vacíos o sin contenido útil, como `"..."`, `""`, `"none"` o `"test"`, y excluirlos de las reseñas válidas.
+
+#### Escenario: Comentario sin contenido
+- **CUANDO** una reseña contiene solo texto vacío o una cadena de relleno conocida
+- **ENTONCES** el agente la elimina o la marca como spam
+- **Y** no se contabiliza como una reseña válida del catálogo
+
+### Requerimiento: Normalización de fechas
+
+El agente DEBE convertir las fechas almacenadas como cadenas dispares o valores numéricos epoch a un tipo de fecha ISO consistente.
+
+#### Escenario: Fecha en formato no uniforme
+- **CUANDO** una fecha de reseña está almacenada como texto o epoch en un formato reconocible pero distinto al estándar
+- **ENTONCES** el agente la convierte a una fecha ISO
+- **Y** registra el valor original y el normalizado
+
+#### Escenario: Fecha no interpretable
+- **CUANDO** una fecha no puede interpretarse de forma confiable
+- **ENTONCES** el agente la marca como inválida y la registra para auditoría
+- **Y** no inventa una fecha
+
+### Requerimiento: Eliminación de reseñas huérfanas
+
+El agente DEBE eliminar las reseñas cuyo `movie_id` no corresponda a ninguna película existente.
+
+#### Escenario: Reseña sin película asociada
+- **CUANDO** una reseña referencia un `movie_id` inexistente en la colección de películas
+- **ENTONCES** el agente la elimina
+- **Y** registra la eliminación en la auditoría
+
+### Requerimiento: Resolución de votos duplicados
+
+El agente DEBE resolver las colisiones de votos de un mismo usuario sobre una misma película, dejando una única calificación vigente.
+
+#### Escenario: Votos repetidos del mismo usuario
+- **CUANDO** existen varios votos del mismo usuario para la misma película
+- **ENTONCES** el agente conserva una única calificación según una regla determinista
+- **Y** registra cuántos votos se consolidaron
+
+### Requerimiento: Inferencia semántica de calificaciones con LLM
+
+El agente DEBE usar un modelo de lenguaje (con acceso controlado mediante `Repository MCP` cuando corresponda) para inferir una calificación entera de 1 a 5 en reseñas cuyo rating es nulo pero cuyo comentario contiene una opinión evaluable.
+
+#### Escenario: Reseña con rating nulo y texto evaluable
+- **CUANDO** una reseña tiene `rating: null` y un comentario con contenido de opinión
+- **ENTONCES** el agente envía el texto al LLM
+- **Y** registra la calificación entera inferida en la reseña
+- **Y** guarda la justificación emitida por el modelo en la auditoría
+
+#### Escenario: Reseña nula sin contenido evaluable
+- **CUANDO** una reseña tiene `rating: null` y un comentario vacío o sin opinión
+- **ENTONCES** el agente no inventa una calificación
+- **Y** la marca para revisión o la descarta según la regla de spam
+
+### Requerimiento: Validación de la inferencia del LLM
+
+El agente DEBE validar la respuesta del LLM antes de persistirla, aceptando solo calificaciones enteras dentro del rango 1 a 5.
+
+#### Escenario: Respuesta válida del LLM
+- **CUANDO** el LLM devuelve una calificación entera entre 1 y 5
+- **ENTONCES** el agente la acepta y la persiste
+
+#### Escenario: Respuesta inválida del LLM
+- **CUANDO** el LLM devuelve un valor fuera de rango, no entero o no interpretable
+- **ENTONCES** el agente rechaza el resultado y reintenta o deja la reseña sin calificación
+- **Y** registra el intento fallido en la auditoría
+
+### Requerimiento: Degradación ante fallas del LLM
+
+Si el proveedor de LLM no está disponible, el agente DEBE continuar con las reglas determinísticas y dejar pendientes las inferencias semánticas sin corromper datos.
+
+#### Escenario: LLM no disponible
+- **CUANDO** el agente no puede comunicarse con el LLM
+- **ENTONCES** completa el saneamiento determinístico
+- **Y** deja las reseñas pendientes de inferencia identificadas para un intento posterior
+- **Y** informa el estado degradado en la auditoría
+
+### Requerimiento: Registro de auditoría de cada corrección
+
+El agente DEBE registrar cada anomalía detectada y cada corrección aplicada con tipo de anomalía, colección, identificador del registro, valor original, valor corregido, motivo y resultado del LLM cuando corresponda.
+
+#### Escenario: Corrección determinística auditada
+- **CUANDO** el agente corrige una anomalía
+- **ENTONCES** crea un registro de auditoría con el antes y el después
+- **Y** incluye el motivo de la corrección
+
+#### Escenario: Inferencia auditada
+- **CUANDO** el agente infiere una calificación con el LLM
+- **ENTONCES** el registro de auditoría incluye la calificación inferida y la justificación del modelo
+
+### Requerimiento: Idempotencia, reanudación y notificación
+
+El agente DEBE detectar que el catálogo ya fue saneado, NO DEBE repetir el proceso pesado de limpieza en arranques posteriores, y DEBE publicar `catalog.cleaned` en RabbitMQ al finalizar.
+
+#### Escenario: Arranque sobre datos ya curados
+- **CUANDO** el agente inicia y el catálogo ya está marcado como saneado
+- **ENTONCES** omite la limpieza completa
+- **Y** confirma el estado curado para permitir el arranque rápido del resto del sistema
+
+#### Escenario: Interrupción durante la limpieza
+- **CUANDO** el agente se interrumpe antes de finalizar
+- **ENTONCES** al reiniciar retoma el trabajo pendiente sin volver a corregir lo ya corregido
+
+---
+
+## Referencias
+
+- Ver [dataset.md](../datos/dataset.md) para detalles sobre los conteos y tipos exactos de anomalías en el dataset semilla.
+- Ver [modelo-datos.md](../datos/modelo-datos.md) para detalles sobre `movies_quarantine`, `audit_logs` y los campos de curación.
+- Ver [componentes.md](../arquitectura/componentes.md) para detalles sobre el rol de `Cleaning Service` y `Repository MCP`.
+- Ver [auditoria.md](auditoria.md) para detalles sobre la visualización de los resultados de curación en `/audit`.

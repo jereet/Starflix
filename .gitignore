@@ -46,3 +46,8 @@ next-env.d.ts
 .eslintcache
 .turbo
 .swc
+
+# openspec (artefactos locales de planificación/agentes, no versionar)
+openspec/
+.openspec/
+.openspec.yaml
