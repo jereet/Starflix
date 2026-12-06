@@ -265,22 +265,17 @@ El detalle de las colecciones creadas por la aplicación (`users` opcional, `aud
 
 ---
 
-## 8. Inicialización y problemas conocidos
+## 8. Inicialización del contenedor
 
 `dataset/mongo-init.sh`:
 
-1. Descomprime `movies.json.gz` y `reviews.json.gz` con `gunzip -k -f` dentro de `/docker-entrypoint-initdb.d/`.
-2. Importa ambas colecciones con `mongoimport` en `peliculas-proyectos`.
-3. Crea los índices de §7.
-4. Borra los archivos descomprimidos.
-5. Solo se ejecuta cuando el volumen de MongoDB está vacío; la idempotencia es
-   por volumen, no por script.
+1. Toma la base objetivo desde `MONGO_INITDB_DATABASE` (por defecto `peliculas-proyectos`).
+2. Descomprime `movies.json.gz` y `reviews.json.gz` por flujo (`gunzip -c | mongoimport`) sin escribir en `/docker-entrypoint-initdb.d/` (montado en solo lectura `:ro`).
+3. Crea los 5 índices iniciales de §7.
+4. Escribe el marcador `/data/db/.starflix-seed-done` utilizado por el `healthcheck` de `mongodb`.
+5. Solo se ejecuta cuando el volumen `mongo_data` está vacío (arranque en frío o tras `docker compose down -v`).
 
-Consideraciones técnicas del script:
-
-| Consideración | Impacto | Recomendación |
-|---|---|---|
-| `gunzip -k -f /docker-entrypoint-initdb.d/*.gz` escribe en el directorio montado. | Falla con `Permission denied` si `/docker-entrypoint-initdb.d` está montado solo lectura o sin permisos de escritura para el usuario `mongodb` del contenedor. | Descomprimir hacia `/tmp` o usar `gunzip -c ... \| mongoimport`. |
+Ver [inicializacion-mongodb.md](inicializacion-mongodb.md) para detalles sobre el montaje en Docker Compose, el `healthcheck` y la persistencia en arranque en caliente.
 
 ---
 

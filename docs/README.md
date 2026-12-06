@@ -55,6 +55,7 @@ Visión general y diseño de componentes de la plataforma Starflix (DCIC-Flix26)
 ### Datos (`datos/`)
 * Ver [dataset.md](datos/dataset.md) para detalles sobre el dataset semilla crudo, campos, tipos y anomalías.
 * Ver [modelo-datos.md](datos/modelo-datos.md) para detalles sobre el esquema operativo de colecciones en MongoDB e índices.
+* Ver [inicializacion-mongodb.md](datos/inicializacion-mongodb.md) para detalles sobre el montaje del dataset en Docker Compose, el `healthcheck` y los modos de arranque de MongoDB.
 
 ### Especificaciones (`specs/`)
 * Ver [deploy.md](specs/deploy.md) para detalles sobre requerimientos verificables de despliegue y persistencia.

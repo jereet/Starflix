@@ -8,14 +8,17 @@ services:
       MONGO_INITDB_DATABASE: "${MONGO_INITDB_DATABASE:-peliculas-proyectos}"
     volumes:
       - mongo_data:/data/db
+      - ./dataset/mongo-init.sh:/docker-entrypoint-initdb.d/mongo-init.sh:ro
+      - ./dataset/movies.json.gz:/docker-entrypoint-initdb.d/movies.json.gz:ro
+      - ./dataset/reviews.json.gz:/docker-entrypoint-initdb.d/reviews.json.gz:ro
     networks:
       - data_net
     healthcheck:
-      test: ["CMD", "mongosh", "--quiet", "--eval", "quit(db.adminCommand('ping').ok ? 0 : 1)"]
+      test: ["CMD-SHELL", "test -f /data/db/.starflix-seed-done && mongosh --quiet --eval \"quit(db.adminCommand('ping').ok ? 0 : 1)\""]
       interval: 10s
       timeout: 5s
-      retries: 5
-      start_period: 30s
+      retries: 10
+      start_period: 60s
 
   rabbitmq:
     image: rabbitmq:3.13-management

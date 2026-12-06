@@ -52,5 +52,6 @@ docker compose exec frontend getent hosts mongodb
 ## Referencias
 
 - Ver [deploy.md](../specs/deploy.md) para detalles sobre requerimientos y escenarios de despliegue y persistencia.
+- Ver [inicializacion-mongodb.md](../datos/inicializacion-mongodb.md) para detalles sobre el montaje del dataset semilla y los modos de arranque de MongoDB.
 - Ver [contratos.md](contratos.md) para detalles sobre contratos REST, eventos RabbitMQ y estado del sistema.
 - Ver [componentes.md](componentes.md) para detalles sobre responsabilidades de cada servicio orquestado.
