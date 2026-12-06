@@ -1,0 +1,39 @@
+# Frontend
+
+SPA del catálogo Starflix, servida por Nginx. Es la única interfaz publicada al host y no tiene acceso directo a MongoDB ni a RabbitMQ.
+
+## Stack
+
+- React 19 + Vite + TypeScript
+- React Router
+- TanStack Query
+- Tailwind CSS
+- Nginx como servidor estático en el contenedor
+
+## Responsabilidad
+
+- Renderizar la home, la exploración, la ficha de película y la vista de auditoría.
+- Consumir exclusivamente el `api-gateway` bajo el prefijo `/api`.
+- Mantener la identidad activa del usuario en `localStorage`.
+- Mostrar el estado del sistema y habilitar funcionalidades de forma progresiva.
+
+## Rutas
+
+| Ruta | Vista |
+|---|---|
+| `/` | Home con hero, recomendaciones y tiles de género |
+| `/movies` | Exploración con búsqueda, filtros y paginación |
+| `/movies/:id` | Detalle, reseñas, formulario y similares |
+| `/audit` | Auditoría de curación (fuera de la navegación pública) |
+
+## Dependencias
+
+- `api-gateway` por la red `frontend_net`.
+- Sin dependencia de `mongodb`, `rabbitmq` ni de los microservicios internos.
+
+## Documentación relacionada
+
+- Ver [sistema-de-diseno.md](docs/sistema-de-diseno.md) para detalles sobre tokens Tailwind, recetas de componentes TSX, checklist de aceptación y deuda técnica de `frontend/src`.
+- Ver [frontend.md](../docs/arquitectura/frontend.md) para detalles sobre la arquitectura visual de alto nivel, rutas y accesibilidad de la SPA.
+- Ver [requerimientos-y-flujo.md](../docs/arquitectura/requerimientos-y-flujo.md) para detalles sobre el flujo funcional del frontend.
+- Ver [contratos.md](../docs/arquitectura/contratos.md) para detalles sobre los endpoints `/api/*` del API Gateway.

@@ -1,0 +1,96 @@
+# Especificación de ciclo de vida del sistema
+
+## Generales
+
+Coordinar el arranque en frío y en caliente del sistema, propagar los hitos de curación e indexación vía RabbitMQ (`catalog.cleaned` y `recommendations.ready`) y habilitar las funcionalidades del frontend de forma progresiva sin acoplar al API Gateway con `Repository`.
+
+## Requerimientos
+
+### Requerimiento: Detección del tipo de arranque
+
+El sistema DEBE distinguir entre un arranque en frío, con datos crudos o volumen vacío, y un arranque en caliente, con datos ya saneados.
+
+#### Escenario: Volumen vacío
+- **CUANDO** el sistema arranca sobre una base sin datos curados
+- **ENTONCES** se clasifica como arranque en frío e inicia el proceso de curación
+
+#### Escenario: Volumen con datos curados
+- **CUANDO** el sistema arranca sobre una base cuyo catálogo ya fue saneado
+- **ENTONCES** se clasifica como arranque en caliente y omite la limpieza completa
+
+### Requerimiento: Secuencia de arranque en frío
+
+En un arranque en frío, el sistema DEBE inicializar el dataset, ejecutar la curación y luego disparar la indexación del recomendador antes de habilitar las funcionalidades dependientes.
+
+#### Escenario: Primera ejecución completa
+- **CUANDO** se ejecuta `docker compose up --build` sobre un entorno limpio
+- **ENTONCES** MongoDB carga el dataset semilla
+- **Y** el Cleaning Service diagnostica y sanea los datos vía `Repository`
+- **Y** al finalizar publica `catalog.cleaned` para disparar la indexación del recomendador
+- **Y** al completarse, el recomendador publica `recommendations.ready` y el frontend habilita todas sus capacidades
+
+### Requerimiento: Arranque en caliente rápido
+
+En un arranque en caliente, los servicios DEBEN detectar el estado saneado previo y quedar operativos en pocos segundos, con el frontend plenamente habilitado desde el inicio.
+
+#### Escenario: Reinicio con datos persistidos
+- **CUANDO** se reinicia el sistema sobre un volumen ya curado
+- **ENTONCES** no se repite la limpieza pesada ni la indexación inicial completa
+- **Y** los microservicios responden con funcionalidad completa desde el primer momento
+
+### Requerimiento: Evento de catálogo curado
+
+Al finalizar la curación, el Cleaning Service DEBE publicar el evento `catalog.cleaned` en RabbitMQ.
+
+#### Escenario: Publicación del evento de datos listos
+- **CUANDO** el agente termina de sanear el catálogo
+- **ENTONCES** publica `catalog.cleaned` en RabbitMQ
+- **Y** el evento incluye información suficiente para que el recomendador inicie su indexación y el API Gateway notifique la novedad al frontend
+
+### Requerimiento: Evento de recomendador operativo
+
+Al finalizar su indexación inicial, el Recommendation Service DEBE publicar el evento `recommendations.ready` en RabbitMQ.
+
+#### Escenario: Publicación del evento de recomendaciones listas
+- **CUANDO** el recomendador completa la indexación inicial
+- **ENTONCES** publica `recommendations.ready` en RabbitMQ
+- **Y** el API Gateway expone el aviso al frontend para habilitar o refrescar las vistas de recomendaciones
+
+### Requerimiento: Respuestas parciales y disponibilidad progresiva
+
+El frontend DEBE mantener siempre disponible la exploración del catálogo y la lectura de reseñas, y DEBE restringir recomendaciones y nuevas interacciones hasta que los microservicios respectivos estén operativos.
+
+#### Escenario: Funcionalidades durante la curación
+- **CUANDO** el sistema está en arranque en frío mientras la curación está en curso
+- **ENTONCES** el catálogo, los posters, las descripciones y las reseñas previas son visibles (indicando respuesta parcial)
+- **Y** las recomendaciones y el envío de nuevas valoraciones están deshabilitados (`423` o respuesta parcial)
+
+#### Escenario: Recomendador indexando
+- **CUANDO** la curación terminó pero el recomendador aún se está indexando
+- **ENTONCES** el catálogo y las interacciones quedan habilitados
+- **Y** el recomendador indica que aún está en preparación
+
+#### Escenario: Sistema plenamente operativo
+- **CUANDO** ambos procesos finalizaron
+- **ENTONCES** los microservicios entregan respuestas completas y el frontend habilita recomendaciones e interacciones sin requerir recarga manual
+
+### Requerimiento: Consistencia tras reinicio de servicios
+
+Cada microservicio dueño de estado (`Cleaning Service` vía `Repository` y `Recommendation Service` vía sus artefactos persistidos) DEBE conservar su condición operativa entre reinicios, de modo que un reinicio del API Gateway o de cualquier servicio no haga retroceder la interfaz a un estado anterior.
+
+#### Escenario: Reinicio del API Gateway
+- **CUANDO** el API Gateway se reinicia después de que el sistema alcanzó el estado operativo
+- **ENTONCES** las solicitudes hacia los microservicios siguen recibiendo respuestas completas sin necesidad de esperar un nuevo evento de RabbitMQ
+
+#### Escenario: Reinicio durante la curación
+- **CUANDO** `Cleaning Service` se reinicia mientras la curación está en curso
+- **ENTONCES** retoma el trabajo pendiente y mantiene un estado coherente en sus respuestas
+
+---
+
+## Referencias
+
+- Ver [contratos.md](../arquitectura/contratos.md) para detalles sobre las colas `catalog.cleaned` y `recommendations.ready` y las respuestas parciales del Gateway.
+- Ver [curacion.md](curacion.md) para detalles sobre la idempotencia y reanudación de `Cleaning Service`.
+- Ver [recomendaciones.md](recomendaciones.md) para detalles sobre la indexación inicial y disponibilidad condicionada del recomendador.
+- Ver [deploy.md](deploy.md) para detalles sobre arranque en frío (`down -v`) y arranque en caliente (`down` / `up`).
