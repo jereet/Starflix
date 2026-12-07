@@ -14,7 +14,6 @@ Campos reales del dataset semilla:
 - **Metadatos técnicos:** `year` (`int32`, normalizado tras curación), `runtime` (`int32`, normalizado tras curación), `genres` (`array<string>`, normalizado tras curación), `rated` (`string`, 67,2 %), `released` (`Date`, 98,6 %), `lastupdated` (`string`).
 - **Créditos y origen:** `cast` (`array<string>`), `directors` (`array<string>`), `writers` (`array<string>`), `languages` (`array<string>`), `countries` (`array<string>`).
 - **Media y ratings externos:** `poster` (`string` URL), `imdb` (`{ rating, votes, id }`), `awards` (`{ wins, nominations, text }`), `tomatoes` (`object`, 88,5 %), `metacritic` (`int32`, 39,1 %), `num_mflix_comments` (`int32`, 66,8 %).
-- **Campos añadidos por curación:** `dataQuality { status, issues }`, `curationVersion`.
 
 ### `reviews` (61.488 documentos crudos)
 Campos reales del dataset semilla (100 % de presencia):
@@ -26,7 +25,7 @@ Campos reales del dataset semilla (100 % de presencia):
 - `rating` (`int32` 1–5 o `null` en crudo; normalizado/inferido tras curación)
 - `comment` (`string`)
 - `date` (`Date`, normalizado desde `Date`/`string`/epoch ms)
-- **Campos añadidos por curación / nuevas interacciones:** `source` (`"dataset"` | `"user"`), `llmInference { applied, model, confidence, justification }`, `curationVersion`.
+- **Campo añadido en nuevas interacciones:** `source` (`"user"` cuando proviene de `POST /api/interactions`; ausente en los documentos del dataset semilla).
 
 ---
 
@@ -36,8 +35,8 @@ No existen en el dataset semilla; las crea o mantiene la aplicación a través d
 
 | Colección | Campos principales | Propósito |
 |---|---|---|
-| `users` *(opcional/derivada)* | `_id` (`usr_0001`…`usr_2000`), `displayName` (`user_name`), `email` (`user_email`) | El dataset **no incluye** colección `users`; las identidades vienen desnormalizadas en `reviews`. Puede materializarse durante el init/curación para acelerar `GET /api/users`. |
-| `audit_logs` | `runId`, `anomalyType`, `collection`, `documentId`, `field`, `before`, `after`, `reason`, `llm {model, justification, confidence}`, `status`, `createdAt` | Trazabilidad de correcciones e inferencias de curación (consultable en `/audit`). |
+| `users` *(opcional/derivada)* | `_id` (`usr_0001`…`usr_2000`), `displayName` (`user_name`), `email` (`user_email`) | El dataset **no incluye** colección `users`; las identidades vienen desnormalizadas en `reviews`. `Repository` la materializa de forma perezosa e idempotente desde `reviews` filtrando estrictamente `usr_0001`…`usr_2000` (y permite refrescarla tras la curación) para acelerar `GET /api/users`. |
+| `audit_logs` | `runId`, `anomalyType`, `collection`, `documentId`, `documentLabel`, `field`, `before`, `after`, `reason`, `llm {model, justification, confidence, sourceComment}`, `status`, `createdAt` | Trazabilidad de correcciones e inferencias de curación (consultable en `/audit`). |
 | `system_state` | `_id: "global"`, `curation {status, startedAt, finishedAt, metrics}`, `recommendations {status, indexedAt, version}`, `dataVersion`, `updatedAt` | Persistencia del estado de curación e indexación. |
 | `translations` | `_id` (`hash(texto + idioma + modelo)`), `sourceHash`, `language`, `translated`, `model`, `createdAt` | Caché de traducciones generadas por `ai-service`. |
 | `movies_quarantine` | Documento original de `movies` descartado | Resguardo de películas duplicadas o irrecuperables para auditoría. |

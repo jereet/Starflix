@@ -210,16 +210,13 @@ Rango de los valores `date` de tipo `Date`: **2023-07-19T00:02:12Z** a
 rango. Hay fechas futuras respecto de la fecha de inspección; la curación debe
 decidir si las marca como inválidas o las conserva.
 
-### 4.3 Campos añadidos por la curación
+### 4.3 Campos añadidos por nuevas interacciones
 
-El archivo semilla **no** contiene estos campos; `cleaning-service` los agrega o
-actualiza (ver esquema completo en [modelo-datos.md](modelo-datos.md)):
+El archivo semilla **no** contiene este campo; la trazabilidad de curación e inferencias de LLM se registra en `audit_logs` y `movies_quarantine` sin agregar metadatos de curación en `movies` ni `reviews` (ver esquema completo en [modelo-datos.md](modelo-datos.md)):
 
 | Campo | Tipo esperado | Uso |
 |---|---|---|
-| `source` | `string` | `"dataset"` o `"user"`. |
-| `llmInference` | `object` | `{ applied: boolean, model: string, confidence: number, justification: string }`. |
-| `curationVersion` | `number` \| `string` | Evita reprocesar documentos ya curados. |
+| `source` | `string` | `"user"` en reseñas emitidas por usuarios vía `Interaction Worker`; ausente en los documentos del dataset semilla. |
 
 ---
 
