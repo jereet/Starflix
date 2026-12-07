@@ -7,13 +7,16 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"sync"
 	"syscall"
 	"time"
 
 	"starflix/api-gateway/internal/config"
 	"starflix/api-gateway/internal/httpapi"
 	"starflix/api-gateway/internal/logger"
+	"starflix/api-gateway/internal/messaging"
 	"starflix/api-gateway/internal/proxy"
+	"starflix/api-gateway/internal/state"
 )
 
 func main() {
@@ -36,22 +39,38 @@ func main() {
 }
 
 func run(ctx context.Context, cfg config.Config, log *slog.Logger) error {
+	statusStore := state.NewStore()
+
+	var subscriber messaging.Subscriber
+	if cfg.RabbitMQ.Mode == config.RabbitMQModeMock {
+		subscriber = messaging.NewMockSubscriber(statusStore, log)
+	} else {
+		subscriber = messaging.NewAMQPSubscriber(cfg.RabbitMQ, statusStore, log)
+	}
+
+	subCtx, cancelSub := context.WithCancel(ctx)
+	var subWG sync.WaitGroup
+	subWG.Add(1)
+	go func() {
+		defer subWG.Done()
+		subscriber.Start(subCtx)
+	}()
+	defer func() {
+		cancelSub()
+		subWG.Wait()
+	}()
+
 	proxyClient := proxy.NewClient(proxy.ClientOptions{
 		Upstreams: cfg.Upstreams,
 		Logger:    log,
+		Observer:  statusStore.ObserveUpstreamResponse,
 	})
-
-	rabbitStatus := func() string {
-		if cfg.RabbitMQ.Mode == config.RabbitMQModeMock {
-			return "mock"
-		}
-		return "reconnecting"
-	}
 
 	router := httpapi.NewRouter(httpapi.RouterDeps{
 		Logger:         log,
 		Proxy:          proxyClient,
-		RabbitMQStatus: rabbitStatus,
+		RabbitMQStatus: subscriber.Status,
+		SystemStatus:   statusStore.Snapshot,
 	})
 
 	srv := &http.Server{

@@ -7,6 +7,7 @@ import (
 	"github.com/go-chi/chi/v5"
 
 	"starflix/api-gateway/internal/proxy"
+	"starflix/api-gateway/internal/state"
 )
 
 // Forwarder abstrae el reenvío de solicitudes HTTP hacia los microservicios internos.
@@ -19,6 +20,7 @@ type RouterDeps struct {
 	Logger         *slog.Logger
 	Proxy          Forwarder
 	RabbitMQStatus func() string
+	SystemStatus   func() state.SystemStatus
 }
 
 // NewRouter construye el router chi con middlewares globales, /health, rutas /api/* y manejo uniforme de errores.
@@ -39,13 +41,18 @@ func NewRouter(deps RouterDeps) chi.Router {
 
 	r.Get("/health", healthHandler(deps.RabbitMQStatus))
 
-	if deps.Proxy != nil {
+	if deps.Proxy != nil || deps.SystemStatus != nil {
 		r.Route("/api", func(api chi.Router) {
-			registerCatalogRoutes(api, deps.Proxy)
-			registerRecommendationRoutes(api, deps.Proxy)
-			registerInteractionRoutes(api, deps.Proxy)
-			registerAuditRoutes(api, deps.Proxy)
-			registerAIRoutes(api, deps.Proxy)
+			if deps.SystemStatus != nil {
+				registerSystemStatusRoute(api, deps.SystemStatus)
+			}
+			if deps.Proxy != nil {
+				registerCatalogRoutes(api, deps.Proxy)
+				registerRecommendationRoutes(api, deps.Proxy)
+				registerInteractionRoutes(api, deps.Proxy)
+				registerAuditRoutes(api, deps.Proxy)
+				registerAIRoutes(api, deps.Proxy)
+			}
 		})
 	}
 
