@@ -52,7 +52,7 @@ Los endpoints de recomendaciones DEBEN responder en menos de 100 ms para el perc
 
 #### Escenario: Sistema aún inicializando
 - **CUANDO** el recomendador todavía no completó su indexación
-- **ENTONCES** responde de inmediato indicando que aún no está disponible (respuesta parcial o `423`)
+- **ENTONCES** responde de inmediato indicando que aún no está disponible (`423`)
 - **Y** no intenta calcular recomendaciones en ese momento
 
 ### Requerimiento: Actualización en segundo plano

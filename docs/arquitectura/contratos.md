@@ -74,10 +74,11 @@ Se utiliza el exchange **`starflix.events`** (tipo `topic`, durable) con colas d
 
 ## 4. Estado del Sistema y Habilitación Progresiva
 
-`api-gateway` actúa como intermediario sin estado de negocio y **no** consulta a `Repository`:
+`api-gateway` actúa como intermediario sin acceso a `Repository`, y solo `cleaning-service` persiste su estado de curación en MongoDB (`system_state`):
 
-- **Respuestas parciales desde los microservicios:** cada microservicio conoce su propio estado operativo. Cuando puede entregar información completa lo hace normalmente; mientras la curación o el armado de recomendaciones siguen en curso, devuelve respuestas parciales indicando explícitamente que lo son (o bloquea operaciones no disponibles con `423`).
-- **Notificación de habilitación vía RabbitMQ:** `api-gateway` escucha las colas `catalog.cleaned` y `recommendations.ready` para enterarse de cuándo se habilitan esas funcionalidades por primera vez y exponer ese aviso al frontend (vía `GET /api/system/status`) para que pueda refrescar o habilitar controles sin intervención manual.
+- **Lecturas desacopladas del estado (`catalog-service` y `ai-service`):** entregan siempre los datos vigentes en MongoDB según su interfaz normal, tanto durante la curación en frío como una vez saneado el catálogo, sin consultar `system_state`.
+- **Operaciones condicionadas (`recommendation-service` e `interaction-service`):** devuelven `423` mientras su condición operativa no esté cumplida (`recommendation-service` conserva su propio estado mediante los artefactos de su volumen `recommendation_data`; `interaction-service` habilita nuevos votos cuando la curación finaliza, enterándose por `catalog.cleaned` en RabbitMQ o consultando el estado HTTP de `cleaning-service` al iniciar).
+- **Estado agregado en `api-gateway` (`GET /api/system/status`):** el Gateway mantiene el estado operativo en memoria para que el frontend habilite controles progresivamente sin recarga manual. En arranque en frío actualiza esa memoria al consumir `catalog.cleaned` y `recommendations.ready` en RabbitMQ; en arranque en caliente o tras un reinicio propio la inicializa consultando el estado HTTP de `cleaning-service` y `recommendation-service`.
 
 ---
 

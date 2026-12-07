@@ -56,41 +56,46 @@ Al finalizar su indexación inicial, el Recommendation Service DEBE publicar el 
 - **ENTONCES** publica `recommendations.ready` en RabbitMQ
 - **Y** el API Gateway expone el aviso al frontend para habilitar o refrescar las vistas de recomendaciones
 
-### Requerimiento: Respuestas parciales y disponibilidad progresiva
+### Requerimiento: Disponibilidad progresiva durante el arranque
 
 El frontend DEBE mantener siempre disponible la exploración del catálogo y la lectura de reseñas, y DEBE restringir recomendaciones y nuevas interacciones hasta que los microservicios respectivos estén operativos.
 
 #### Escenario: Funcionalidades durante la curación
 - **CUANDO** el sistema está en arranque en frío mientras la curación está en curso
-- **ENTONCES** el catálogo, los posters, las descripciones y las reseñas previas son visibles (indicando respuesta parcial)
-- **Y** las recomendaciones y el envío de nuevas valoraciones están deshabilitados (`423` o respuesta parcial)
+- **ENTONCES** el catálogo, los posters, las descripciones y las reseñas previas son visibles según los datos actuales en MongoDB
+- **Y** las recomendaciones y el envío de nuevas valoraciones están deshabilitados (`423`) y advertidos en el frontend mediante `GET /api/system/status`
 
 #### Escenario: Recomendador indexando
 - **CUANDO** la curación terminó pero el recomendador aún se está indexando
 - **ENTONCES** el catálogo y las interacciones quedan habilitados
-- **Y** el recomendador indica que aún está en preparación
+- **Y** el recomendador responde `423` mientras `GET /api/system/status` indica que la indexación sigue en preparación
 
 #### Escenario: Sistema plenamente operativo
 - **CUANDO** ambos procesos finalizaron
-- **ENTONCES** los microservicios entregan respuestas completas y el frontend habilita recomendaciones e interacciones sin requerir recarga manual
+- **ENTONCES** todos los microservicios entregan respuestas completas y el frontend habilita recomendaciones e interacciones sin requerir recarga manual
+
+#### Escenario: Curación degradada por indisponibilidad del LLM
+- **CUANDO** la curación pasa a estado `degraded` por indisponibilidad del proveedor de LLM
+- **ENTONCES** el catálogo y las reseñas históricas permanecen visibles en modo lectura
+- **Y** las recomendaciones y el envío de nuevas interacciones permanecen deshabilitados sin emitirse `catalog.cleaned`
 
 ### Requerimiento: Consistencia tras reinicio de servicios
 
-Cada microservicio dueño de estado (`Cleaning Service` vía `Repository` y `Recommendation Service` vía sus artefactos persistidos) DEBE conservar su condición operativa entre reinicios, de modo que un reinicio del API Gateway o de cualquier servicio no haga retroceder la interfaz a un estado anterior.
+Únicamente `Cleaning Service` persiste su estado de curación en MongoDB vía `Repository`, mientras que `Recommendation Service` conserva su condición operativa a través de sus artefactos persistidos en disco, de modo que un reinicio del API Gateway o de cualquier servicio no haga retroceder la interfaz a un estado anterior.
 
 #### Escenario: Reinicio del API Gateway
 - **CUANDO** el API Gateway se reinicia después de que el sistema alcanzó el estado operativo
-- **ENTONCES** las solicitudes hacia los microservicios siguen recibiendo respuestas completas sin necesidad de esperar un nuevo evento de RabbitMQ
+- **ENTONCES** inicializa su estado en memoria consultando a `Cleaning Service` y `Recommendation Service` y las solicitudes siguen recibiendo respuestas completas sin esperar un nuevo evento de RabbitMQ
 
-#### Escenario: Reinicio durante la curación
-- **CUANDO** `Cleaning Service` se reinicia mientras la curación está en curso
-- **ENTONCES** retoma el trabajo pendiente y mantiene un estado coherente en sus respuestas
+#### Escenario: Reinicio antes de finalizar la curación
+- **CUANDO** `Cleaning Service` se reinicia antes de que la curación haya alcanzado el estado `done`
+- **ENTONCES** ejecuta nuevamente la curación de forma idempotente y mantiene el estado en curso hasta completarla y publicar `catalog.cleaned`
 
 ---
 
 ## Referencias
 
-- Ver [contratos.md](../arquitectura/contratos.md) para detalles sobre las colas `catalog.cleaned` y `recommendations.ready` y las respuestas parciales del Gateway.
-- Ver [curacion.md](curacion.md) para detalles sobre la idempotencia y reanudación de `Cleaning Service`.
+- Ver [contratos.md](../arquitectura/contratos.md) para detalles sobre las colas `catalog.cleaned` y `recommendations.ready` y la habilitación progresiva en el Gateway.
+- Ver [curacion.md](curacion.md) para detalles sobre la idempotencia y el estado degradado de `Cleaning Service`.
 - Ver [recomendaciones.md](recomendaciones.md) para detalles sobre la indexación inicial y disponibilidad condicionada del recomendador.
 - Ver [deploy.md](deploy.md) para detalles sobre arranque en frío (`down -v`) y arranque en caliente (`down` / `up`).
