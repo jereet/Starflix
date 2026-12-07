@@ -87,9 +87,10 @@ Se utiliza el exchange **`starflix.events`** (tipo `topic`, durable) con colas d
 Los microservicios de `backend_net` que requieren leer o escribir datos (`catalog-service`, `interaction-service`, `interaction-worker`, `recommendation-service`, `cleaning-service`, `ai-service`) se comunican exclusivamente con `repository` (nunca directo a MongoDB) mediante:
 
 - **`POST /internal/graphql`:** interfaz GraphQL centralizada para consultas tipadas, barridos por cursor, lecturas crudas en Extended JSON y mutaciones de curación, interacciones, estado, auditoría y caché de traducciones.
+- **`POST /internal/mcp`:** servidor `Repository MCP` (Streamable HTTP) para que el agente LLM de `cleaning-service` diagnostique anomalías y ejecute curación semántica con guardrails y auditoría automática.
 - **`GET /health`:** verificación de disponibilidad y conectividad con MongoDB (`200` / `503`).
 
-Ver [contrato-graphql.md](../../services/repository/docs/contrato-graphql.md) para detalles sobre el schema SDL, queries, mutations y códigos de error.
+Ver [contrato-graphql.md](../../services/repository/docs/contrato-graphql.md) para detalles sobre el schema SDL, queries, mutations y códigos de error, y [contrato-mcp.md](../../services/repository/docs/contrato-mcp.md) para detalles sobre las herramientas y guardrails de `Repository MCP`.
 
 ---
 

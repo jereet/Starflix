@@ -17,14 +17,20 @@ services/repository/
 │   ├── scalars.py                   # ExtendedJSON (relaxed) + ObjectId/ISO/userId
 │   ├── pagination.py                # Paginación offset/cursor y proyección desde Info
 │   ├── schema.py                    # Composición Query + Mutation + QueryDepthLimiter
-│   ├── main.py                      # FastAPI lifespan, /health y /internal/graphql
-│   └── domains/
-│       ├── movies/                  # Catálogo, rawMovies, curación y cuarentena
-│       ├── reviews_users/           # Reseñas, upsertReview, rawReviews y users
-│       └── ops/                     # system_state, audit_logs, translations e índices
+│   ├── main.py                      # FastAPI lifespan, /health, /internal/graphql y /internal/mcp
+│   ├── domains/
+│   │   ├── movies/                  # Catálogo, rawMovies, curación y cuarentena
+│   │   ├── reviews_users/           # Reseñas, upsertReview, rawReviews y users
+│   │   └── ops/                     # system_state, audit_logs, translations e índices
+│   └── mcp/
+│       ├── context.py               # MCPContext y límites de lote
+│       ├── contract_checks.py       # Filtros MongoDB agnósticos de violación de contrato
+│       ├── schemas.py               # Modelos Pydantic compactos de I/O MCP
+│       ├── server.py                # FastMCP(stateless_http=True) en /internal/mcp
+│       └── tools/                   # diagnostics, movies_curation, reviews_curation
 └── tests/
-    ├── unit/                        # Mapeadores defensivos, enums e idempotencia
-    └── integration/                 # GraphQL HTTP contra MongoDB y dataset semilla real
+    ├── unit/                        # Mapeadores, enums, idempotencia y guardrails MCP
+    └── integration/                 # GraphQL HTTP, cliente MCP y dataset semilla real
 ```
 
 ---
@@ -57,19 +63,23 @@ Como el dataset semilla no incluye colección `users`, la primera lectura a `use
 - **Límite de profundidad y regex seguro:** `QueryDepthLimiter(max_depth=6)` y escapado de búsqueda con `re.escape(q)`.
 - **Índice único en `reviews`:** `ensurePostCurationIndexes` crea `{ user_id: 1, movie_id: 1 }` (`unique=True`) y captura `DuplicateKeyError` devolviendo `extensions.code = "CONFLICT"` si se invocara antes de consolidar duplicados.
 
+### 2.7 `Repository MCP` en `/internal/mcp`
+Montado dentro del mismo proceso FastAPI (`FastMCP` con transporte **Streamable HTTP** `stateless_http=True`, encadenando `session_manager.run()` dentro del `lifespan` principal y configurando `TransportSecuritySettings` para `repository:*` en `backend_net`). Expone 8 herramientas orientadas a lotes acotados (`<= 100`), detección de anomalías agnóstica del dataset semilla (contrato BSON, rangos de dominio, señales estadísticas y relaciones), guardrails por ítem en inferencias y captura automática de `before` + escritura acoplada en `audit_logs`.
+
 ---
 
 ## 3. Verificación y pruebas
 
 Suite en `services/repository/tests/`:
-- **Unitarios (`tests/unit/`):** anomalías de mapeo de `movies` y `reviews`, diferenciación `bool`/`int`, serialización de enums en minúsculas, claves de idempotencia y preservación de campos omitidos en `system_state`.
-- **Integración aislada (`tests/integration/`):** ejecutados vía ASGI HTTP (`/internal/graphql`) contra base temporal `peliculas-proyectos-test` en MongoDB real.
-- **Integración sobre dataset semilla (`tests/integration/test_real_seed_dataset.py`):** barrido completo de las 19.842 películas y 61.488 reseñas reales en `peliculas-proyectos` verificando 0 errores de serialización GraphQL, `ExtendedJSON`, búsqueda/filtros y materialización exacta de los 2.000 usuarios válidos.
+- **Unitarios (`tests/unit/`):** anomalías de mapeo de `movies` y `reviews`, diferenciación `bool`/`int`, serialización de enums en minúsculas, claves de idempotencia, preservación de campos omitidos en `system_state` y guardrails de `Repository MCP`.
+- **Integración aislada (`tests/integration/`):** ejecutados vía ASGI/HTTP (`/internal/graphql` y cliente oficial `streamable_http_client` sobre `/internal/mcp`) contra base temporal `peliculas-proyectos-test` en MongoDB real.
+- **Integración sobre dataset semilla (`tests/integration/test_real_seed_dataset.py` y `tests/integration/test_mcp_real_seed_dataset.py`):** barrido completo de las 19.842 películas y 61.488 reseñas reales en `peliculas-proyectos`, más diagnóstico MCP verificando detección de las 928 reseñas sin rating, 350 huérfanas, 459 usuarios inválidos y 458 grupos de votos duplicados.
 
 ---
 
 ## 4. Referencias
 
 - Ver [contrato-graphql.md](contrato-graphql.md) para el contrato SDL, queries, mutations y códigos de error.
+- Ver [contrato-mcp.md](contrato-mcp.md) para el transporte Streamable HTTP, las 8 herramientas MCP y sus guardrails.
 - Ver [../../../docs/datos/modelo-datos.md](../../../docs/datos/modelo-datos.md) para el esquema de colecciones e índices de MongoDB.
 - Ver [../../../docs/datos/inicializacion-mongodb.md](../../../docs/datos/inicializacion-mongodb.md) para el montaje y ciclo de vida del contenedor `mongodb`.
