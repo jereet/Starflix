@@ -16,8 +16,8 @@ import (
 const (
 	// ExchangeName is the shared Starflix topic exchange.
 	ExchangeName = "starflix.events"
-	// RoutingKeyReceived is the routing key for new interactions.
-	RoutingKeyReceived = "interaction.received"
+	// RoutingKeyCreated is the routing key for new interactions.
+	RoutingKeyCreated = "interaction.created"
 )
 
 var (
@@ -64,7 +64,7 @@ func (p *amqpPublisher) Publish(ctx context.Context, event interaction.Event) er
 
 	sequence := p.ch.GetNextPublishSeqNo()
 
-	err = p.ch.PublishWithContext(ctx, ExchangeName, RoutingKeyReceived, true, false, amqp.Publishing{
+	err = p.ch.PublishWithContext(ctx, ExchangeName, RoutingKeyCreated, true, false, amqp.Publishing{
 		ContentType:  "application/json",
 		DeliveryMode: amqp.Persistent,
 		MessageId:    messageID,

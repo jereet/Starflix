@@ -3,13 +3,13 @@ package interaction
 import "time"
 
 const (
-	// EventTypeReceived is the routing key and envelope type for new interactions.
-	EventTypeReceived = "interaction.received"
+	// EventTypeCreated is the routing key and envelope type for new interactions.
+	EventTypeCreated = "interaction.created"
 	// EventVersion is the current event envelope version.
 	EventVersion = 1
 )
 
-// EventPayload is the interaction.received payload.
+// EventPayload is the interaction.created payload.
 type EventPayload struct {
 	InteractionID string  `json:"interaction_id"`
 	UserID        string  `json:"user_id"`
@@ -27,13 +27,13 @@ type Event struct {
 	Payload    EventPayload `json:"payload"`
 }
 
-// NewEvent builds an interaction.received event using second-precision UTC.
+// NewEvent builds an interaction.created event using second-precision UTC.
 func NewEvent(input Input, interactionID string, now time.Time) Event {
 	timestamp := now.UTC().Truncate(time.Second).Format(time.RFC3339)
 
 	return Event{
 		Version:    EventVersion,
-		Type:       EventTypeReceived,
+		Type:       EventTypeCreated,
 		OccurredAt: timestamp,
 		Payload: EventPayload{
 			InteractionID: interactionID,

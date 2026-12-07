@@ -20,8 +20,8 @@ func TestNewEventBuildsEnvelope(t *testing.T) {
 	if event.Version != 1 {
 		t.Errorf("Version = %d, want 1", event.Version)
 	}
-	if event.Type != EventTypeReceived {
-		t.Errorf("Type = %q, want %q", event.Type, EventTypeReceived)
+	if event.Type != EventTypeCreated {
+		t.Errorf("Type = %q, want %q", event.Type, EventTypeCreated)
 	}
 	if event.OccurredAt != "2026-12-03T12:34:56Z" {
 		t.Errorf("OccurredAt = %q, want second-precision UTC", event.OccurredAt)

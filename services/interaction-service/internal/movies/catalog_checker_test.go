@@ -48,6 +48,21 @@ func TestCatalogCheckerExists(t *testing.T) {
 	}
 }
 
+func TestCatalogCheckerNotReady(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set(CurationStatusHeader, CurationStatusPending)
+		w.WriteHeader(http.StatusOK)
+	}))
+	defer server.Close()
+
+	checker := NewCatalogChecker(server.URL, time.Second)
+	_, err := checker.Exists(context.Background(), "507f1f77bcf86cd799439011")
+
+	if !errors.Is(err, ErrNotReady) {
+		t.Fatalf("Exists() error = %v, want ErrNotReady", err)
+	}
+}
+
 func TestCatalogCheckerEscapesMovieID(t *testing.T) {
 	var gotPath string
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

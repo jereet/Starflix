@@ -44,9 +44,10 @@ El API Gateway DEBE validar la forma y los rangos de los datos de entrada antes 
 - **ENTONCES** el Gateway responde con un error de solicitud inválida
 - **Y** no deriva la solicitud al Interaction Service
 
-#### Escenario: Identificador de usuario inexistente
-- **CUANDO** una solicitud referencia un usuario fuera del conjunto `usr_0001` a `usr_2000`
-- **ENTONCES** el Gateway responde con un error de solicitud inválida
+#### Escenario: Identificador de usuario inválido
+- **CUANDO** una solicitud referencia un usuario malformado (`""`, `usr_1`, `usr_abcd`, `user_0001`) o bien formado pero fuera del conjunto `usr_0001` a `usr_2000` (por ejemplo `usr_0000` o `usr_2001`)
+- **ENTONCES** el Gateway responde con un error `400` de solicitud inválida
+- **Y** no deriva la solicitud al Interaction Service
 
 ### Requerimiento: Intermediación de estado y notificaciones de habilitación
 

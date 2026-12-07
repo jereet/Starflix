@@ -14,6 +14,7 @@ const (
 var (
 	ErrUserNotFound       = errors.New("user not found")
 	ErrMovieNotFound      = errors.New("movie not found")
+	ErrSystemNotReady     = errors.New("system not ready")
 	ErrCatalogUnavailable = errors.New("catalog unavailable")
 	ErrQueueUnavailable   = errors.New("queue unavailable")
 )

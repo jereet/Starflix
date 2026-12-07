@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/jereet/Starflix/services/interaction-service/internal/interaction"
+	"github.com/jereet/Starflix/services/interaction-service/internal/movies"
 	"github.com/jereet/Starflix/services/interaction-service/internal/users"
 )
 
@@ -349,8 +350,8 @@ func TestInteractionUserNotFound(t *testing.T) {
 	})
 
 	response := doRequest(t, f.handler, http.MethodPost, "/internal/interactions", "application/json", validBody)
-	if response.Code != http.StatusNotFound {
-		t.Fatalf("status = %d, want 404; body=%s", response.Code, response.Body.String())
+	if response.Code != http.StatusBadRequest {
+		t.Fatalf("status = %d, want 400; body=%s", response.Code, response.Body.String())
 	}
 	if code := responseErrorCode(t, response.Body.Bytes()); code != "USER_NOT_FOUND" {
 		t.Errorf("error code = %q, want USER_NOT_FOUND", code)
@@ -369,8 +370,8 @@ func TestInteractionLocalUserOutOfRange(t *testing.T) {
 
 	body := `{"userId":"usr_2001","movieId":"507f1f77bcf86cd799439011","rating":4}`
 	response := doRequest(t, f.handler, http.MethodPost, "/internal/interactions", "application/json", body)
-	if response.Code != http.StatusNotFound {
-		t.Fatalf("status = %d, want 404; body=%s", response.Code, response.Body.String())
+	if response.Code != http.StatusBadRequest {
+		t.Fatalf("status = %d, want 400; body=%s", response.Code, response.Body.String())
 	}
 	if code := responseErrorCode(t, response.Body.Bytes()); code != "USER_NOT_FOUND" {
 		t.Errorf("error code = %q, want USER_NOT_FOUND", code)
@@ -412,6 +413,25 @@ func TestInteractionMovieNotFound(t *testing.T) {
 	}
 	if len(f.publisher.events) != 0 {
 		t.Error("publisher was called for a missing movie")
+	}
+}
+
+func TestInteractionSystemNotReady(t *testing.T) {
+	f := newFixtures(fixturesOptions{
+		userExists: true,
+		movieErr:   movies.ErrNotReady,
+		healthy:    true,
+	})
+
+	response := doRequest(t, f.handler, http.MethodPost, "/internal/interactions", "application/json", validBody)
+	if response.Code != http.StatusLocked {
+		t.Fatalf("status = %d, want 423; body=%s", response.Code, response.Body.String())
+	}
+	if code := responseErrorCode(t, response.Body.Bytes()); code != "SYSTEM_NOT_READY" {
+		t.Errorf("error code = %q, want SYSTEM_NOT_READY", code)
+	}
+	if len(f.publisher.events) != 0 {
+		t.Error("publisher was called while the catalog was not ready")
 	}
 }
 

@@ -2,6 +2,7 @@ package interaction
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"time"
 
@@ -78,6 +79,9 @@ func (s *Service) Submit(ctx context.Context, input Input) (Result, error) {
 	}
 
 	movieExists, err := s.movies.Exists(ctx, input.MovieID)
+	if errors.Is(err, movies.ErrNotReady) {
+		return Result{}, ErrSystemNotReady
+	}
 	if err != nil {
 		return Result{}, fmt.Errorf("%w: movie catalog: %v", ErrCatalogUnavailable, err)
 	}

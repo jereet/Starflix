@@ -38,9 +38,11 @@ func (s *Server) writeServiceError(w http.ResponseWriter, r *http.Request, err e
 
 	switch {
 	case errors.Is(err, interaction.ErrUserNotFound):
-		writeError(w, http.StatusNotFound, "USER_NOT_FOUND", "user not found")
+		writeError(w, http.StatusBadRequest, "USER_NOT_FOUND", "user not found")
 	case errors.Is(err, interaction.ErrMovieNotFound):
 		writeError(w, http.StatusNotFound, "MOVIE_NOT_FOUND", "movie not found")
+	case errors.Is(err, interaction.ErrSystemNotReady):
+		writeError(w, http.StatusLocked, "SYSTEM_NOT_READY", "catalog not ready")
 	case errors.Is(err, interaction.ErrCatalogUnavailable):
 		writeError(w, http.StatusServiceUnavailable, "CATALOG_UNAVAILABLE", "catalog service unavailable")
 	case errors.Is(err, interaction.ErrQueueUnavailable):

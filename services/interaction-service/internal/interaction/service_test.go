@@ -5,6 +5,8 @@ import (
 	"errors"
 	"testing"
 	"time"
+
+	"github.com/jereet/Starflix/services/interaction-service/internal/movies"
 )
 
 type stubMovieChecker struct {
@@ -178,6 +180,22 @@ func TestSubmitMovieCheckerError(t *testing.T) {
 	}
 	if len(publisher.events) != 0 {
 		t.Fatal("publisher was called after a catalog error")
+	}
+}
+
+func TestSubmitCatalogNotReady(t *testing.T) {
+	movieChecker := &stubMovieChecker{err: movies.ErrNotReady}
+	userDirectory := &stubUserDirectory{exists: true}
+	publisher := &stubPublisher{}
+
+	service := NewService(movieChecker, userDirectory, publisher)
+	_, err := service.Submit(context.Background(), validInput())
+
+	if !errors.Is(err, ErrSystemNotReady) {
+		t.Fatalf("Submit() error = %v, want ErrSystemNotReady", err)
+	}
+	if len(publisher.events) != 0 {
+		t.Fatal("publisher was called while the catalog was not ready")
 	}
 }
 

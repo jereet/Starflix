@@ -14,6 +14,16 @@ import (
 // ErrUnavailable marks a catalog lookup that could not be answered.
 var ErrUnavailable = errors.New("movie catalog unavailable")
 
+// ErrNotReady marks a catalog lookup answered while curation is still pending.
+var ErrNotReady = errors.New("movie catalog curation in progress")
+
+const (
+	// CurationStatusHeader signals whether catalog data is already curated.
+	CurationStatusHeader = "X-Curation-Status"
+	// CurationStatusPending is the header value while curation is in progress.
+	CurationStatusPending = "pending"
+)
+
 // CatalogChecker verifies movie existence against catalog-service.
 type CatalogChecker struct {
 	baseURL string
@@ -46,6 +56,10 @@ func (c *CatalogChecker) Exists(ctx context.Context, movieID string) (bool, erro
 		return false, fmt.Errorf("%w: request failed: %v", ErrUnavailable, err)
 	}
 	defer resp.Body.Close()
+
+	if strings.EqualFold(resp.Header.Get(CurationStatusHeader), CurationStatusPending) {
+		return false, ErrNotReady
+	}
 
 	// Drain a bounded amount so keep-alive connections can be reused.
 	_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, 1<<20))

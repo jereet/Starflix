@@ -52,7 +52,7 @@ func TestPublishIntegration(t *testing.T) {
 	if err != nil {
 		t.Fatalf("declare test queue: %v", err)
 	}
-	if err := channel.QueueBind(testQueue.Name, RoutingKeyReceived, ExchangeName, false, nil); err != nil {
+	if err := channel.QueueBind(testQueue.Name, RoutingKeyCreated, ExchangeName, false, nil); err != nil {
 		t.Fatalf("bind test queue: %v", err)
 	}
 
@@ -82,8 +82,8 @@ func TestPublishIntegration(t *testing.T) {
 		if message.ContentType != "application/json" {
 			t.Errorf("ContentType = %q, want application/json", message.ContentType)
 		}
-		if message.Type != interaction.EventTypeReceived {
-			t.Errorf("Type = %q, want %q", message.Type, interaction.EventTypeReceived)
+		if message.Type != interaction.EventTypeCreated {
+			t.Errorf("Type = %q, want %q", message.Type, interaction.EventTypeCreated)
 		}
 
 		var decoded interaction.Event

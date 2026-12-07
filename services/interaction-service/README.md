@@ -12,9 +12,9 @@ Go 1.23 con `net/http` (sin framework HTTP) y `github.com/rabbitmq/amqp091-go` c
 - Validar el rango del rating (1–5), el formato del comentario y los identificadores.
 - Validar el usuario contra un directorio local temporal (`usr_0001`–`usr_2000`).
 - Verificar la existencia de la película contra `catalog-service`.
-- Publicar en el exchange `starflix.events` con routing key `interaction.received` y publisher confirms.
+- Publicar en el exchange `starflix.events` con routing key `interaction.created` y publisher confirms.
 - Responder `202 Accepted` con un `interactionId`.
-- No escribir en MongoDB ni leer `system_state`: el bloqueo por estado (`423`) lo aplica el `api-gateway`.
+- No escribir en MongoDB: cuando la consulta al catálogo informa `X-Curation-Status: pending`, responde `423 SYSTEM_NOT_READY`; el `api-gateway` solo retransmite esa respuesta.
 
 ## Endpoints internos
 
@@ -68,12 +68,13 @@ Forma uniforme: `{"error": {"code": "...", "message": "..."}}`.
 | 400 | `INVALID_COMMENT` | Comentario con tipo inválido o mayor a 2000 caracteres. |
 | 400 | `INVALID_USER_ID` | `userId` ausente o con formato inválido. |
 | 400 | `INVALID_MOVIE_ID` | `movieId` ausente o con formato inválido. |
+| 400 | `USER_NOT_FOUND` | El identificador tiene formato válido pero está fuera de `usr_0001`–`usr_2000`. |
 | 404 | `MOVIE_NOT_FOUND` | La película no existe en `catalog-service`. |
-| 404 | `USER_NOT_FOUND` | El identificador tiene formato válido pero está fuera de `usr_0001`–`usr_2000`. |
+| 423 | `SYSTEM_NOT_READY` | El catálogo aún no está curado (`X-Curation-Status: pending`). |
 | 503 | `CATALOG_UNAVAILABLE` | `catalog-service` no responde o devuelve error. |
 | 503 | `QUEUE_UNAVAILABLE` | RabbitMQ no confirma la publicación o el mensaje es retornado. |
 
-`423 SYSTEM_NOT_READY` no lo genera este servicio: lo devuelve el `api-gateway` cuando el catálogo aún no está curado.
+`423 SYSTEM_NOT_READY` lo genera este servicio a partir de la marca de curación del catálogo; el `api-gateway` solo lo retransmite.
 
 ## Validación de usuario
 
@@ -85,24 +86,25 @@ type Directory interface {
 }
 ```
 
-La implementación actual (`LocalDirectory`) no hace I/O y acepta únicamente identificadores cuyo sufijo numérico esté entre 1 y 2000. Cuando `catalog-service` exponga un contrato estable de consulta de usuarios, se reemplaza la implementación sin tocar el handler ni el servicio.
+La implementación actual (`LocalDirectory`) no hace I/O y acepta únicamente identificadores cuyo sufijo numérico esté entre 1 y 2000. Mientras las identidades sean el conjunto fijo, este rango es la fuente de verdad: pertenecer a él define si el usuario existe, tenga o no reseñas registradas. Cuando `catalog-service` exponga un contrato estable de consulta de usuarios, se reemplaza la implementación sin tocar el handler ni el servicio.
 
 - `usr_0001` → existe.
 - `usr_2000` → existe.
-- `usr_0000` o `usr_2001` → `404 USER_NOT_FOUND`.
+- `usr_0000` o `usr_2001` → `400 USER_NOT_FOUND`.
 - `usr_abcd`, `usr_1` o `user_0001` → `400 INVALID_USER_ID`.
 
 ## Validación contra catalog-service
 
-- Película: `GET /internal/movies/{id}` → `200` si existe, `404` si no existe.
+- Película: `GET /internal/movies/{id}` → `200` si existe, `404` si no existe. La respuesta incluye el header `X-Curation-Status` (`pending` o `ready`).
+- Si `X-Curation-Status: pending`, el servicio responde `423 SYSTEM_NOT_READY` y no publica.
 - Timeout o respuesta distinta de `200`/`404` → `503 CATALOG_UNAVAILABLE`.
 - El cliente vive en `internal/movies` y está detrás de la interfaz `movies.Checker`, por lo que el handler se prueba con stubs sin levantar el catálogo.
 
 ## Mensajería
 
 - Exchange: `starflix.events` (topic, durable). Este servicio solo declara el exchange de forma idempotente.
-- Routing key: `interaction.received`.
-- Cola: `interactions` (durable), declarada y enlazada por la topología de T20 / `interaction-worker`.
+- Routing key: `interaction.created`.
+- Cola: `interactions` (durable), declarada y enlazada por `interaction-worker`.
 - Mensajes persistentes (`delivery_mode=2`), publicación `mandatory` y publisher confirms.
 - `messageId` = `interactionId`.
 - Sobre JSON: `{version, type, occurredAt, payload}`.
@@ -111,7 +113,7 @@ La implementación actual (`LocalDirectory`) no hace I/O y acepta únicamente id
 ```json
 {
   "version": 1,
-  "type": "interaction.received",
+  "type": "interaction.created",
   "occurredAt": "2026-12-03T12:34:56Z",
   "payload": {
     "interaction_id": "int_01930b1e-...",
@@ -124,7 +126,9 @@ La implementación actual (`LocalDirectory`) no hace I/O y acepta únicamente id
 }
 ```
 
-Mientras la cola `interactions` no exista o no esté enlazada, la publicación `mandatory` será retornada por RabbitMQ y el servicio responderá `503 QUEUE_UNAVAILABLE`.
+El `interaction-worker` consume `interaction.created` y persiste la reseña a través de `Repository`; no publica eventos de refresco: el recomendador actualiza sus modelos de forma periódica leyendo `Repository`.
+
+Mientras la cola `interactions` no exista o no esté enlazada (arranque en frío, antes de que `interaction-worker` complete la topología), la publicación `mandatory` será retornada por RabbitMQ y el servicio responderá `503 QUEUE_UNAVAILABLE`.
 
 ## Idempotencia
 
@@ -211,7 +215,7 @@ docker compose up -d rabbitmq interaction-service
 
 ## Documentación relacionada
 
-- `openspec/changes/build-starflix-platform/specs/interaction-ingestion/spec.md`
-- `openspec/changes/build-starflix-platform/design.md` — decisiones D4 y D10.
-- `docs/interactions.md` — contrato, topología y operación.
-- `services/interaction-worker/README.md` — consumidor de la cola.
+- Ver [interacciones.md](../../docs/specs/interacciones.md) para detalles sobre los requerimientos de ingesta de interacciones.
+- Ver [contratos.md](../../docs/arquitectura/contratos.md) para detalles sobre el contrato de eventos, la topología de RabbitMQ y los payloads.
+- Ver [componentes.md](../../docs/arquitectura/componentes.md) para detalles sobre el rol de `Interaction Service` e `Interaction Worker`.
+- Ver [interaction-worker](../interaction-worker/README.md) para detalles sobre el consumidor de la cola.

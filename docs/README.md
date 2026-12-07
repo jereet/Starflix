@@ -35,7 +35,7 @@ Visión general y diseño de componentes de la plataforma Starflix (DCIC-Flix26)
 
 * **Interacciones asincrónicas**:
   * `Interaction Service → RabbitMQ`
-  * `RabbitMQ ⇄ Interaction Worker`
+  * `RabbitMQ → Interaction Worker`
 
 * **Persistencia centralizada**:
   * `Repository → MongoDB (Movies, Reviews, Audit Logs)`
