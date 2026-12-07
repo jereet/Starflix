@@ -1,20 +1,22 @@
 #!/bin/bash
-set -e
-echo "========================================="
-echo "Inicializando Base de Datos peliculas-proyectos"
-echo "========================================="
+set -euo pipefail
 
-gunzip -k -f /docker-entrypoint-initdb.d/movies.json.gz
-gunzip -k -f /docker-entrypoint-initdb.d/reviews.json.gz
+DB_NAME="${MONGO_INITDB_DATABASE:-peliculas-proyectos}"
+INIT_DIR="/docker-entrypoint-initdb.d"
+SEED_MARKER="/data/db/.starflix-seed-done"
+
+echo "========================================="
+echo "Inicializando Base de Datos ${DB_NAME}"
+echo "========================================="
 
 echo "Importando coleccion movies..."
-mongoimport --db peliculas-proyectos --collection movies --file /docker-entrypoint-initdb.d/movies.json
+gunzip -c "${INIT_DIR}/movies.json.gz" | mongoimport --db "${DB_NAME}" --collection movies
 
 echo "Importando coleccion reviews..."
-mongoimport --db peliculas-proyectos --collection reviews --file /docker-entrypoint-initdb.d/reviews.json
+gunzip -c "${INIT_DIR}/reviews.json.gz" | mongoimport --db "${DB_NAME}" --collection reviews
 
 echo "Creando indices iniciales..."
-mongosh peliculas-proyectos --eval '
+mongosh --quiet "${DB_NAME}" --eval '
     db.movies.createIndex({ title: 1 });
     db.movies.createIndex({ year: 1 });
     db.reviews.createIndex({ movie_id: 1 });
@@ -22,5 +24,5 @@ mongosh peliculas-proyectos --eval '
     db.reviews.createIndex({ movie_id: 1, user_id: 1 });
 '
 
-rm -f /docker-entrypoint-initdb.d/movies.json /docker-entrypoint-initdb.d/reviews.json
+touch "${SEED_MARKER}"
 echo "Inicializacion completada con exito."

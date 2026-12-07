@@ -18,7 +18,7 @@ contra una instancia real de MongoDB (`peliculas-proyectos`) inicializada con
 |---|---:|---|---|
 | `dataset/movies.json.gz` | 10.490.918 | gzip de JSON Lines (19.842 líneas) | `fee4714335acdfb3417c162a83590030f12d863900caa4545a06b7663bb07527` |
 | `dataset/reviews.json.gz` | 3.129.852 | gzip de JSON Lines (61.488 líneas) | `f4dcd1765e40b4fce5b5c2b215e9a7da7f594836bbb3202329f669bccded60a0` |
-| `dataset/mongo-init.sh` | 1.010 | Script de inicialización | — |
+| `dataset/mongo-init.sh` | 949 | Script de inicialización | — |
 
 Ambos archivos comprimidos contienen JSON Lines (una línea por documento, sin arreglo envolvente ni comas entre líneas) y se importan con `mongoimport` sin `--jsonArray`.
 
@@ -210,17 +210,13 @@ Rango de los valores `date` de tipo `Date`: **2023-07-19T00:02:12Z** a
 rango. Hay fechas futuras respecto de la fecha de inspección; la curación debe
 decidir si las marca como inválidas o las conserva.
 
-### 4.3 Campos añadidos por la curación
+### 4.3 Campos añadidos por nuevas interacciones
 
-El archivo semilla **no** contiene estos campos; `cleaning-service` los agrega o
-actualiza (ver esquema completo en [modelo-datos.md](modelo-datos.md)):
+El archivo semilla **no** contiene este campo; la trazabilidad de curación e inferencias de LLM se registra en `audit_logs` y `movies_quarantine` sin agregar metadatos de curación en `movies` ni `reviews` (ver esquema completo en [modelo-datos.md](modelo-datos.md)):
 
 | Campo | Tipo esperado | Uso |
 |---|---|---|
-| `source` | `string` | `"dataset"` o `"user"`. |
-| `status` | `string` | `"valid"` o `"spam"`. |
-| `llmInference` | `object` | `{ applied: boolean, model: string, confidence: number, justification: string }`. |
-| `curationVersion` | `number` \| `string` | Evita reprocesar documentos ya curados. |
+| `source` | `string` | `"user"` en reseñas emitidas por usuarios vía `Interaction Worker`; ausente en los documentos del dataset semilla. |
 
 ---
 
@@ -265,22 +261,17 @@ El detalle de las colecciones creadas por la aplicación (`users` opcional, `aud
 
 ---
 
-## 8. Inicialización y problemas conocidos
+## 8. Inicialización del contenedor
 
 `dataset/mongo-init.sh`:
 
-1. Descomprime `movies.json.gz` y `reviews.json.gz` con `gunzip -k -f` dentro de `/docker-entrypoint-initdb.d/`.
-2. Importa ambas colecciones con `mongoimport` en `peliculas-proyectos`.
-3. Crea los índices de §7.
-4. Borra los archivos descomprimidos.
-5. Solo se ejecuta cuando el volumen de MongoDB está vacío; la idempotencia es
-   por volumen, no por script.
+1. Toma la base objetivo desde `MONGO_INITDB_DATABASE` (por defecto `peliculas-proyectos`).
+2. Descomprime `movies.json.gz` y `reviews.json.gz` por flujo (`gunzip -c | mongoimport`) sin escribir en `/docker-entrypoint-initdb.d/` (montado en solo lectura `:ro`).
+3. Crea los 5 índices iniciales de §7.
+4. Escribe el marcador `/data/db/.starflix-seed-done` utilizado por el `healthcheck` de `mongodb`.
+5. Solo se ejecuta cuando el volumen `mongo_data` está vacío (arranque en frío o tras `docker compose down -v`).
 
-Consideraciones técnicas del script:
-
-| Consideración | Impacto | Recomendación |
-|---|---|---|
-| `gunzip -k -f /docker-entrypoint-initdb.d/*.gz` escribe en el directorio montado. | Falla con `Permission denied` si `/docker-entrypoint-initdb.d` está montado solo lectura o sin permisos de escritura para el usuario `mongodb` del contenedor. | Descomprimir hacia `/tmp` o usar `gunzip -c ... \| mongoimport`. |
+Ver [inicializacion-mongodb.md](inicializacion-mongodb.md) para detalles sobre el montaje en Docker Compose, el `healthcheck` y la persistencia en arranque en caliente.
 
 ---
 

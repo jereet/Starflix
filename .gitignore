@@ -51,3 +51,12 @@ next-env.d.ts
 openspec/
 .openspec/
 .openspec.yaml
+
+# python
+__pycache__/
+*.py[cod]
+*$py.class
+.venv/
+.pytest_cache/
+*.egg-info/
+.ruff_cache/
