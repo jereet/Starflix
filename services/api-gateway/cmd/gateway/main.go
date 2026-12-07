@@ -13,6 +13,7 @@ import (
 	"starflix/api-gateway/internal/config"
 	"starflix/api-gateway/internal/httpapi"
 	"starflix/api-gateway/internal/logger"
+	"starflix/api-gateway/internal/proxy"
 )
 
 func main() {
@@ -35,6 +36,11 @@ func main() {
 }
 
 func run(ctx context.Context, cfg config.Config, log *slog.Logger) error {
+	proxyClient := proxy.NewClient(proxy.ClientOptions{
+		Upstreams: cfg.Upstreams,
+		Logger:    log,
+	})
+
 	rabbitStatus := func() string {
 		if cfg.RabbitMQ.Mode == config.RabbitMQModeMock {
 			return "mock"
@@ -44,6 +50,7 @@ func run(ctx context.Context, cfg config.Config, log *slog.Logger) error {
 
 	router := httpapi.NewRouter(httpapi.RouterDeps{
 		Logger:         log,
+		Proxy:          proxyClient,
 		RabbitMQStatus: rabbitStatus,
 	})
 
