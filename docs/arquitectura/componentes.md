@@ -30,7 +30,7 @@ Funciones:
 Encargado de la curación idempotente del catálogo y las reseñas al inicializar el sistema:
 * **Idempotencia:** distingue arranque en frío de arranque en caliente para evitar reprocesar datos ya curados.
 * **Saneamiento de películas:** detección y deduplicación de redundancias (resguardando duplicados en cuarentena para auditoría) y normalización de metadatos (años, duraciones, géneros, ratings y títulos).
-* **Saneamiento de reseñas:** normalización de fechas, clasificación/purga de spam, eliminación de reseñas huérfanas y consolidación de votos duplicados.
+* **Saneamiento de reseñas:** normalización de fechas, purga de spam, eliminación de reseñas huérfanas y consolidación de votos duplicados.
 * **Inferencia semántica con LLM:** estimación de calificación (1–5) a partir del texto de la reseña cuando el rating es nulo, con validación de resultado y degradación controlada ante fallas del proveedor.
 * **Auditoría y notificación:** registra cada anomalía corregida o inferida en auditoría y publica `catalog.cleaned` en RabbitMQ al finalizar.
 

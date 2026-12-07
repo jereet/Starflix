@@ -484,7 +484,7 @@ export const MOCK_MOVIES: Movie[] = [
 
 export function queryMockMovies(params: MoviesQueryParams = {}): PaginatedResponse<Movie> {
   const page = Math.max(1, Math.floor(params.page ?? 1))
-  const limit = Math.max(1, Math.floor(params.limit ?? 12))
+  const limit = Math.max(1, Math.floor(params.limit ?? 48))
   const query = (params.q ?? '').trim().toLowerCase()
   const genres = (params.genre ?? '')
     .split(',')
