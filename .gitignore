@@ -52,6 +52,10 @@ openspec/
 .openspec/
 .openspec.yaml
 
+# local task lists
+*task.md
+*tasks.md
+
 # python
 __pycache__/
 *.py[cod]

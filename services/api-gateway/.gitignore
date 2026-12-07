@@ -1,0 +1,10 @@
+# Binaries
+/gateway
+/gateway.exe
+*.exe
+*.test
+*.out
+
+# Coverage
+coverage.out
+coverage.html
