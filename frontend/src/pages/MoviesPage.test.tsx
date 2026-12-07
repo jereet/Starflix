@@ -5,6 +5,7 @@ import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { MoviesPage } from './MoviesPage'
 import * as catalogApi from '../api/catalog'
+import { MOCK_MOVIES } from '../mocks/catalog'
 
 const LocationDisplay = () => {
   const location = useLocation()
@@ -45,6 +46,16 @@ afterEach(() => {
 
 describe('MoviesPage', () => {
   it('renders header, genre chips, first page of movies and pagination', async () => {
+    const fetchSpy = vi.spyOn(catalogApi, 'fetchMovies').mockResolvedValueOnce({
+      items: MOCK_MOVIES.slice(0, 12),
+      page: 1,
+      limit: catalogApi.DEFAULT_MOVIES_PAGE_SIZE,
+      total: 96,
+      totalPages: 2,
+      hasNextPage: true,
+      hasPrevPage: false,
+    })
+
     renderMoviesPage()
 
     expect(
@@ -52,7 +63,11 @@ describe('MoviesPage', () => {
     ).toBeInTheDocument()
 
     expect(await screen.findByRole('link', { name: /blade runner/i })).toBeInTheDocument()
-    expect(screen.getByText(/página 1 de 3/i)).toBeInTheDocument()
+    expect(fetchSpy).toHaveBeenCalledWith(
+      expect.objectContaining({ page: 1, limit: 48 }),
+      expect.anything(),
+    )
+    expect(screen.getByText(/página 1 de 2/i)).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Todos' })).toHaveAttribute('aria-pressed', 'true')
   })
 
@@ -102,6 +117,30 @@ describe('MoviesPage', () => {
 
   it('navigates between pages and resets to page 1 when changing genre', async () => {
     const user = userEvent.setup()
+    vi.spyOn(catalogApi, 'fetchMovies').mockImplementation(async (params = {}) => {
+      const requestedPage = params.page ?? 1
+      if (params.genre) {
+        return {
+          items: MOCK_MOVIES.filter((movie) => movie.genres.includes(params.genre!)),
+          page: requestedPage,
+          limit: catalogApi.DEFAULT_MOVIES_PAGE_SIZE,
+          total: 10,
+          totalPages: 1,
+          hasNextPage: false,
+          hasPrevPage: false,
+        }
+      }
+      return {
+        items: requestedPage === 1 ? MOCK_MOVIES.slice(0, 12) : MOCK_MOVIES.slice(12, 24),
+        page: requestedPage,
+        limit: catalogApi.DEFAULT_MOVIES_PAGE_SIZE,
+        total: 96,
+        totalPages: 2,
+        hasNextPage: requestedPage < 2,
+        hasPrevPage: requestedPage > 1,
+      }
+    })
+
     renderMoviesPage()
 
     await screen.findByRole('link', { name: /blade runner/i })
@@ -110,7 +149,7 @@ describe('MoviesPage', () => {
 
     await waitFor(() => {
       expect(screen.getByTestId('location-search')).toHaveTextContent('?page=2')
-      expect(screen.getByText(/página 2 de 3/i)).toBeInTheDocument()
+      expect(screen.getByText(/página 2 de 2/i)).toBeInTheDocument()
     })
     expect(screen.getByRole('link', { name: /the godfather/i })).toBeInTheDocument()
 

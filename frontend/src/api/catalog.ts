@@ -9,7 +9,7 @@ import type {
 } from '../types/catalog'
 import { toMovieSlug } from '../utils/slug'
 
-export const DEFAULT_MOVIES_PAGE_SIZE = 12
+export const DEFAULT_MOVIES_PAGE_SIZE = 48
 export const DEFAULT_REVIEWS_PAGE_SIZE = 5
 
 const OBJECT_ID_REGEX = /^[a-f0-9]{24}$/i
