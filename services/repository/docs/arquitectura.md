@@ -47,7 +47,7 @@ Durante el arranque en frío, `movies` y `reviews` contienen anomalías de tipo 
 - `bulkCurateMovies` y `bulkCurateReviews` aplican lotes de parches vía `bulk_write(..., ordered=False)`. Los inputs distinguen `strawberry.UNSET` (campo omitido, no se modifica) de `None` explícito (se persiste `null` en MongoDB).
 - `quarantineMovies` respalda primero los documentos en `movies_quarantine` con `ReplaceOne(..., upsert=True)` y recién después ejecuta `delete_many` en `movies`, tolerando reintentos sin pérdida ni duplicación.
 - `insertAuditLogs` genera `_id` determinista (usando `idempotencyKey` o SHA-256 de `runId|collection|documentId|anomalyType|field`) con `ReplaceOne(..., upsert=True)`.
-- `updateCurationState` y `updateRecommendationsState` operan con `$set` en *dot-notation* sobre `_id: "global"` en `system_state`, permitiendo actualizaciones concurrentes de `cleaning-service` y `recommendation-service` sin pisarse entre sí.
+- `updateCurationState` opera con `$set` en *dot-notation* sobre `_id: "global"` en `system_state`, permitiendo a `cleaning-service` actualizar transiciones parciales (`status`, `startedAt`, `finishedAt`, `metrics`, `dataVersion`) sin pisar los campos omitidos.
 
 ### 2.5 Materialización perezosa de `users`
 Como el dataset semilla no incluye colección `users`, la primera lectura a `users` o `user` (para un identificador válido en `usr_0001`–`usr_2000`) materializa idempotente e incrementalmente la colección `users` mediante agregación sobre `reviews`, excluyendo explícitamente valores anómalos (`""` y `"usr_0000"`). `materializeUsers` permite reconstruirla explícitamente tras la curación.
@@ -62,7 +62,7 @@ Como el dataset semilla no incluye colección `users`, la primera lectura a `use
 ## 3. Verificación y pruebas
 
 Suite en `services/repository/tests/`:
-- **Unitarios (`tests/unit/`):** anomalías de mapeo de `movies` y `reviews`, diferenciación `bool`/`int`, serialización de enums en minúsculas, claves de idempotencia y aislamiento de updates en `system_state`.
+- **Unitarios (`tests/unit/`):** anomalías de mapeo de `movies` y `reviews`, diferenciación `bool`/`int`, serialización de enums en minúsculas, claves de idempotencia y preservación de campos omitidos en `system_state`.
 - **Integración aislada (`tests/integration/`):** ejecutados vía ASGI HTTP (`/internal/graphql`) contra base temporal `peliculas-proyectos-test` en MongoDB real.
 - **Integración sobre dataset semilla (`tests/integration/test_real_seed_dataset.py`):** barrido completo de las 19.842 películas y 61.488 reseñas reales en `peliculas-proyectos` verificando 0 errores de serialización GraphQL, `ExtendedJSON`, búsqueda/filtros y materialización exacta de los 2.000 usuarios válidos.
 
