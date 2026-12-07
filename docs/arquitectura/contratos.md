@@ -81,6 +81,17 @@ Se utiliza el exchange **`starflix.events`** (tipo `topic`, durable) con colas d
 
 ---
 
+## 5. Contrato Interno de Persistencia (Repository)
+
+Los microservicios de `backend_net` que requieren leer o escribir datos (`catalog-service`, `interaction-service`, `interaction-worker`, `recommendation-service`, `cleaning-service`, `ai-service`) se comunican exclusivamente con `repository` (nunca directo a MongoDB) mediante:
+
+- **`POST /internal/graphql`:** interfaz GraphQL centralizada para consultas tipadas, barridos por cursor, lecturas crudas en Extended JSON y mutaciones de curación, interacciones, estado, auditoría y caché de traducciones.
+- **`GET /health`:** verificación de disponibilidad y conectividad con MongoDB (`200` / `503`).
+
+Ver [contrato-graphql.md](../../services/repository/docs/contrato-graphql.md) para detalles sobre el schema SDL, queries, mutations y códigos de error.
+
+---
+
 ## Referencias
 
 - Ver [componentes.md](componentes.md) para detalles sobre las responsabilidades de cada microservicio participante.
