@@ -43,7 +43,12 @@ export const HeroCarousel: React.FC<HeroCarouselProps> = ({
     index: 0,
     direction: 'next',
   })
-  const [failedPosterUrl, setFailedPosterUrl] = useState<string | null>(null)
+  const [failedPosterUrls, setFailedPosterUrls] = useState<string[]>([])
+
+  const markPosterFailed = (posterUrl: string | null) => {
+    if (!posterUrl) return
+    setFailedPosterUrls((prev) => (prev.includes(posterUrl) ? prev : [...prev, posterUrl]))
+  }
 
   const activeIndex = slideState.index
   const canAutoplay = !isPending && !isError && movies.length > 1
@@ -152,8 +157,8 @@ export const HeroCarousel: React.FC<HeroCarouselProps> = ({
   const currentMovie = movies[safeIndex]
   const hasMultiple = movies.length > 1
   const moviePath = getMoviePath(currentMovie)
-  const hasValidBackdrop = Boolean(
-    currentMovie.poster && failedPosterUrl !== currentMovie.poster,
+  const hasValidPoster = Boolean(
+    currentMovie.poster && !failedPosterUrls.includes(currentMovie.poster),
   )
   const rating = currentMovie.imdb?.rating ?? null
   const primaryGenreLabel = currentMovie.genres[0]
@@ -201,117 +206,151 @@ export const HeroCarousel: React.FC<HeroCarouselProps> = ({
       onKeyDown={handleKeyDown}
       className="relative w-full min-h-[calc(100svh-64px)] md:min-h-[calc(100svh-88px)] flex flex-col justify-between bg-starflix-bg overflow-hidden border-b border-starflix-muted/20"
     >
-      {/* Optional backdrop image */}
-      {hasValidBackdrop && currentMovie.poster && (
+      {/* Ambient backdrop image */}
+      {hasValidPoster && currentMovie.poster && (
         <img
           src={currentMovie.poster}
           alt=""
           aria-hidden="true"
           loading="eager"
           decoding="async"
-          onError={() => setFailedPosterUrl(currentMovie.poster)}
-          className="absolute inset-0 w-full h-full object-cover opacity-25 blur-xs scale-105 pointer-events-none motion-reduce:scale-100"
+          onError={() => markPosterFailed(currentMovie.poster)}
+          className="absolute inset-0 w-full h-full object-cover object-center opacity-40 blur-sm scale-105 pointer-events-none motion-reduce:scale-100"
         />
       )}
 
-      {/* Ambient glow & legibility scrim */}
+      {/* Ambient glow & legibility scrim (darker behind left text, open over right poster) */}
       <div
         aria-hidden="true"
-        className="absolute inset-0 bg-[radial-gradient(ellipse_80%_60%_at_50%_-20%,rgba(115,46,225,0.24),rgba(30,30,30,0))] pointer-events-none"
+        className="absolute inset-0 bg-[radial-gradient(ellipse_75%_65%_at_75%_35%,rgba(115,46,225,0.28),rgba(30,30,30,0))] pointer-events-none"
       />
       <div
         aria-hidden="true"
-        className="absolute inset-0 bg-gradient-to-t from-starflix-bg via-starflix-bg/75 to-starflix-bg/35 pointer-events-none"
+        className="absolute inset-0 bg-gradient-to-t from-starflix-bg via-starflix-bg/45 to-starflix-bg/20 pointer-events-none"
       />
       <div
         aria-hidden="true"
-        className="absolute inset-0 bg-gradient-to-r from-starflix-bg via-starflix-bg/65 to-transparent pointer-events-none"
+        className="absolute inset-0 bg-gradient-to-r from-starflix-bg via-starflix-bg/80 to-starflix-bg/25 pointer-events-none"
       />
 
       {/* Slide Content */}
-      <div className="starflix-container relative z-10 flex-1 flex items-center py-12 md:py-20">
+      <div className="starflix-container relative z-10 flex-1 flex items-center py-10 md:py-16">
         <div
           key={`${currentMovie.id}-${safeIndex}`}
           aria-live="off"
           aria-atomic="true"
-          className={`w-full flex flex-col gap-6 min-w-0 ${
+          className={`w-full flex flex-col md:flex-row md:items-center md:justify-between gap-8 lg:gap-12 min-w-0 ${
             slideState.direction === 'prev' ? 'hero-slide-prev' : 'hero-slide-next'
           }`}
         >
-          <div className="flex items-center gap-2">
-            <span className="font-eyebrow px-3 py-1 rounded bg-starflix-accent/20 border border-starflix-accent/40 text-starflix-text inline-flex items-center gap-1.5">
-              <Sparkles className="w-3.5 h-3.5 text-starflix-accent" aria-hidden="true" />
-              {eyebrow}
-            </span>
-          </div>
+          {/* Movie Info Column */}
+          <div className="flex-1 min-w-0 max-w-2xl flex flex-col gap-5 md:gap-6">
+            <div className="flex items-center gap-2">
+              <span className="font-eyebrow px-3 py-1 rounded bg-starflix-accent/20 border border-starflix-accent/40 text-starflix-text inline-flex items-center gap-1.5">
+                <Sparkles className="w-3.5 h-3.5 text-starflix-accent" aria-hidden="true" />
+                {eyebrow}
+              </span>
+            </div>
 
-          <h1 className="font-display-title text-starflix-text break-words">
-            {currentMovie.title}
-          </h1>
+            <h1 className="font-display-title text-starflix-text break-words">
+              {currentMovie.title}
+            </h1>
 
-          {/* Real metadata row */}
-          <div className="flex flex-wrap items-center gap-x-3 gap-y-2 font-metadata text-xs md:text-sm text-starflix-text-secondary">
-            {currentMovie.year !== null && (
-              <span className="px-2 py-0.5 rounded bg-starflix-muted/30 border border-starflix-muted/40 text-starflix-text tabular-nums">
-                {currentMovie.year}
-              </span>
-            )}
-            {currentMovie.rated && (
-              <span className="px-2 py-0.5 rounded bg-starflix-surface border border-starflix-border text-starflix-text text-xs font-semibold">
-                {currentMovie.rated}
-              </span>
-            )}
-            {currentMovie.runtime !== null && (
-              <span className="inline-flex items-center gap-3 tabular-nums">
-                <span aria-hidden="true" className="hidden sm:inline">•</span>
-                <span>{currentMovie.runtime} min</span>
-              </span>
-            )}
-            {genresSummary && (
-              <span className="inline-flex items-center gap-3">
-                <span aria-hidden="true" className="hidden sm:inline">•</span>
-                <span>{genresSummary}</span>
-              </span>
-            )}
-            {rating !== null && (
-              <span className="inline-flex items-center gap-3">
-                <span aria-hidden="true" className="hidden sm:inline">•</span>
-                <span
-                  className="inline-flex items-center gap-1 text-starflix-accent font-semibold tabular-nums"
-                  aria-label={`Calificación IMDb ${rating.toFixed(1)}`}
-                >
-                  <Star className="w-3 h-3 fill-current" aria-hidden="true" />
-                  {rating.toFixed(1)}
+            {/* Real metadata row */}
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-2 font-metadata text-xs md:text-sm text-starflix-text-secondary">
+              {currentMovie.year !== null && (
+                <span className="px-2 py-0.5 rounded bg-starflix-muted/30 border border-starflix-muted/40 text-starflix-text tabular-nums">
+                  {currentMovie.year}
                 </span>
-              </span>
+              )}
+              {currentMovie.rated && (
+                <span className="px-2 py-0.5 rounded bg-starflix-surface border border-starflix-border text-starflix-text text-xs font-semibold">
+                  {currentMovie.rated}
+                </span>
+              )}
+              {currentMovie.runtime !== null && (
+                <span className="inline-flex items-center gap-3 tabular-nums">
+                  <span aria-hidden="true" className="hidden sm:inline">•</span>
+                  <span>{currentMovie.runtime} min</span>
+                </span>
+              )}
+              {genresSummary && (
+                <span className="inline-flex items-center gap-3">
+                  <span aria-hidden="true" className="hidden sm:inline">•</span>
+                  <span>{genresSummary}</span>
+                </span>
+              )}
+              {rating !== null && (
+                <span className="inline-flex items-center gap-3">
+                  <span aria-hidden="true" className="hidden sm:inline">•</span>
+                  <span
+                    className="inline-flex items-center gap-1 text-starflix-accent font-semibold tabular-nums"
+                    aria-label={`Calificación IMDb ${rating.toFixed(1)}`}
+                  >
+                    <Star className="w-3 h-3 fill-current" aria-hidden="true" />
+                    {rating.toFixed(1)}
+                  </span>
+                </span>
+              )}
+            </div>
+
+            {synopsis && (
+              <p className="font-body text-sm md:text-base text-starflix-text/85 line-clamp-3 max-w-2xl">
+                {synopsis}
+              </p>
             )}
+
+            {/* CTAs per D11.6 */}
+            <div className="flex flex-wrap items-center gap-4 pt-2">
+              <Link
+                to={moviePath}
+                state={{ movieId: currentMovie.id }}
+                className="h-12 px-6 rounded-md bg-starflix-accent text-starflix-text font-semibold inline-flex items-center gap-2 hover:bg-starflix-accent/90 transition-colors shadow-lg shadow-[#732EE1]/25 focus:outline-none focus-visible:ring-2 focus-visible:ring-starflix-accent"
+              >
+                <Film className="w-4 h-4" aria-hidden="true" />
+                <span>Ver ficha</span>
+              </Link>
+              <Link
+                to={`${moviePath}#reviews`}
+                state={{ movieId: currentMovie.id }}
+                className="h-12 px-6 rounded-md bg-starflix-text text-starflix-bg font-semibold inline-flex items-center gap-2 hover:bg-starflix-text/90 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-starflix-accent"
+              >
+                <MessageSquare className="w-4 h-4" aria-hidden="true" />
+                <span>Ver reseñas</span>
+              </Link>
+            </div>
           </div>
 
-          {synopsis && (
-            <p className="font-body text-sm md:text-base text-starflix-text/80 line-clamp-3 max-w-2xl">
-              {synopsis}
-            </p>
+          {/* Crisp Foreground Poster Showcase (2:3) */}
+          {hasValidPoster && currentMovie.poster && (
+            <div className="relative shrink-0 self-start md:self-center">
+              <div
+                aria-hidden="true"
+                className="absolute -inset-4 rounded-2xl bg-starflix-accent/20 blur-2xl opacity-75 pointer-events-none"
+              />
+              <Link
+                to={moviePath}
+                state={{ movieId: currentMovie.id }}
+                aria-label={`Póster de ${currentMovie.title}`}
+                className="group relative block w-40 sm:w-48 md:w-56 lg:w-64 xl:w-72 aspect-[2/3] rounded-xl overflow-hidden bg-starflix-surface border border-starflix-text/15 shadow-2xl shadow-black/70 transition-transform duration-300 hover:scale-[1.02] motion-reduce:transition-none motion-reduce:hover:scale-100 focus:outline-none focus-visible:ring-2 focus-visible:ring-starflix-accent"
+              >
+                <img
+                  src={currentMovie.poster}
+                  alt={`Póster de ${currentMovie.title}`}
+                  loading="eager"
+                  decoding="async"
+                  width={400}
+                  height={600}
+                  onError={() => markPosterFailed(currentMovie.poster)}
+                  className="w-full h-full object-cover"
+                />
+                <div
+                  aria-hidden="true"
+                  className="absolute inset-0 bg-gradient-to-t from-black/25 via-transparent to-transparent pointer-events-none"
+                />
+              </Link>
+            </div>
           )}
-
-          {/* CTAs per D11.6 */}
-          <div className="flex flex-wrap items-center gap-4 pt-2">
-            <Link
-              to={moviePath}
-              state={{ movieId: currentMovie.id }}
-              className="h-12 px-6 rounded-md bg-starflix-accent text-starflix-text font-semibold inline-flex items-center gap-2 hover:bg-starflix-accent/90 transition-colors shadow-lg shadow-[#732EE1]/25 focus:outline-none focus-visible:ring-2 focus-visible:ring-starflix-accent"
-            >
-              <Film className="w-4 h-4" aria-hidden="true" />
-              <span>Ver ficha</span>
-            </Link>
-            <Link
-              to={`${moviePath}#reviews`}
-              state={{ movieId: currentMovie.id }}
-              className="h-12 px-6 rounded-md bg-starflix-text text-starflix-bg font-semibold inline-flex items-center gap-2 hover:bg-starflix-text/90 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-starflix-accent"
-            >
-              <MessageSquare className="w-4 h-4" aria-hidden="true" />
-              <span>Ver reseñas</span>
-            </Link>
-          </div>
         </div>
       </div>
 

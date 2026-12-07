@@ -275,7 +275,7 @@ export const MoviesPage: React.FC = () => {
 
       {/* Main Content States */}
       {isPending ? (
-        <MoviesGridSkeleton count={DEFAULT_MOVIES_PAGE_SIZE} />
+        <MoviesGridSkeleton count={24} />
       ) : isError ? (
         <ErrorState
           message={
