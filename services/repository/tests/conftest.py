@@ -1,3 +1,4 @@
+import asyncio
 from collections.abc import AsyncIterator
 import os
 
@@ -48,7 +49,29 @@ async def graphql_client(
     from app.main import create_app
 
     app = create_app(settings=test_settings)
-    async with app.router.lifespan_context(app):
+    started = asyncio.Event()
+    stop = asyncio.Event()
+    startup_error: list[BaseException] = []
+
+    async def _run_lifespan() -> None:
+        try:
+            async with app.router.lifespan_context(app):
+                started.set()
+                await stop.wait()
+        except BaseException as exc:
+            startup_error.append(exc)
+            started.set()
+
+    lifespan_task = asyncio.create_task(_run_lifespan())
+    await started.wait()
+    if startup_error:
+        await lifespan_task
+        raise startup_error[0]
+
+    try:
         transport = ASGITransport(app=app)
         async with AsyncClient(transport=transport, base_url="http://test") as client:
             yield client
+    finally:
+        stop.set()
+        await lifespan_task

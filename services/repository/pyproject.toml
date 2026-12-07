@@ -13,6 +13,7 @@ dependencies = [
   "strawberry-graphql[fastapi]>=0.250,<1.0",
   "pymongo>=4.10,<5.0",
   "pydantic-settings>=2.6,<3.0",
+  "mcp>=1.9,<2.0",
 ]
 
 [project.optional-dependencies]

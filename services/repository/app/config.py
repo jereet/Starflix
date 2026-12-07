@@ -16,6 +16,15 @@ class Settings(BaseSettings):
     max_cursor_limit: int = 5000
     max_bulk_size: int = 5000
     graphql_ide_enabled: bool = False
+    mcp_default_batch_size: int = 25
+    mcp_max_batch_size: int = 100
+    mcp_allowed_hosts: list[str] = [
+        "repository:*",
+        "localhost:*",
+        "127.0.0.1:*",
+        "test:*",
+        "test",
+    ]
 
 
 @lru_cache

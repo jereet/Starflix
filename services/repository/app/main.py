@@ -7,18 +7,22 @@ from strawberry.fastapi import GraphQLRouter
 
 from app.config import Settings, get_settings
 from app.db import DatabaseManager, GraphQLContext
+from app.mcp.server import create_mcp_server
 from app.schema import schema
 
 
 def create_app(settings: Settings | None = None) -> FastAPI:
     resolved_settings = settings or get_settings()
     db_manager = DatabaseManager(resolved_settings)
+    mcp_server = create_mcp_server(db_manager, resolved_settings)
+    mcp_app = mcp_server.streamable_http_app()
 
     @asynccontextmanager
     async def lifespan(_: FastAPI) -> AsyncIterator[None]:
         db_manager.connect()
         try:
-            yield
+            async with mcp_server.session_manager.run():
+                yield
         finally:
             await db_manager.close()
 
@@ -29,6 +33,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     )
     app.state.settings = resolved_settings
     app.state.db_manager = db_manager
+    app.state.mcp_server = mcp_server
 
     @app.get("/health")
     async def health() -> JSONResponse:
@@ -56,6 +61,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         graphql_ide="graphiql" if resolved_settings.graphql_ide_enabled else None,
     )
     app.include_router(graphql_router, prefix="/internal/graphql")
+    app.mount("/", mcp_app)
 
     return app
 
