@@ -4,6 +4,9 @@ import { createRepositoryClient, type RepositoryClient } from './clients/index.j
 import type { AppConfig } from './config/env.js';
 import { AppError, formatErrorBody, formatZodError } from './errors/httpErrors.js';
 import { registerHealthRoute, type HealthChecker } from './routes/health.js';
+import { registerMoviesRoutes } from './routes/movies.js';
+import { registerUsersRoutes } from './routes/users.js';
+import { CatalogService } from './services/catalogService.js';
 
 export interface BuildAppOptions {
   config: AppConfig;
@@ -30,6 +33,7 @@ export function buildApp({
   });
 
   const client = repositoryClient ?? createRepositoryClient(config);
+  const catalogService = new CatalogService(client);
 
   app.setNotFoundHandler((request, reply) => {
     return reply
@@ -64,6 +68,8 @@ export function buildApp({
     config,
     checkRepositoryHealth: checkRepositoryHealth ?? (() => client.checkHealth()),
   });
+  registerMoviesRoutes(app, catalogService);
+  registerUsersRoutes(app, catalogService);
 
   return app;
 }
