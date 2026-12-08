@@ -7,8 +7,16 @@ import (
 	"github.com/jereet/Starflix/services/interaction-service/internal/interaction"
 )
 
+const interactionStatusQueued = "queued"
+
 type interactionResponse struct {
 	InteractionID string `json:"interactionId"`
+	Status        string `json:"status"`
+	MovieID       string `json:"movieId"`
+	UserID        string `json:"userId"`
+	Rating        int    `json:"rating"`
+	Comment       string `json:"comment"`
+	QueuedAt      string `json:"queuedAt"`
 }
 
 func (s *Server) handleInteraction(w http.ResponseWriter, r *http.Request) {
@@ -24,8 +32,19 @@ func (s *Server) handleInteraction(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	comment := ""
+	if result.Input.Comment != nil {
+		comment = *result.Input.Comment
+	}
+
 	writeJSON(w, http.StatusAccepted, interactionResponse{
 		InteractionID: result.InteractionID,
+		Status:        interactionStatusQueued,
+		MovieID:       result.Input.MovieID,
+		UserID:        result.Input.UserID,
+		Rating:        result.Input.Rating,
+		Comment:       comment,
+		QueuedAt:      result.QueuedAt,
 	})
 }
 

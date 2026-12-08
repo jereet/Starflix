@@ -31,8 +31,8 @@ Go 1.23 con `net/http` (sin framework HTTP) y `github.com/rabbitmq/amqp091-go` c
 
 ```json
 {
-  "userId": "usr_0001",
-  "movieId": "507f1f77bcf86cd799439011",
+  "user_id": "usr_0001",
+  "movie_id": "507f1f77bcf86cd799439011",
   "rating": 4,
   "comment": "Muy buena película"
 }
@@ -40,8 +40,8 @@ Go 1.23 con `net/http` (sin framework HTTP) y `github.com/rabbitmq/amqp091-go` c
 
 | Campo | Tipo | Regla |
 |---|---|---|
-| `userId` | string | Obligatorio. Formato `usr_XXXX` con cuatro dígitos. Debe existir en el directorio local: número entre `0001` y `2000`. |
-| `movieId` | string | Obligatorio. ObjectId de 24 caracteres hexadecimales. |
+| `user_id` | string | Obligatorio. Formato `usr_XXXX` con cuatro dígitos. Debe existir en el directorio local: número entre `0001` y `2000`. |
+| `movie_id` | string | Obligatorio. ObjectId de 24 caracteres hexadecimales. |
 | `rating` | entero | Obligatorio. Estrictamente entre 1 y 5; se rechazan strings, decimales y booleanos. |
 | `comment` | string \| null | Opcional. Se aplica `trim`, máximo 2000 caracteres; vacío se normaliza a `null`. |
 
@@ -54,8 +54,28 @@ Go 1.23 con `net/http` (sin framework HTTP) y `github.com/rabbitmq/amqp091-go` c
 `202 Accepted`:
 
 ```json
-{ "interactionId": "int_01930b1e-..." }
+{
+  "interactionId": "int_01930b1e-...",
+  "status": "queued",
+  "movieId": "507f1f77bcf86cd799439011",
+  "userId": "usr_0001",
+  "rating": 4,
+  "comment": "Muy buena película",
+  "queuedAt": "2026-12-03T12:34:56Z"
+}
 ```
+
+| Campo | Tipo | Descripción |
+|---|---|---|
+| `interactionId` | string | Identificador `int_<uuid>` generado por el servicio. |
+| `status` | string | Siempre `queued`: la interacción quedó encolada. |
+| `movieId` | string | Eco del `movie_id` validado. |
+| `userId` | string | Eco del `user_id` validado. |
+| `rating` | entero | Eco del rating validado (1–5). |
+| `comment` | string | Eco del comentario normalizado (`trim`); `""` si no se envió. |
+| `queuedAt` | string ISO-8601 | Momento de recepción en UTC, con precisión de segundos; coincide con `occurredAt`/`created_at` del evento. |
+
+La respuesta usa camelCase (contrato del frontend), mientras que el request y el payload del evento usan snake_case.
 
 ### Errores
 
@@ -66,8 +86,8 @@ Forma uniforme: `{"error": {"code": "...", "message": "..."}}`.
 | 400 | `INVALID_BODY` | JSON malformado, campos desconocidos, body excedido o `Content-Type` distinto de `application/json`. |
 | 400 | `INVALID_RATING` | Rating ausente, no entero o fuera de 1–5. |
 | 400 | `INVALID_COMMENT` | Comentario con tipo inválido o mayor a 2000 caracteres. |
-| 400 | `INVALID_USER_ID` | `userId` ausente o con formato inválido. |
-| 400 | `INVALID_MOVIE_ID` | `movieId` ausente o con formato inválido. |
+| 400 | `INVALID_USER_ID` | `user_id` ausente o con formato inválido. |
+| 400 | `INVALID_MOVIE_ID` | `movie_id` ausente o con formato inválido. |
 | 400 | `USER_NOT_FOUND` | El identificador tiene formato válido pero está fuera de `usr_0001`–`usr_2000`. |
 | 404 | `MOVIE_NOT_FOUND` | La película no existe en `catalog-service`. |
 | 423 | `SYSTEM_NOT_READY` | El catálogo aún no está curado (`X-Curation-Status: pending`). |

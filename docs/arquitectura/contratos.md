@@ -38,6 +38,42 @@ Toda comunicación desde el frontend pasa por el `api-gateway` bajo el prefijo `
 
 - **Códigos de error estándar:** `400` (entrada inválida), `404` (recurso inexistente), `409` (conflicto), `423` (funcionalidad bloqueada por estado del sistema), `503` (servicio no disponible).
 
+### Contrato de `POST /api/interactions`
+
+El `api-gateway` valida y normaliza el cuerpo en el borde y lo reenvía sin cambios a `POST /internal/interactions`. El request usa snake_case:
+
+```json
+{
+  "movie_id": "507f1f77bcf86cd799439011",
+  "user_id": "usr_0001",
+  "rating": 4,
+  "comment": "Muy buena película"
+}
+```
+
+| Campo | Tipo | Regla |
+|---|---|---|
+| `movie_id` | string | Obligatorio. ObjectId de 24 caracteres hexadecimales. |
+| `user_id` | string | Obligatorio. Identidad `usr_XXXX` entre `usr_0001` y `usr_2000`. |
+| `rating` | entero | Obligatorio. Entre 1 y 5. |
+| `comment` | string | Opcional. Se aplica `trim`; máximo 2000 caracteres. |
+
+La respuesta `202 Accepted` usa camelCase, conservando el contrato que consume el frontend:
+
+```json
+{
+  "interactionId": "int_01930b1e-...",
+  "status": "queued",
+  "movieId": "507f1f77bcf86cd799439011",
+  "userId": "usr_0001",
+  "rating": 4,
+  "comment": "Muy buena película",
+  "queuedAt": "2026-12-03T12:34:56Z"
+}
+```
+
+`status` es siempre `queued`; los campos `movieId`, `userId`, `rating` y `comment` reflejan la interacción normalizada (`comment` es `""` cuando no se envió); `queuedAt` es el instante UTC de recepción con precisión de segundos y coincide con `occurredAt` del evento.
+
 ---
 
 ## 2. Contratos de Eventos (RabbitMQ)
@@ -108,7 +144,7 @@ Completar al implementar el recomendador.
 
 ## 3. Semántica de Ingesta Asincrónica
 
-- `interaction-service` valida rango y formato de la valoración/reseña, valida que `userId` pertenezca al conjunto fijo `usr_0001`–`usr_2000` (validación local) y que la película exista en `catalog-service`; publica en RabbitMQ con *publisher confirms* y responde `202 Accepted` con un `interactionId`. Cualquier identidad inválida —malformada o fuera del conjunto— se rechaza con `400`.
+- `interaction-service` valida rango y formato de la valoración/reseña, valida que `user_id` pertenezca al conjunto fijo `usr_0001`–`usr_2000` (validación local) y que la película exista en `catalog-service`; publica en RabbitMQ con *publisher confirms* y responde `202 Accepted` con el comprobante de la interacción encolada (`interactionId`, `status`, `movieId`, `userId`, `rating`, `comment`, `queuedAt`). Cualquier identidad inválida —malformada o fuera del conjunto— se rechaza con `400`.
 - Mientras el catálogo no esté curado, el `interaction-service` responde `423 SYSTEM_NOT_READY`; el `api-gateway` solo retransmite esa respuesta.
 - `interaction-worker` consume con `ack` manual y persiste la reseña mediante `upsert` por `(user_id, movie_id)` a través de `Repository` (garantizando idempotencia ante reentregas).
 - Ante fallas transitorias, el Worker reintenta con backoff (`nack` con `requeue`) sin confirmar el mensaje. La cola `interactions` no usa *dead-letter exchange* ni cola de descarte.

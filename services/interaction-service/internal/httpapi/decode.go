@@ -14,8 +14,8 @@ import (
 const maxBodyBytes int64 = 1 << 20
 
 type rawInteractionRequest struct {
-	UserID  *string `json:"userId"`
-	MovieID *string `json:"movieId"`
+	UserID  *string `json:"user_id"`
+	MovieID *string `json:"movie_id"`
 	Rating  *int    `json:"rating"`
 	Comment *string `json:"comment"`
 }
@@ -46,10 +46,10 @@ func decodeInteractionRequest(w http.ResponseWriter, r *http.Request) (interacti
 	}
 
 	if raw.UserID == nil {
-		return interaction.Input{}, invalidUserID("userId is required")
+		return interaction.Input{}, invalidUserID("user_id is required")
 	}
 	if raw.MovieID == nil {
-		return interaction.Input{}, invalidMovieID("movieId is required")
+		return interaction.Input{}, invalidMovieID("movie_id is required")
 	}
 	if raw.Rating == nil {
 		return interaction.Input{}, invalidRating("rating is required")
@@ -74,10 +74,10 @@ func decodeError(err error) *apiError {
 	var typeErr *json.UnmarshalTypeError
 	if errors.As(err, &typeErr) {
 		switch typeErr.Field {
-		case "userId":
-			return invalidUserID("userId must be a string")
-		case "movieId":
-			return invalidMovieID("movieId must be a string")
+		case "user_id":
+			return invalidUserID("user_id must be a string")
+		case "movie_id":
+			return invalidMovieID("movie_id must be a string")
 		case "rating":
 			return invalidRating("rating must be an integer between 1 and 5")
 		case "comment":

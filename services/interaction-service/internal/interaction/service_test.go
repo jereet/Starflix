@@ -72,8 +72,14 @@ func TestSubmitSuccess(t *testing.T) {
 	if result.InteractionID != "int_test" {
 		t.Errorf("InteractionID = %q, want int_test", result.InteractionID)
 	}
-	if result.OccurredAt != "2026-12-03T12:34:56Z" {
-		t.Errorf("OccurredAt = %q", result.OccurredAt)
+	if result.QueuedAt != "2026-12-03T12:34:56Z" {
+		t.Errorf("QueuedAt = %q", result.QueuedAt)
+	}
+	if result.Input.Comment == nil || *result.Input.Comment != "Muy buena" {
+		t.Errorf("result comment = %v, want trimmed", result.Input.Comment)
+	}
+	if result.Input.UserID != "usr_0001" || result.Input.MovieID != "507f1f77bcf86cd799439011" || result.Input.Rating != 4 {
+		t.Errorf("result input = %+v", result.Input)
 	}
 
 	if movieChecker.calls != 1 || movieChecker.lastID != "507f1f77bcf86cd799439011" {

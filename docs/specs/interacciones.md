@@ -69,7 +69,7 @@ El sistema DEBE rechazar interacciones con calificaciones fuera del rango 1 a 5,
 - **Y** no se publica ningún mensaje
 
 #### Escenario: Usuario inválido
-- **CUANDO** llega una interacción con un `userId` malformado (`""`, `usr_1`, `usr_abcd`, `user_0001`) o fuera del conjunto `usr_0001`–`usr_2000` (`usr_0000`, `usr_2001`)
+- **CUANDO** llega una interacción con un `user_id` malformado (`""`, `usr_1`, `usr_abcd`, `user_0001`) o fuera del conjunto `usr_0001`–`usr_2000` (`usr_0000`, `usr_2001`)
 - **ENTONCES** el sistema responde `400` con el código `INVALID_USER_ID` (malformado) o `USER_NOT_FOUND` (bien formado pero fuera del conjunto)
 - **Y** no se publica ningún mensaje
 

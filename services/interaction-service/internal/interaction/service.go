@@ -20,7 +20,8 @@ type Publisher interface {
 // Result is the successful submission response.
 type Result struct {
 	InteractionID string
-	OccurredAt    string
+	QueuedAt      string
+	Input         Input
 }
 
 // Service orchestrates validation, existence checks and publication.
@@ -101,7 +102,8 @@ func (s *Service) Submit(ctx context.Context, input Input) (Result, error) {
 
 	return Result{
 		InteractionID: interactionID,
-		OccurredAt:    event.OccurredAt,
+		QueuedAt:      event.OccurredAt,
+		Input:         input,
 	}, nil
 }
 

@@ -16,7 +16,7 @@ import (
 	"github.com/jereet/Starflix/services/interaction-service/internal/users"
 )
 
-const validBody = `{"userId":"usr_0001","movieId":"507f1f77bcf86cd799439011","rating":4,"comment":"Muy buena"}`
+const validBody = `{"user_id":"usr_0001","movie_id":"507f1f77bcf86cd799439011","rating":4,"comment":"Muy buena"}`
 
 type fakeMovieChecker struct {
 	exists bool
@@ -149,6 +149,7 @@ func TestInteractionAccepted(t *testing.T) {
 		healthy:     true,
 	})
 
+	// Cuerpo idéntico al que produce validation.ValidateInteractionBody en api-gateway.
 	response := doRequest(t, f.handler, http.MethodPost, "/internal/interactions", "application/json", validBody)
 	if response.Code != http.StatusAccepted {
 		t.Fatalf("status = %d, want 202; body=%s", response.Code, response.Body.String())
@@ -158,8 +159,17 @@ func TestInteractionAccepted(t *testing.T) {
 	if err := json.Unmarshal(response.Body.Bytes(), &body); err != nil {
 		t.Fatalf("decode response: %v", err)
 	}
-	if body.InteractionID != "int_test" {
-		t.Errorf("interactionId = %q, want int_test", body.InteractionID)
+	want := interactionResponse{
+		InteractionID: "int_test",
+		Status:        "queued",
+		MovieID:       "507f1f77bcf86cd799439011",
+		UserID:        "usr_0001",
+		Rating:        4,
+		Comment:       "Muy buena",
+		QueuedAt:      "2026-12-03T12:34:56Z",
+	}
+	if body != want {
+		t.Errorf("body = %+v, want %+v", body, want)
 	}
 	if got := response.Header().Get("Content-Type"); got != "application/json" {
 		t.Errorf("Content-Type = %q, want application/json", got)
@@ -178,8 +188,56 @@ func TestInteractionAccepted(t *testing.T) {
 	if event.Payload.Comment == nil || *event.Payload.Comment != "Muy buena" {
 		t.Errorf("comment = %v, want trimmed", event.Payload.Comment)
 	}
+	if event.OccurredAt != body.QueuedAt {
+		t.Errorf("queuedAt = %q, event occurredAt = %q", body.QueuedAt, event.OccurredAt)
+	}
 	if f.movieChecker.calls != 1 || f.userDirectory.calls != 1 {
 		t.Errorf("dependency calls = movie:%d user:%d, want 1 each", f.movieChecker.calls, f.userDirectory.calls)
+	}
+}
+
+func TestInteractionAcceptedWithoutComment(t *testing.T) {
+	f := newFixtures(fixturesOptions{
+		userExists:  true,
+		movieExists: true,
+		healthy:     true,
+	})
+
+	body := `{"user_id":"usr_0001","movie_id":"507f1f77bcf86cd799439011","rating":3}`
+	response := doRequest(t, f.handler, http.MethodPost, "/internal/interactions", "application/json", body)
+	if response.Code != http.StatusAccepted {
+		t.Fatalf("status = %d, want 202; body=%s", response.Code, response.Body.String())
+	}
+
+	var receipt interactionResponse
+	if err := json.Unmarshal(response.Body.Bytes(), &receipt); err != nil {
+		t.Fatalf("decode response: %v", err)
+	}
+	if receipt.Comment != "" {
+		t.Errorf("comment = %q, want empty string", receipt.Comment)
+	}
+	if receipt.Rating != 3 || receipt.Status != "queued" {
+		t.Errorf("receipt = %+v", receipt)
+	}
+}
+
+func TestInteractionRejectsCamelCaseAliases(t *testing.T) {
+	f := newFixtures(fixturesOptions{
+		userExists:  true,
+		movieExists: true,
+		healthy:     true,
+	})
+
+	body := `{"userId":"usr_0001","movieId":"507f1f77bcf86cd799439011","rating":4}`
+	response := doRequest(t, f.handler, http.MethodPost, "/internal/interactions", "application/json", body)
+	if response.Code != http.StatusBadRequest {
+		t.Fatalf("status = %d, want 400; body=%s", response.Code, response.Body.String())
+	}
+	if code := responseErrorCode(t, response.Body.Bytes()); code != "INVALID_BODY" {
+		t.Errorf("error code = %q, want INVALID_BODY", code)
+	}
+	if len(f.publisher.events) != 0 {
+		t.Error("publisher was called for a camelCase request")
 	}
 }
 
@@ -195,13 +253,13 @@ func TestInteractionValidationErrors(t *testing.T) {
 		{
 			name:        "malformed json",
 			contentType: "application/json",
-			body:        `{"userId":`,
+			body:        `{"user_id":`,
 			wantCode:    "INVALID_BODY",
 		},
 		{
 			name:        "unknown field",
 			contentType: "application/json",
-			body:        `{"userId":"usr_0001","movieId":"507f1f77bcf86cd799439011","rating":4,"extra":1}`,
+			body:        `{"user_id":"usr_0001","movie_id":"507f1f77bcf86cd799439011","rating":4,"extra":1}`,
 			wantCode:    "INVALID_BODY",
 		},
 		{
@@ -225,97 +283,97 @@ func TestInteractionValidationErrors(t *testing.T) {
 		{
 			name:        "body too large",
 			contentType: "application/json",
-			body:        `{"userId":"usr_0001","movieId":"507f1f77bcf86cd799439011","rating":4,"comment":"` + strings.Repeat("a", int(maxBodyBytes)) + `"}`,
+			body:        `{"user_id":"usr_0001","movie_id":"507f1f77bcf86cd799439011","rating":4,"comment":"` + strings.Repeat("a", int(maxBodyBytes)) + `"}`,
 			wantCode:    "INVALID_BODY",
 		},
 		{
 			name:        "missing user",
 			contentType: "application/json",
-			body:        `{"movieId":"507f1f77bcf86cd799439011","rating":4}`,
+			body:        `{"movie_id":"507f1f77bcf86cd799439011","rating":4}`,
 			wantCode:    "INVALID_USER_ID",
 		},
 		{
 			name:        "invalid user format",
 			contentType: "application/json",
-			body:        `{"userId":"usr_1","movieId":"507f1f77bcf86cd799439011","rating":4}`,
+			body:        `{"user_id":"usr_1","movie_id":"507f1f77bcf86cd799439011","rating":4}`,
 			wantCode:    "INVALID_USER_ID",
 		},
 		{
 			name:        "user wrong type",
 			contentType: "application/json",
-			body:        `{"userId":1,"movieId":"507f1f77bcf86cd799439011","rating":4}`,
+			body:        `{"user_id":1,"movie_id":"507f1f77bcf86cd799439011","rating":4}`,
 			wantCode:    "INVALID_USER_ID",
 		},
 		{
 			name:        "missing movie",
 			contentType: "application/json",
-			body:        `{"userId":"usr_0001","rating":4}`,
+			body:        `{"user_id":"usr_0001","rating":4}`,
 			wantCode:    "INVALID_MOVIE_ID",
 		},
 		{
 			name:        "invalid movie format",
 			contentType: "application/json",
-			body:        `{"userId":"usr_0001","movieId":"abc","rating":4}`,
+			body:        `{"user_id":"usr_0001","movie_id":"abc","rating":4}`,
 			wantCode:    "INVALID_MOVIE_ID",
 		},
 		{
 			name:        "movie wrong type",
 			contentType: "application/json",
-			body:        `{"userId":"usr_0001","movieId":1,"rating":4}`,
+			body:        `{"user_id":"usr_0001","movie_id":1,"rating":4}`,
 			wantCode:    "INVALID_MOVIE_ID",
 		},
 		{
 			name:        "missing rating",
 			contentType: "application/json",
-			body:        `{"userId":"usr_0001","movieId":"507f1f77bcf86cd799439011"}`,
+			body:        `{"user_id":"usr_0001","movie_id":"507f1f77bcf86cd799439011"}`,
 			wantCode:    "INVALID_RATING",
 		},
 		{
 			name:        "rating zero",
 			contentType: "application/json",
-			body:        `{"userId":"usr_0001","movieId":"507f1f77bcf86cd799439011","rating":0}`,
+			body:        `{"user_id":"usr_0001","movie_id":"507f1f77bcf86cd799439011","rating":0}`,
 			wantCode:    "INVALID_RATING",
 		},
 		{
 			name:        "rating six",
 			contentType: "application/json",
-			body:        `{"userId":"usr_0001","movieId":"507f1f77bcf86cd799439011","rating":6}`,
+			body:        `{"user_id":"usr_0001","movie_id":"507f1f77bcf86cd799439011","rating":6}`,
 			wantCode:    "INVALID_RATING",
 		},
 		{
 			name:        "rating string",
 			contentType: "application/json",
-			body:        `{"userId":"usr_0001","movieId":"507f1f77bcf86cd799439011","rating":"4"}`,
+			body:        `{"user_id":"usr_0001","movie_id":"507f1f77bcf86cd799439011","rating":"4"}`,
 			wantCode:    "INVALID_RATING",
 		},
 		{
 			name:        "rating decimal",
 			contentType: "application/json",
-			body:        `{"userId":"usr_0001","movieId":"507f1f77bcf86cd799439011","rating":4.5}`,
+			body:        `{"user_id":"usr_0001","movie_id":"507f1f77bcf86cd799439011","rating":4.5}`,
 			wantCode:    "INVALID_RATING",
 		},
 		{
 			name:        "rating boolean",
 			contentType: "application/json",
-			body:        `{"userId":"usr_0001","movieId":"507f1f77bcf86cd799439011","rating":true}`,
+			body:        `{"user_id":"usr_0001","movie_id":"507f1f77bcf86cd799439011","rating":true}`,
 			wantCode:    "INVALID_RATING",
 		},
 		{
 			name:        "rating null",
 			contentType: "application/json",
-			body:        `{"userId":"usr_0001","movieId":"507f1f77bcf86cd799439011","rating":null}`,
+			body:        `{"user_id":"usr_0001","movie_id":"507f1f77bcf86cd799439011","rating":null}`,
 			wantCode:    "INVALID_RATING",
 		},
 		{
 			name:        "comment wrong type",
 			contentType: "application/json",
-			body:        `{"userId":"usr_0001","movieId":"507f1f77bcf86cd799439011","rating":4,"comment":5}`,
+			body:        `{"user_id":"usr_0001","movie_id":"507f1f77bcf86cd799439011","rating":4,"comment":5}`,
 			wantCode:    "INVALID_COMMENT",
 		},
 		{
 			name:        "comment too long",
 			contentType: "application/json",
-			body:        `{"userId":"usr_0001","movieId":"507f1f77bcf86cd799439011","rating":4,"comment":"` + longComment + `"}`,
+			body:        `{"user_id":"usr_0001","movie_id":"507f1f77bcf86cd799439011","rating":4,"comment":"` + longComment + `"}`,
 			wantCode:    "INVALID_COMMENT",
 		},
 	}
@@ -368,7 +426,7 @@ func TestInteractionLocalUserOutOfRange(t *testing.T) {
 		directory:   users.NewLocalDirectory(1, 2000),
 	})
 
-	body := `{"userId":"usr_2001","movieId":"507f1f77bcf86cd799439011","rating":4}`
+	body := `{"user_id":"usr_2001","movie_id":"507f1f77bcf86cd799439011","rating":4}`
 	response := doRequest(t, f.handler, http.MethodPost, "/internal/interactions", "application/json", body)
 	if response.Code != http.StatusBadRequest {
 		t.Fatalf("status = %d, want 400; body=%s", response.Code, response.Body.String())

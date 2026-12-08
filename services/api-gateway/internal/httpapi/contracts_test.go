@@ -188,7 +188,7 @@ func TestFrontendAPIContracts(t *testing.T) {
 			target:     "/api/interactions",
 			body:       `{"movie_id":"` + movieID + `","user_id":"usr_0001","rating":5,"comment":"Obra maestra"}`,
 			wantStatus: http.StatusAccepted,
-			wantKeys:   []string{"interactionId", "status", "movieId", "userId", "rating", "queuedAt"},
+			wantKeys:   []string{"interactionId", "status", "movieId", "userId", "rating", "comment", "queuedAt"},
 		},
 		{
 			name:       "GET /api/audit/summary",

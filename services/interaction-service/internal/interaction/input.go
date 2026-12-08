@@ -43,14 +43,14 @@ func Validate(input *Input) *ValidationError {
 	if !userIDPattern.MatchString(input.UserID) {
 		return &ValidationError{
 			Code:    CodeInvalidUserID,
-			Message: "userId must match usr_XXXX",
+			Message: "user_id must match usr_XXXX",
 		}
 	}
 
 	if !movieIDPattern.MatchString(input.MovieID) {
 		return &ValidationError{
 			Code:    CodeInvalidMovieID,
-			Message: "movieId must be a 24-character hexadecimal ObjectId",
+			Message: "movie_id must be a 24-character hexadecimal ObjectId",
 		}
 	}
 
