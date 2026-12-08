@@ -38,21 +38,59 @@ Toda comunicación desde el frontend pasa por el `api-gateway` bajo el prefijo `
 
 - **Códigos de error estándar:** `400` (entrada inválida), `404` (recurso inexistente), `409` (conflicto), `423` (funcionalidad bloqueada por estado del sistema), `503` (servicio no disponible).
 
+### Contrato de `POST /api/interactions`
+
+El `api-gateway` valida y normaliza el cuerpo en el borde y lo reenvía sin cambios a `POST /internal/interactions`. El request usa snake_case:
+
+```json
+{
+  "movie_id": "507f1f77bcf86cd799439011",
+  "user_id": "usr_0001",
+  "rating": 4,
+  "comment": "Muy buena película"
+}
+```
+
+| Campo | Tipo | Regla |
+|---|---|---|
+| `movie_id` | string | Obligatorio. ObjectId de 24 caracteres hexadecimales. |
+| `user_id` | string | Obligatorio. Identidad `usr_XXXX` entre `usr_0001` y `usr_2000`. |
+| `rating` | entero | Obligatorio. Entre 1 y 5. |
+| `comment` | string | Opcional. Se aplica `trim`; máximo 2000 caracteres. |
+
+La respuesta `202 Accepted` usa camelCase, conservando el contrato que consume el frontend:
+
+```json
+{
+  "interactionId": "int_01930b1e-...",
+  "status": "queued",
+  "movieId": "507f1f77bcf86cd799439011",
+  "userId": "usr_0001",
+  "rating": 4,
+  "comment": "Muy buena película",
+  "queuedAt": "2026-12-03T12:34:56Z"
+}
+```
+
+`status` es siempre `queued`; los campos `movieId`, `userId`, `rating` y `comment` reflejan la interacción normalizada (`comment` es `""` cuando no se envió); `queuedAt` es el instante UTC de recepción con precisión de segundos y coincide con `occurredAt` del evento.
+
 ---
 
 ## 2. Contratos de Eventos (RabbitMQ)
 
-Se utiliza el exchange **`starflix.events`** (tipo `topic`, durable) con colas durables:
+Se utiliza el exchange **`starflix.events`** (tipo `topic`, durable) con exactamente tres colas durables:
 
-| Cola | Origen / Trigger | Productor | Consumidor |
-|---|---|---|---|
-| `interactions` | Routing key `interaction.created` | `interaction-service` | `interaction-worker` |
-| `catalog.cleaned` | Fin de curación del catálogo | `cleaning-service` | `recommendation-service`, `api-gateway` |
-| `recommendations.ready` | Recomendador operativo | `recommendation-service` | `api-gateway` |
+| Cola | Routing key | Productor | Consumidor | Uso |
+|---|---|---|---|---|
+| `interactions` | `interaction.created` | `interaction-service` | `interaction-worker` | Ingesta de una interacción validada. |
+| `catalog.cleaned` | `catalog.cleaned` | `cleaning-service` | `recommendation-service`, `api-gateway` | Fin de la curación del catálogo. |
+| `recommendations.ready` | `recommendations.ready` | `recommendation-service` | `api-gateway` | Recomendador operativo. |
+
+**Topología:** el `interaction-service` declara únicamente el exchange; `interaction-worker` declara y enlaza la cola `interactions` con la routing key `interaction.created`. Mientras la cola no exista o no esté enlazada (arranque en frío), la publicación `mandatory` es retornada por el broker y el servicio responde `503 QUEUE_UNAVAILABLE` hasta completar la topología.
 
 ### Formato del mensaje
-- Mensajes persistentes (`delivery_mode=2`) con `messageId` para idempotencia.
-- Sobre JSON versionado:
+- Mensajes persistentes (`delivery_mode=2`), `Content-Type: application/json` y `messageId` para idempotencia.
+- Sobre JSON versionado; `type` coincide con la routing key del evento y `version` es `1`:
 
 ```json
 {
@@ -63,12 +101,53 @@ Se utiliza el exchange **`starflix.events`** (tipo `topic`, durable) con colas d
 }
 ```
 
+### Payloads y `messageId` por evento
+
+#### `interaction.created`
+- `messageId`: `interaction_id`.
+- `payload`:
+
+| Campo | Tipo | Descripción |
+|---|---|---|
+| `interaction_id` | string | Identificador `int_<uuid>` generado por el servicio. |
+| `user_id` | string | Identidad `usr_XXXX`. |
+| `movie_id` | string | ObjectId de la película. |
+| `rating` | entero | Calificación de 1 a 5. |
+| `comment` | string \| null | Reseña opcional (`trim`, máximo 2000 caracteres). |
+| `created_at` | string ISO-8601 | Momento de recepción. |
+
+#### `catalog.cleaned`
+Completar al implementar el catálogo.
+<!--
+- `messageId`: `catalog.cleaned:<data_version>`.
+- `payload`:
+
+| Campo | Tipo | Descripción |
+|---|---|---|
+| `data_version` | string | Versión del catálogo saneado. |
+| `finished_at` | string ISO-8601 | Momento en que finalizó la curación. |
+-->
+#### `recommendations.ready`
+Completar al implementar el recomendador.
+<!--
+- `messageId`: `recommendations.ready:<recommendation_version>`.
+- `payload`:
+
+| Campo | Tipo | Descripción |
+|---|---|---|
+| `data_version` | string | Versión del catálogo sobre la que se indexó. |
+| `recommendation_version` | string | Versión del índice de recomendaciones. |
+| `indexed_at` | string ISO-8601 | Momento en que finalizó la indexación inicial. |
+-->
+
 ---
 
 ## 3. Semántica de Ingesta Asincrónica
 
-- `interaction-service` valida rango y formato de la valoración/reseña, verifica la existencia de película y usuario, publica en RabbitMQ con *publisher confirms* y responde `202 Accepted` con un `interactionId`.
+- `interaction-service` valida rango y formato de la valoración/reseña, valida que `user_id` pertenezca al conjunto fijo `usr_0001`–`usr_2000` (validación local) y que la película exista en `catalog-service`; publica en RabbitMQ con *publisher confirms* y responde `202 Accepted` con el comprobante de la interacción encolada (`interactionId`, `status`, `movieId`, `userId`, `rating`, `comment`, `queuedAt`). Cualquier identidad inválida —malformada o fuera del conjunto— se rechaza con `400`.
+- Mientras el catálogo no esté curado, el `interaction-service` responde `423 SYSTEM_NOT_READY`; el `api-gateway` solo retransmite esa respuesta.
 - `interaction-worker` consume con `ack` manual y persiste la reseña mediante `upsert` por `(user_id, movie_id)` a través de `Repository` (garantizando idempotencia ante reentregas).
+- Ante fallas transitorias, el Worker reintenta con backoff (`nack` con `requeue`) sin confirmar el mensaje. La cola `interactions` no usa *dead-letter exchange* ni cola de descarte.
 
 ---
 

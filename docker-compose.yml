@@ -113,6 +113,30 @@ services:
       retries: 5
       start_period: 15s
 
+  interaction-service:
+    build:
+      context: ./services/interaction-service
+    restart: unless-stopped
+    environment:
+      PORT: "3003"
+      RABBITMQ_URL: "amqp://${RABBITMQ_DEFAULT_USER:-starflix}:${RABBITMQ_DEFAULT_PASS:-starflix}@rabbitmq:5672/"
+      CATALOG_SERVICE_URL: "http://catalog-service:3001"
+      CATALOG_TIMEOUT_MS: "${CATALOG_TIMEOUT_MS:-2000}"
+      PUBLISH_CONFIRM_TIMEOUT_MS: "${PUBLISH_CONFIRM_TIMEOUT_MS:-3000}"
+      SHUTDOWN_TIMEOUT_MS: "${SHUTDOWN_TIMEOUT_MS:-10000}"
+      LOG_LEVEL: "${LOG_LEVEL:-info}"
+    depends_on:
+      rabbitmq:
+        condition: service_healthy
+    networks:
+      - backend_net
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:3003/health"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+      start_period: 10s
+
 networks:
   frontend_net:
     name: frontend_net

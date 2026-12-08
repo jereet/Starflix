@@ -37,8 +37,7 @@ Referencia:
 
 ### RF-06. Gestión asincrónica de interacciones
 Frontend → API Gateway → Interaction Service → RabbitMQ  
-Interaction Worker → RabbitMQ  
-       → Repository → MongoDB(Reviews)
+       → Interaction Worker → Repository → MongoDB(Reviews)
 
 Referencia:
 * Publicación de una interacción.

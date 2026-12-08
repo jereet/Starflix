@@ -2,7 +2,7 @@
 
 ## Generales
 
-Recibir votos y reseñas en una sola acción y persistirlos de forma asincrónica a través de RabbitMQ (cola `interactions`), absorbiendo ráfagas sin bloquear al usuario ni escribir directamente en la base de datos desde el cliente.
+Recibir votos y reseñas en una sola acción y persistirlos de forma asincrónica a través de RabbitMQ (exchange `starflix.events`, routing key `interaction.created`, cola `interactions`), absorbiendo ráfagas sin bloquear al usuario ni escribir directamente en la base de datos desde el cliente.
 
 ## Requerimientos
 
@@ -21,11 +21,11 @@ El frontend DEBE permitir calificar una película de 1 a 5 estrellas y escribir 
 
 ### Requerimiento: Publicación asincrónica en RabbitMQ
 
-El Interaction Service DEBE publicar cada interacción válida como un mensaje persistente en la cola `interactions` de RabbitMQ y responder al cliente sin escribir directamente en `Repository`.
+El Interaction Service DEBE publicar cada interacción válida como un mensaje persistente en el exchange `starflix.events` con routing key `interaction.created`, para que `interaction-worker` la consuma desde la cola `interactions`, y responder al cliente sin escribir directamente en `Repository`. El `interaction-service` declara únicamente el exchange; `interaction-worker` declara y enlaza la cola.
 
 #### Escenario: Ráfaga de interacciones
 - **CUANDO** llegan muchas interacciones en un período corto
-- **ENTONCES** el servicio las publica en la cola y responde a cada solicitud de forma rápida
+- **ENTONCES** el servicio las publica en el exchange y responde a cada solicitud de forma rápida
 - **Y** el frontend no queda bloqueado esperando la escritura en la base
 
 #### Escenario: Confirmación de encolado
@@ -61,16 +61,22 @@ El sistema DEBE evitar que un mismo usuario acumule votos duplicados sobre la mi
 
 ### Requerimiento: Validación de interacciones
 
-El sistema DEBE rechazar interacciones con calificaciones fuera del rango 1 a 5, usuarios inexistentes o películas inexistentes, sin publicarlas en la cola.
+El sistema DEBE rechazar interacciones con calificaciones fuera del rango 1 a 5, usuarios inválidos o películas inexistentes, sin publicarlas en el exchange.
 
 #### Escenario: Calificación inválida
 - **CUANDO** llega una interacción con calificación 0 o 6
-- **ENTONCES** el sistema responde con un error `400` de solicitud inválida
+- **ENTONCES** el sistema responde `400 INVALID_RATING`
+- **Y** no se publica ningún mensaje
+
+#### Escenario: Usuario inválido
+- **CUANDO** llega una interacción con un `user_id` malformado (`""`, `usr_1`, `usr_abcd`, `user_0001`) o fuera del conjunto `usr_0001`–`usr_2000` (`usr_0000`, `usr_2001`)
+- **ENTONCES** el sistema responde `400` con el código `INVALID_USER_ID` (malformado) o `USER_NOT_FOUND` (bien formado pero fuera del conjunto)
 - **Y** no se publica ningún mensaje
 
 #### Escenario: Película inexistente
-- **CUANDO** llega una interacción para una película que no existe
-- **ENTONCES** el sistema la rechaza y no la persiste
+- **CUANDO** llega una interacción para una película que no existe en `catalog-service`
+- **ENTONCES** el sistema responde `404 MOVIE_NOT_FOUND`
+- **Y** no se publica ningún mensaje
 
 ### Requerimiento: Resiliencia ante fallas transitorias
 
@@ -78,15 +84,18 @@ Si la persistencia falla por una causa transitoria, el Interaction Worker NO DEB
 
 #### Escenario: Persistencia temporalmente no disponible
 - **CUANDO** el Worker no puede escribir a través de `Repository`
-- **ENTONCES** reintenta el mensaje según la política configurada sin confirmar el `ack` prematuramente
+- **ENTONCES** reintenta el mensaje con backoff (`nack` con `requeue`) sin confirmar el `ack` prematuramente
+- **Y** la cola `interactions` no tiene *dead-letter exchange* ni cola de descarte: el mensaje se reintenta hasta persistirse
 
 ### Requerimiento: Pausa durante la curación
 
 Mientras el catálogo no esté saneado, el sistema DEBE rechazar o pausar la emisión de nuevas interacciones (`423`) e informar el motivo.
 
+El `interaction-service` detecta la curación en curso a partir de la marca que devuelve `catalog-service` en la consulta de la película y responde `423 SYSTEM_NOT_READY`; el `api-gateway` se limita a retransmitir esa respuesta al frontend.
+
 #### Escenario: Intento de voto durante el arranque en frío
 - **CUANDO** el usuario intenta enviar un voto antes de que la curación finalice
-- **ENTONCES** el sistema rechaza la interacción indicando que aún no está disponible
+- **ENTONCES** el `interaction-service` responde `423 SYSTEM_NOT_READY` y el Gateway la retransmite
 - **Y** el frontend muestra que la emisión de reseñas está temporalmente deshabilitada
 
 #### Escenario: Reanudación tras la curación
@@ -97,7 +106,7 @@ Mientras el catálogo no esté saneado, el sistema DEBE rechazar o pausar la emi
 
 ## Referencias
 
-- Ver [contratos.md](../arquitectura/contratos.md) para detalles sobre `POST /api/interactions`, la cola `interactions` en RabbitMQ y la semántica de ingesta asincrónica.
+- Ver [contratos.md](../arquitectura/contratos.md) para detalles sobre `POST /api/interactions`, la cola `interactions`, el payload de `interaction.created` y la semántica de ingesta asincrónica.
 - Ver [componentes.md](../arquitectura/componentes.md) para detalles sobre `Interaction Service`, `Interaction Worker` y `Repository`.
 - Ver [modelo-datos.md](../datos/modelo-datos.md) para detalles sobre la colección `reviews` y el índice único `(user_id, movie_id)`.
 - Ver [ciclo-vida.md](ciclo-vida.md) para detalles sobre la pausa de interacciones durante la curación.
