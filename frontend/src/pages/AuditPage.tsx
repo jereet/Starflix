@@ -18,9 +18,12 @@ import {
 import {
   AUDIT_ANOMALY_LABELS,
   AUDIT_ANOMALY_META,
+  AUDIT_ENTRY_STATUS_LABELS,
+  AUDIT_STATUS_LABELS,
+  AUDIT_STATUS_ORDER,
   createEmptyAuditCounts,
 } from '../constants/audit'
-import type { AuditAnomalyType, AuditEntry } from '../types/audit'
+import type { AuditAnomalyType, AuditEntry, AuditStatusCounts } from '../types/audit'
 import { Chip } from '../components/ui/Chip'
 import { EmptyState } from '../components/ui/EmptyState'
 import { ErrorState } from '../components/ui/ErrorState'
@@ -74,6 +77,18 @@ function formatAuditTimestamp(iso: string): string {
     hour: '2-digit',
     minute: '2-digit',
   }).format(parsed)
+}
+
+/**
+ * Desglose "N corregidas · M eliminadas" de un tipo. Solo se muestra cuando el tipo mezcla
+ * acciones (por ejemplo, fechas corregidas y reseñas eliminadas por fecha inválida).
+ */
+function formatStatusBreakdown(statuses: AuditStatusCounts | undefined): string | null {
+  if (!statuses) return null
+  const parts = AUDIT_STATUS_ORDER.filter((status) => (statuses[status] ?? 0) > 0).map(
+    (status) => `${statuses[status]} ${AUDIT_STATUS_LABELS[status]}`,
+  )
+  return parts.length > 1 ? parts.join(' · ') : null
 }
 
 const LlmDetailBlock: React.FC<{ entry: AuditEntry }> = ({ entry }) => {
@@ -183,6 +198,7 @@ export const AuditPage: React.FC = () => {
 
   const summary = summaryQuery.data
   const counts = summary?.byType ?? createEmptyAuditCounts()
+  const statusCounts = summary?.byTypeAndStatus ?? {}
   const totalSummaryRecords = summary?.totalRecords ?? 0
   const curationStatus = summary?.curationStatus ?? 'pending'
   const entries = entriesQuery.data?.items ?? []
@@ -303,6 +319,7 @@ export const AuditPage: React.FC = () => {
 
             {AUDIT_ANOMALY_META.map((meta) => {
               const count = counts[meta.type] ?? 0
+              const breakdown = formatStatusBreakdown(statusCounts[meta.type])
               const isSelected = activeType === meta.type
               return (
                 <button
@@ -322,6 +339,11 @@ export const AuditPage: React.FC = () => {
                   <p className="text-2xl font-bold text-starflix-accent tabular-nums mt-2">
                     {count}
                   </p>
+                  {breakdown && (
+                    <p className="font-metadata text-xs text-starflix-text-secondary tabular-nums mt-1">
+                      {breakdown}
+                    </p>
+                  )}
                 </button>
               )
             })}
@@ -444,7 +466,10 @@ export const AuditPage: React.FC = () => {
                         <span className="inline-flex items-center px-2.5 py-1 rounded-full bg-starflix-bg border border-starflix-border text-xs font-semibold text-starflix-text">
                           {AUDIT_ANOMALY_LABELS[entry.anomalyType]}
                         </span>
-                        <p className="font-metadata text-xs text-starflix-text-secondary mt-2 tabular-nums">
+                        <p className="text-xs text-starflix-text-secondary mt-2">
+                          Acción: {AUDIT_ENTRY_STATUS_LABELS[entry.status] ?? entry.status}
+                        </p>
+                        <p className="font-metadata text-xs text-starflix-text-secondary mt-1 tabular-nums">
                           {formatAuditTimestamp(entry.createdAt)}
                         </p>
                       </td>
@@ -504,6 +529,9 @@ export const AuditPage: React.FC = () => {
                     </p>
                     <p className="font-mono text-xs text-starflix-text-secondary break-all">
                       {entry.collection} · {entry.field} · {entry.documentId}
+                    </p>
+                    <p className="text-xs text-starflix-text-secondary">
+                      Acción: {AUDIT_ENTRY_STATUS_LABELS[entry.status] ?? entry.status}
                     </p>
                   </div>
 

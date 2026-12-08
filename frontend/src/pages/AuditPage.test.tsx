@@ -162,6 +162,50 @@ describe('AuditPage', () => {
     ).toBeInTheDocument()
   })
 
+  it('separates corrected and removed records for mixed anomaly types', async () => {
+    vi.spyOn(auditApi, 'fetchAuditSummary').mockResolvedValueOnce({
+      runId: 'run_mix_001',
+      curationStatus: 'done',
+      totalRecords: 1458,
+      byType: {
+        ...createEmptyAuditCounts(),
+        invalid_date: 910,
+        invalid_review_user: 444,
+        spam_review: 104,
+      },
+      byTypeAndStatus: {
+        invalid_date: { fixed: 850, removed: 60 },
+        invalid_review_user: { removed: 444 },
+        spam_review: { removed: 104 },
+      },
+      updatedAt: '2026-12-04T15:00:00Z',
+    })
+
+    renderAuditPage()
+
+    const dateCard = await screen.findByRole('button', { name: /reseñas con fecha inválida/i })
+    expect(within(dateCard).getByText('910')).toBeInTheDocument()
+    expect(within(dateCard).getByText('850 corregidas · 60 eliminadas')).toBeInTheDocument()
+
+    const userCard = screen.getByRole('button', { name: /reseñas con usuario inválido eliminadas/i })
+    expect(within(userCard).getByText('444')).toBeInTheDocument()
+    expect(within(userCard).queryByText(/^\d+ eliminadas/)).not.toBeInTheDocument()
+
+    const filterGroup = screen.getByRole('group', {
+      name: /filtrar auditoría por tipo de anomalía/i,
+    })
+    expect(within(filterGroup).getByRole('button', { name: 'Usuario inválido' })).toBeInTheDocument()
+    expect(within(filterGroup).getByRole('button', { name: 'Calificaciones' })).toBeInTheDocument()
+    expect(within(filterGroup).getByRole('button', { name: 'Reasignadas' })).toBeInTheDocument()
+  })
+
+  it('shows the action applied to each record', async () => {
+    renderAuditPage()
+    const table = await screen.findByRole('table')
+    expect(within(table).getAllByText(/acción: inferido/i).length).toBeGreaterThanOrEqual(1)
+    expect(within(table).getAllByText(/acción: en cuarentena/i).length).toBeGreaterThanOrEqual(1)
+  })
+
   it('keeps /audit hidden from public header and footer navigation', async () => {
     renderAuditPage()
     await screen.findByRole('table')
