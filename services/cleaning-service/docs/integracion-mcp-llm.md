@@ -45,6 +45,26 @@ sequenceDiagram
     M-->>C: applied_fixes, rejected
 ```
 
+## Fase 5b. Inferencia de calificaciones en `reviews`
+
+Llegan a esta fase las reseñas sobrevivientes con `rating: null`: las ~900 originales más las que la fase 3 anuló por estar fuera de `1..5`.
+
+1. **Lectura:** `get_unrated_reviews_batch` entrega páginas por cursor (`MCP_BATCH_SIZE`, 25 por defecto) con `{id, movie_title, comment}`.
+2. **Caché por comentario normalizado** (`trim`, espacios colapsados y minúsculas): cada texto único se le pregunta al modelo una sola vez por corrida. Los textos repetidos dentro de una página o ya vistos en páginas anteriores reutilizan la decisión.
+3. **Inferencia:** los textos pendientes van en micro-lotes de `LLM_BATCH_SIZE` (10 por defecto). El JSON Schema exige `{id, action, rating, confidence, justification}`, con `action` en `infer_rating | remove_review` y `rating` entero `1..5` o `null`.
+4. **Validación por ítem** (`parse_decision`):
+   - Se acepta `infer_rating` solo con un entero `1..5` (se rechazan booleanos, decimales y valores fuera de rango) y `remove_review` sin rating.
+   - Los ítems inválidos o ausentes en la respuesta se reintentan hasta `LLM_MAX_RETRIES` veces.
+   - Agotados los reintentos, la reseña se elimina, como exige la spec, con la justificación "El modelo no devolvió una calificación válida tras N intentos".
+5. **Escritura:** `apply_review_inferences` aplica cada página.
+   - Las inferencias quedan auditadas como `llm_rating_inference` / `inferred`, con modelo, justificación, confianza y comentario original.
+   - Las bajas por falta de opinión evaluable quedan como `llm_rating_inference` / `removed`.
+   - La herramienta rechaza (`already_rated`) cualquier intento de pisar un rating válido existente.
+
+**Doble registro (D10):** las reseñas cuyo rating original era inválido (por ejemplo, `999`) ya tienen una entrada `spam_review` de la fase 3 con el valor original. La entrada de esta fase registra la transición `null → rating inferido`.
+
+**Rendimiento en CPU:** con `qwen2.5:1.5b`, las ~2.100 reseñas se resuelven con ~840 textos únicos, es decir, ~85 llamadas de 10 ítems.
+
 ---
 
 ## Referencias
