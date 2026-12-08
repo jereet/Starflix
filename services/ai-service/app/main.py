@@ -11,11 +11,13 @@ from fastapi import FastAPI, Request, Response
 from app.api.chat import router as chat_router
 from app.api.health import HealthChecker
 from app.api.health import router as health_router
+from app.api.translate import router as translate_router
 from app.clients.repository_cache import TranslationCacheClient, build_cache_client
 from app.config import Settings, get_settings
 from app.errors import register_exception_handlers
 from app.llm import TranslationProvider, build_translation_provider
 from app.logging_config import configure_logging
+from app.services.translation_service import TranslationService
 
 logger = logging.getLogger(__name__)
 
@@ -31,6 +33,7 @@ def create_app(
     *,
     cache_client: TranslationCacheClient | None = None,
     translation_provider: TranslationProvider | None = None,
+    translation_service: TranslationService | None = None,
     repository_health_check: HealthChecker | None = None,
 ) -> FastAPI:
     """Construye la aplicación FastAPI con configuración y dependencias inyectables."""
@@ -43,11 +46,18 @@ def create_app(
     owns_provider = translation_provider is None
     resolved_provider = translation_provider or build_translation_provider(resolved_settings)
 
+    resolved_service = translation_service or TranslationService(
+        resolved_settings,
+        resolved_cache_client,
+        resolved_provider,
+    )
+
     @asynccontextmanager
     async def lifespan(application: FastAPI) -> AsyncIterator[None]:
         application.state.settings = resolved_settings
         application.state.cache_client = resolved_cache_client
         application.state.translation_provider = resolved_provider
+        application.state.translation_service = resolved_service
         application.state.repository_health_check = repository_health_check
         closeables: list[AsyncCloseable] = []
         if owns_cache_client:
@@ -87,6 +97,7 @@ def create_app(
     application.state.settings = resolved_settings
     application.state.cache_client = resolved_cache_client
     application.state.translation_provider = resolved_provider
+    application.state.translation_service = resolved_service
     application.state.repository_health_check = repository_health_check
 
     @application.middleware("http")
@@ -103,6 +114,7 @@ def create_app(
 
     register_exception_handlers(application)
     application.include_router(health_router)
+    application.include_router(translate_router)
     application.include_router(chat_router)
 
     return application
