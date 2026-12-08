@@ -60,6 +60,37 @@ services:
       retries: 5
       start_period: 15s
 
+  api-gateway:
+    build: ./services/api-gateway
+    restart: unless-stopped
+    environment:
+      HOST: "0.0.0.0"
+      PORT: "8000"
+      LOG_LEVEL: "${API_GATEWAY_LOG_LEVEL:-info}"
+      SHUTDOWN_TIMEOUT_MS: "${API_GATEWAY_SHUTDOWN_TIMEOUT_MS:-10000}"
+      CATALOG_SERVICE_URL: "${CATALOG_SERVICE_URL:-http://catalog-service:3001}"
+      RECOMMENDATION_SERVICE_URL: "${RECOMMENDATION_SERVICE_URL:-http://recommendation-service:3002}"
+      INTERACTION_SERVICE_URL: "${INTERACTION_SERVICE_URL:-http://interaction-service:3003}"
+      CLEANING_SERVICE_URL: "${CLEANING_SERVICE_URL:-http://cleaning-service:3004}"
+      AI_SERVICE_URL: "${AI_SERVICE_URL:-http://ai-service:3005}"
+      DEFAULT_UPSTREAM_TIMEOUT_MS: "${DEFAULT_UPSTREAM_TIMEOUT_MS:-5000}"
+      AI_UPSTREAM_TIMEOUT_MS: "${AI_UPSTREAM_TIMEOUT_MS:-30000}"
+      RABBITMQ_MODE: "amqp"
+      RABBITMQ_URL: "amqp://${RABBITMQ_DEFAULT_USER:-starflix}:${RABBITMQ_DEFAULT_PASS:-starflix}@rabbitmq:5672/"
+      RABBITMQ_EXCHANGE: "${RABBITMQ_EXCHANGE:-starflix.events}"
+      RABBITMQ_RECONNECT_MS: "${RABBITMQ_RECONNECT_MS:-3000}"
+    depends_on:
+      rabbitmq:
+        condition: service_healthy
+    networks:
+      - frontend_net
+      - backend_net
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:8000/health >/dev/null || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
   catalog-service:
     build: ./services/catalog-service
     restart: unless-stopped
@@ -83,8 +114,6 @@ services:
       start_period: 15s
 
 networks:
-  # Reservada para frontend y api-gateway (T6/T7). Docker la crea cuando
-  # el primer servicio se conecta; por eso no aparece en `compose config`.
   frontend_net:
     name: frontend_net
   backend_net:

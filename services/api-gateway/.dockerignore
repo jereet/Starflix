@@ -1,0 +1,10 @@
+.git
+.gitignore
+*.exe
+*.test
+*.out
+coverage.*
+*task.md
+*tasks.md
+docs/
+README.md
