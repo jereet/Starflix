@@ -97,6 +97,7 @@ def build_mmr_diversity_post_ranker(
 
         max_sim_to_selected = np.zeros(m_count, dtype=np.float32)
         selected_mask = np.zeros(m_count, dtype=bool)
+        cap_blocked = np.zeros(m_count, dtype=bool)
         dir_counts: dict[str, int] = {}
         fran_counts: dict[str, int] = {}
         chosen: list[int] = []
@@ -108,37 +109,34 @@ def build_mmr_diversity_post_ranker(
             mmr_scores = lam * rel - (1.0 - lam) * max_sim_to_selected
             mmr_scores[selected_mask] = -np.inf
 
-            cap_eligible = np.ones(m_count, dtype=bool)
-            cap_eligible[selected_mask] = False
-            for pos in range(m_count):
-                if selected_mask[pos]:
-                    continue
-                d_key = cand_dirs[pos]
-                if d_key and dir_counts.get(d_key, 0) >= max_dir:
-                    cap_eligible[pos] = False
-                    continue
-                f_key = cand_frans[pos]
-                if f_key and fran_counts.get(f_key, 0) >= max_fran:
-                    cap_eligible[pos] = False
-
-            if np.any(cap_eligible):
-                masked_scores = np.where(cap_eligible, mmr_scores, -np.inf)
-                best_pos = int(np.argmax(masked_scores))
-            else:
+            eligible_scores = np.where(~cap_blocked, mmr_scores, -np.inf)
+            best_pos = int(np.argmax(eligible_scores))
+            if not np.isfinite(eligible_scores[best_pos]):
                 best_pos = int(np.argmax(mmr_scores))
 
             if not np.isfinite(mmr_scores[best_pos]):
                 break
 
             selected_mask[best_pos] = True
+            cap_blocked[best_pos] = True
             chosen.append(int(candidate_indices[best_pos]))
 
             d_key = cand_dirs[best_pos]
             if d_key:
-                dir_counts[d_key] = dir_counts.get(d_key, 0) + 1
+                new_d = dir_counts.get(d_key, 0) + 1
+                dir_counts[d_key] = new_d
+                if new_d >= max_dir:
+                    for pos, dk in enumerate(cand_dirs):
+                        if dk == d_key:
+                            cap_blocked[pos] = True
             f_key = cand_frans[best_pos]
             if f_key:
-                fran_counts[f_key] = fran_counts.get(f_key, 0) + 1
+                new_f = fran_counts.get(f_key, 0) + 1
+                fran_counts[f_key] = new_f
+                if new_f >= max_fran:
+                    for pos, fk in enumerate(cand_frans):
+                        if fk == f_key:
+                            cap_blocked[pos] = True
 
             np.maximum(max_sim_to_selected, cand_sim[best_pos], out=max_sim_to_selected)
 
