@@ -120,7 +120,7 @@ services:
     environment:
       PORT: "3003"
       RABBITMQ_URL: "amqp://${RABBITMQ_DEFAULT_USER:-starflix}:${RABBITMQ_DEFAULT_PASS:-starflix}@rabbitmq:5672/"
-      CATALOG_SERVICE_URL: "http://catalog-service:8000"
+      CATALOG_SERVICE_URL: "http://catalog-service:3001"
       CATALOG_TIMEOUT_MS: "${CATALOG_TIMEOUT_MS:-2000}"
       PUBLISH_CONFIRM_TIMEOUT_MS: "${PUBLISH_CONFIRM_TIMEOUT_MS:-3000}"
       SHUTDOWN_TIMEOUT_MS: "${SHUTDOWN_TIMEOUT_MS:-10000}"
