@@ -190,7 +190,7 @@ go test ./...
 
 # Ejecución local
 RABBITMQ_URL=amqp://starflix:starflix@localhost:5672/ \
-CATALOG_SERVICE_URL=http://localhost:8000 \
+CATALOG_SERVICE_URL=http://localhost:3001 \
 go run ./cmd/interaction-service
 ```
 
