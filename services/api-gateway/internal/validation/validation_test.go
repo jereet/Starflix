@@ -129,6 +129,9 @@ func TestValidateAuditType(t *testing.T) {
 		"invalid_imdb_rating",
 		"title_whitespace",
 		"spam_review",
+		"invalid_review_user",
+		"invalid_review_rating",
+		"duplicate_movie_review",
 		"invalid_date",
 		"orphan_review",
 		"duplicate_vote",
@@ -141,7 +144,7 @@ func TestValidateAuditType(t *testing.T) {
 		}
 	}
 
-	for _, invalid := range []string{"unknown_anomaly", "SPAM_REVIEW", "drop_table"} {
+	for _, invalid := range []string{"unknown_anomaly", "SPAM_REVIEW", "drop_table", "reassigned_review"} {
 		assertValidationError(t, ValidateAuditType(invalid))
 	}
 }

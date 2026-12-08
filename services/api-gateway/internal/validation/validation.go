@@ -37,17 +37,20 @@ func newErr(msg string) error {
 }
 
 var validAuditAnomalyTypes = map[string]struct{}{
-	"duplicate_movie":      {},
-	"invalid_year":         {},
-	"invalid_runtime":      {},
-	"invalid_genres":       {},
-	"invalid_imdb_rating":  {},
-	"title_whitespace":     {},
-	"spam_review":          {},
-	"invalid_date":         {},
-	"orphan_review":        {},
-	"duplicate_vote":       {},
-	"llm_rating_inference": {},
+	"duplicate_movie":        {},
+	"invalid_year":           {},
+	"invalid_runtime":        {},
+	"invalid_genres":         {},
+	"invalid_imdb_rating":    {},
+	"title_whitespace":       {},
+	"spam_review":            {},
+	"invalid_review_user":    {},
+	"invalid_review_rating":  {},
+	"duplicate_movie_review": {},
+	"invalid_date":           {},
+	"orphan_review":          {},
+	"duplicate_vote":         {},
+	"llm_rating_inference":   {},
 }
 
 // ValidateUserID verifica que el identificador pertenezca estrictamente al rango usr_0001 a usr_2000.

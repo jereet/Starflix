@@ -154,7 +154,7 @@ func TestForwardPreservesDomainErrorStatuses(t *testing.T) {
 		{name: "400 bad request", status: http.StatusBadRequest, code: "BAD_USER_INPUT", msg: "Parámetro inválido."},
 		{name: "404 not found", status: http.StatusNotFound, code: "MOVIE_NOT_FOUND", msg: "La película no existe."},
 		{name: "409 conflict", status: http.StatusConflict, code: "CONFLICT", msg: "Conflicto de estado."},
-		{name: "423 locked", status: http.StatusLocked, code: "CURATION_IN_PROGRESS", msg: "Curación en curso."},
+		{name: "423 locked", status: http.StatusLocked, code: "RECOMMENDATIONS_INDEXING", msg: "El índice de recomendaciones se está construyendo."},
 	}
 
 	for _, tc := range cases {

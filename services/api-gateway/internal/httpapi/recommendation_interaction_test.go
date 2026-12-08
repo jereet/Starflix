@@ -195,7 +195,7 @@ func TestInteractionRoute(t *testing.T) {
 
 		if returnLocked.Load() {
 			w.WriteHeader(http.StatusLocked)
-			_, _ = w.Write([]byte(`{"error":{"code":"CURATION_IN_PROGRESS","message":"Curación en curso."}}`))
+			_, _ = w.Write([]byte(`{"error":{"code":"SYSTEM_NOT_READY","message":"El catálogo todavía se está curando."}}`))
 			return
 		}
 
