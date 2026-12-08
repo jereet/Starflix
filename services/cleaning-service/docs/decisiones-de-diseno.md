@@ -47,7 +47,7 @@ Registro tipo ADR de las decisiones que definen el comportamiento del servicio. 
 
 ## D5. Stack
 
-Python 3.12 con `FastAPI`, `uvicorn`, `httpx`, `mcp>=1.9,<2`, `pydantic-settings`, `aio-pika`, `pytest` y `pytest-asyncio`. Se eligió por el SDK oficial de MCP (ya usado en los tests de `repository`) y por Pydantic para validar la salida estructurada del LLM.
+Python 3.12 con `FastAPI`, `uvicorn`, `httpx`, `mcp>=1.30,<2`, `pydantic-settings`, `aio-pika`, `pytest` y `pytest-asyncio`. Se eligió por el SDK oficial de MCP (ya usado en los tests de `repository`) y por Pydantic para validar la salida estructurada del LLM.
 
 ## D6. Proveedor de LLM
 
