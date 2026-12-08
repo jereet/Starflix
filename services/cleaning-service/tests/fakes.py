@@ -129,3 +129,74 @@ class FakeRepository:
 
     def audits_of(self, anomaly_type: str) -> list[dict[str, Any]]:
         return [a for a in self.audits.values() if a["anomalyType"] == anomaly_type]
+
+
+class FakeLLM:
+    """LLM determinístico: `responder(items)` devuelve la lista de decisiones."""
+
+    def __init__(self, responder, model: str = "fake-llm") -> None:
+        self._responder = responder
+        self._model = model
+        self.prompts: list[list[dict[str, Any]]] = []
+        self.ready_calls = 0
+        self.prefetch_calls = 0
+
+    @property
+    def model(self) -> str:
+        return self._model
+
+    def prefetch(self) -> None:
+        self.prefetch_calls += 1
+
+    async def ensure_ready(self, timeout_s: float) -> None:
+        self.ready_calls += 1
+
+    async def generate_json(self, system, user, schema):
+        import json as _json
+
+        items = _json.loads(user.split("\n", 1)[1])
+        self.prompts.append(items)
+        result = self._responder(items)
+        if isinstance(result, Exception):
+            raise result
+        return {"decisions": result}
+
+    async def close(self) -> None:
+        return None
+
+
+class FakeMcpSession:
+    def __init__(self, movie_items=None, unrated=None, page_size: int = 2) -> None:
+        self.movie_items = list(movie_items or [])
+        self.unrated = list(unrated or [])
+        self.page_size = page_size
+        self.movie_fixes: list[dict[str, Any]] = []
+        self.review_decisions: list[dict[str, Any]] = []
+        self.snapshots = 0
+
+    @staticmethod
+    def _page(items, after_id, size, key):
+        rest = [i for i in items if after_id is None or i["id"] > after_id]
+        page = rest[:size]
+        has_more = len(rest) > size
+        return {key: page, "next_cursor": page[-1]["id"] if has_more else None, "has_more": has_more}
+
+    async def get_curation_snapshot(self):
+        self.snapshots += 1
+        return {"curation_status": "running", "movies": {}, "reviews": {}}
+
+    async def get_anomalous_movies_batch(self, after_id, limit):
+        return self._page(self.movie_items, after_id, self.page_size, "items")
+
+    async def apply_movie_curation_decisions(self, run_id, model, fixes):
+        self.movie_fixes.extend(fixes)
+        return {"applied_fixes": len(fixes), "rejected": []}
+
+    async def get_unrated_reviews_batch(self, after_id, limit):
+        return self._page(self.unrated, after_id, self.page_size, "items")
+
+    async def apply_review_inferences(self, run_id, model, decisions):
+        self.review_decisions.extend(decisions)
+        handled = {d["review_id"] for d in decisions}
+        self.unrated = [r for r in self.unrated if r["id"] not in handled]
+        return {"inferred_count": len(decisions), "rejected": []}
