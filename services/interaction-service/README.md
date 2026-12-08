@@ -115,8 +115,8 @@ La implementación actual (`LocalDirectory`) no hace I/O y acepta únicamente id
 
 ## Validación contra catalog-service
 
-- Película: `GET /internal/movies/{id}` → `200` si existe, `404` si no existe. La respuesta incluye el header `X-Curation-Status` (`pending` o `ready`).
-- Si `X-Curation-Status: pending`, el servicio responde `423 SYSTEM_NOT_READY` y no publica.
+- Película: `GET /internal/movies/{id}` → `200` si existe, `404` si no existe. La respuesta incluye el header `X-Curation-Status` (`pending`, `running`, `done` o `degraded`).
+- Si `X-Curation-Status` no es `done`, el servicio responde `423 SYSTEM_NOT_READY` y no publica.
 - Timeout o respuesta distinta de `200`/`404` → `503 CATALOG_UNAVAILABLE`.
 - El cliente vive en `internal/movies` y está detrás de la interfaz `movies.Checker`, por lo que el handler se prueba con stubs sin levantar el catálogo.
 
