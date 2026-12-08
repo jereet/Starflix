@@ -26,7 +26,7 @@ services/catalog-service/
 │   ├── routes/
 │   │   ├── health.ts              # GET /health
 │   │   ├── movies.ts              # GET /internal/movies, /:id y /:id/reviews
-│   │   └── users.ts               # GET /internal/users
+│   │   └── users.ts               # GET /internal/users y /internal/users/:userId/reviews
 │   ├── app.ts                     # Factory buildApp (Fastify, error handlers y registro de rutas)
 │   └── server.ts                  # Entrypoint HTTP y cierre ordenado (SIGINT/SIGTERM)
 └── tests/
@@ -45,6 +45,8 @@ Respetando la arquitectura de persistencia centralizada de Starflix, `catalog-se
 ### 2.2 Consultas combinadas en un solo round-trip y proyección mínima
 - **Existencia de película al consultar reseñas:** `GET /internal/movies/:id/reviews` pide `movie(id) { id }` y `reviewsByMovie(...)` juntos para diferenciar en una sola llamada una película inexistente (`404 MOVIE_NOT_FOUND`) de una película existente sin reseñas (`200 []`).
 - **Proyección automática:** `GET /internal/movies` solicita únicamente los campos de resumen necesarios para las grillas del frontend, aprovechando la proyección dinámica de MongoDB en `repository`, mientras que `GET /internal/movies/:id` solicita la ficha completa.
+
+- **Reseñas de un usuario con título:** `GET /internal/users/:userId/reviews` usa la query `reviewsByUser` de `repository`, que filtra, ordena, limita y resuelve `movieTitle` en una sola agregación; el servicio no hace una llamada extra por película.
 
 ### 2.3 Agnóstico del estado del sistema
 `catalog-service` no consulta `systemState` ni conoce el avance de la curación: sirve siempre los datos vigentes que devuelve `repository`, tanto durante la curación en frío como una vez saneado el catálogo. Sus respuestas no incluyen headers ni campos sobre la curación; quien necesite ese estado lo obtiene del servicio que lo expresa (`cleaning-service`).

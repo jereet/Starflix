@@ -164,6 +164,37 @@ describe('GraphqlRepositoryClient', () => {
     });
   });
 
+  it('sends reviewsByUser query with userId, minRating and limit', async () => {
+    const item = {
+      id: '64f200000000000000000001',
+      movieId: '64f000000000000000000001',
+      movieTitle: 'Blade Runner',
+      userId: 'usr_0001',
+      userName: 'Alice Smith',
+      rating: 5,
+      comment: '',
+      date: '2025-01-01T00:00:00Z',
+      source: 'dataset',
+    };
+    const fetchMock = vi
+      .fn<typeof fetch>()
+      .mockResolvedValueOnce(jsonResponse({ data: { reviewsByUser: [item] } }));
+    vi.stubGlobal('fetch', fetchMock);
+
+    const client = new GraphqlRepositoryClient(config);
+    const result = await client.getUserReviews({ userId: 'usr_0001', minRating: 4, limit: 3 });
+
+    expect(result).toEqual([item]);
+    const [, init] = fetchMock.mock.calls[0] ?? [];
+    const sentBody = JSON.parse(init?.body as string) as {
+      query: string;
+      variables: Record<string, unknown>;
+    };
+    expect(sentBody.query).toContain('reviewsByUser');
+    expect(sentBody.query).toContain('movieTitle');
+    expect(sentBody.variables).toEqual({ userId: 'usr_0001', minRating: 4, limit: 3 });
+  });
+
   it('maps GraphQL extension error codes to uniform AppError statuses', async () => {
     const fetchMock = vi
       .fn<typeof fetch>()

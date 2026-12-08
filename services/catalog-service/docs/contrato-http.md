@@ -13,6 +13,7 @@ API interna expuesta por **`catalog-service`** en `backend_net` (puerto `3001`, 
 | `GET` | `/internal/movies/:id` | `GET /api/movies/:id` | Detalle completo de una película |
 | `GET` | `/internal/movies/:id/reviews` | `GET /api/movies/:id/reviews` | Reseñas históricas paginadas y ordenadas por fecha descendente |
 | `GET` | `/internal/users` | `GET /api/users` | Listado y búsqueda de identidades válidas (`usr_0001`–`usr_2000`) |
+| `GET` | `/internal/users/:userId/reviews` | `GET /api/users/:userId/reviews` | Reseñas de un usuario con calificación mínima, de mayor a menor calificación (home: “Porque te gustó…”) |
 
 ---
 
@@ -178,6 +179,40 @@ Query parameters:
     { "id": "usr_0002", "displayName": "Emma Rodriguez" }
   ],
   "total": 2000
+}
+```
+
+---
+
+### `GET /internal/users/:userId/reviews`
+
+Path y query parameters:
+
+| Parámetro | Tipo | Default | Reglas |
+|---|---|---|---|
+| `userId` (path) | string | — | `usr_0001`..`usr_2000` |
+| `minRating` | entero | `1` | `1..5`; solo reseñas con `rating >= minRating` |
+| `limit` | entero | `10` | `1..100` |
+
+- Ordena por `rating` descendente, luego fecha descendente. Descarta reseñas cuya película ya no existe en el catálogo (huérfanas o en cuarentena), así cada `movieId` sirve para pedir la ficha o similares.
+- Cada elemento tiene la forma de las reseñas de `GET /internal/movies/:id/reviews` más `movieTitle`.
+- No valida que el usuario exista: un usuario sin reseñas que cumplan el filtro devuelve `200 {"items": []}`.
+- **Respuesta `200 OK`:**
+```json
+{
+  "items": [
+    {
+      "id": "64f200000000000000000002",
+      "movieId": "573a13b8f29313caabd4c241",
+      "movieTitle": "Interstellar",
+      "userId": "usr_0007",
+      "userName": "Gabriela Nunez",
+      "rating": 5,
+      "comment": "Increíble.",
+      "date": "2025-01-20T10:00:00Z",
+      "source": "dataset"
+    }
+  ]
 }
 ```
 

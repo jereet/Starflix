@@ -1,12 +1,19 @@
 import type {
   GetMovieReviewsParams,
+  GetUserReviewsParams,
   ListMoviesParams,
   ListUsersParams,
   PageResult,
   RepositoryClient,
 } from '../clients/index.js';
 import { notFound } from '../errors/httpErrors.js';
-import type { MovieDetail, MovieSummary, Review, UsersResponse } from '../schemas/contracts.js';
+import type {
+  MovieDetail,
+  MovieSummary,
+  Review,
+  UserReviewsResponse,
+  UsersResponse,
+} from '../schemas/contracts.js';
 
 export class CatalogService {
   constructor(private readonly repositoryClient: RepositoryClient) {}
@@ -36,5 +43,10 @@ export class CatalogService {
 
   async listUsers(params: ListUsersParams): Promise<UsersResponse> {
     return this.repositoryClient.listUsers(params);
+  }
+
+  async getUserReviews(params: GetUserReviewsParams): Promise<UserReviewsResponse> {
+    const items = await this.repositoryClient.getUserReviews(params);
+    return { items };
   }
 }

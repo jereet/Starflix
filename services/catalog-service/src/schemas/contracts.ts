@@ -65,6 +65,14 @@ export interface Review {
   source: string | null;
 }
 
+export interface UserReview extends Review {
+  movieTitle: string;
+}
+
+export interface UserReviewsResponse {
+  items: UserReview[];
+}
+
 export interface User {
   id: string;
   displayName: string;

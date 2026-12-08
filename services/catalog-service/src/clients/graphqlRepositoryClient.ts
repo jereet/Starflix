@@ -1,9 +1,16 @@
 import type { AppConfig } from '../config/env.js';
 import { badRequest, notFound, serviceUnavailable } from '../errors/httpErrors.js';
-import type { MovieDetail, MovieSummary, Review, UsersResponse } from '../schemas/contracts.js';
+import type {
+  MovieDetail,
+  MovieSummary,
+  Review,
+  UserReview,
+  UsersResponse,
+} from '../schemas/contracts.js';
 import type {
   GetMovieReviewsParams,
   GetMovieReviewsResult,
+  GetUserReviewsParams,
   ListMoviesParams,
   ListUsersParams,
   PageResult,
@@ -37,6 +44,10 @@ interface MovieReviewsQueryData {
 
 interface UsersQueryData {
   users: UsersResponse;
+}
+
+interface UserReviewsQueryData {
+  reviewsByUser: UserReview[];
 }
 
 const LIST_MOVIES_QUERY = `
@@ -142,6 +153,22 @@ const LIST_USERS_QUERY = `
   }
 `;
 
+const GET_USER_REVIEWS_QUERY = `
+  query CatalogUserReviews($userId: ID!, $minRating: Int!, $limit: Int!) {
+    reviewsByUser(userId: $userId, minRating: $minRating, limit: $limit) {
+      id
+      movieId
+      movieTitle
+      userId
+      userName
+      rating
+      comment
+      date
+      source
+    }
+  }
+`;
+
 const REPOSITORY_UNAVAILABLE_MESSAGE = 'El servicio repository no está disponible.';
 
 export class GraphqlRepositoryClient implements RepositoryClient {
@@ -206,6 +233,16 @@ export class GraphqlRepositoryClient implements RepositoryClient {
     });
 
     return data.users;
+  }
+
+  async getUserReviews(params: GetUserReviewsParams): Promise<UserReview[]> {
+    const data = await this.executeGraphql<UserReviewsQueryData>(GET_USER_REVIEWS_QUERY, {
+      userId: params.userId,
+      minRating: params.minRating,
+      limit: params.limit,
+    });
+
+    return data.reviewsByUser;
   }
 
   private async executeGraphql<TData>(

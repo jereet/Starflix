@@ -1,4 +1,10 @@
-import type { MovieDetail, MovieSummary, Review, UsersResponse } from '../schemas/contracts.js';
+import type {
+  MovieDetail,
+  MovieSummary,
+  Review,
+  UserReview,
+  UsersResponse,
+} from '../schemas/contracts.js';
 
 export interface PageResult<T> {
   items: T[];
@@ -34,10 +40,17 @@ export interface ListUsersParams {
   limit: number;
 }
 
+export interface GetUserReviewsParams {
+  userId: string;
+  minRating: number;
+  limit: number;
+}
+
 export interface RepositoryClient {
   checkHealth(): Promise<boolean>;
   listMovies(params: ListMoviesParams): Promise<PageResult<MovieSummary>>;
   getMovieById(id: string): Promise<MovieDetail | null>;
   getMovieReviews(params: GetMovieReviewsParams): Promise<GetMovieReviewsResult>;
   listUsers(params: ListUsersParams): Promise<UsersResponse>;
+  getUserReviews(params: GetUserReviewsParams): Promise<UserReview[]>;
 }

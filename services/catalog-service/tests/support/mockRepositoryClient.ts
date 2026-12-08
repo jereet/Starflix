@@ -8,11 +8,13 @@ import type {
   MovieSummary,
   Review,
   User,
+  UserReview,
   UsersResponse,
 } from '../../src/schemas/contracts.js';
 import type {
   GetMovieReviewsParams,
   GetMovieReviewsResult,
+  GetUserReviewsParams,
   ListMoviesParams,
   ListUsersParams,
   PageResult,
@@ -339,5 +341,23 @@ export class MockRepositoryClient implements RepositoryClient {
       items: matching.slice(0, params.limit).map((user) => ({ ...user })),
       total: matching.length,
     });
+  }
+
+  getUserReviews(params: GetUserReviewsParams): Promise<UserReview[]> {
+    const items = this.reviews
+      .filter(
+        (review) =>
+          review.userId === params.userId &&
+          review.rating !== null &&
+          review.rating >= params.minRating,
+      )
+      .flatMap((review) => {
+        const movie = this.movies.find((item) => item.id === review.movieId);
+        return movie ? [{ ...review, movieTitle: movie.title }] : [];
+      })
+      .sort((a, b) => (b.rating ?? 0) - (a.rating ?? 0) || compareReviewDateDesc(a, b))
+      .slice(0, params.limit);
+
+    return Promise.resolve(items);
   }
 }
