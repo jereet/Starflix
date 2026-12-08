@@ -12,7 +12,7 @@ import {
   Star,
 } from 'lucide-react'
 import type { Movie } from '../../types/catalog'
-import { getGenreLabel } from '../../mocks/catalog'
+import { getGenreLabel } from '../../constants/genres'
 import { getMoviePath } from '../../utils/slug'
 import { HeroSkeleton } from '../ui/Skeleton'
 

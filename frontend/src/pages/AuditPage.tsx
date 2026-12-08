@@ -1,6 +1,7 @@
 import type React from 'react'
+import { useEffect, useRef } from 'react'
 import { useSearchParams } from 'react-router-dom'
-import { keepPreviousData, useQuery } from '@tanstack/react-query'
+import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
   AlertTriangle,
   ArrowRight,
@@ -15,19 +16,22 @@ import {
   fetchAuditSummary,
 } from '../api/audit'
 import {
-  SYSTEM_STATUS_POLL_INTERVAL_MS,
-  useSystemStatus,
-} from '../context/systemStatusContext'
-import {
   AUDIT_ANOMALY_LABELS,
   AUDIT_ANOMALY_META,
   createEmptyAuditCounts,
-} from '../mocks/audit'
+} from '../constants/audit'
 import type { AuditAnomalyType, AuditEntry } from '../types/audit'
 import { Chip } from '../components/ui/Chip'
 import { EmptyState } from '../components/ui/EmptyState'
 import { ErrorState } from '../components/ui/ErrorState'
 import { Pagination } from '../components/ui/Pagination'
+
+/** Intervalo de refresco mientras `curationStatus` sea `pending` o `running`. */
+export const AUDIT_POLL_INTERVAL_MS = 2_000
+
+function isCurationInProgress(status: string | undefined): boolean {
+  return status === 'running' || status === 'pending'
+}
 
 const VALID_ANOMALY_TYPES = new Set<string>(AUDIT_ANOMALY_META.map((item) => item.type))
 
@@ -108,7 +112,6 @@ const LlmDetailBlock: React.FC<{ entry: AuditEntry }> = ({ entry }) => {
 
 export const AuditPage: React.FC = () => {
   const [searchParams, setSearchParams] = useSearchParams()
-  const { state: systemState } = useSystemStatus()
 
   const activeType = parseTypeParam(searchParams.get('type'))
   const page = parsePageParam(searchParams.get('page'))
@@ -116,17 +119,23 @@ export const AuditPage: React.FC = () => {
   const summaryQuery = useQuery({
     queryKey: ['audit', 'summary'],
     queryFn: ({ signal }) => fetchAuditSummary(signal),
-    refetchInterval: (query) => {
-      const curationStatus = query.state.data?.curationStatus
-      if (systemState === 'curating' || curationStatus === 'running') {
-        return SYSTEM_STATUS_POLL_INTERVAL_MS
-      }
-      return false
-    },
+    refetchInterval: (query) =>
+      isCurationInProgress(query.state.data?.curationStatus) ? AUDIT_POLL_INTERVAL_MS : false,
   })
 
-  const isCurationRunning =
-    systemState === 'curating' || summaryQuery.data?.curationStatus === 'running'
+  const isCurationRunning = isCurationInProgress(summaryQuery.data?.curationStatus)
+  const queryClient = useQueryClient()
+  const previousCurationStatus = useRef(summaryQuery.data?.curationStatus)
+
+  // Al finalizar la curación se refrescan los registros para mostrar el resultado completo.
+  useEffect(() => {
+    const current = summaryQuery.data?.curationStatus
+    const previous = previousCurationStatus.current
+    previousCurationStatus.current = current
+    if (isCurationInProgress(previous) && current && !isCurationInProgress(current)) {
+      void queryClient.invalidateQueries({ queryKey: ['audit', 'entries'] })
+    }
+  }, [summaryQuery.data?.curationStatus, queryClient])
 
   const entriesQuery = useQuery({
     queryKey: [
@@ -144,7 +153,7 @@ export const AuditPage: React.FC = () => {
         signal,
       ),
     placeholderData: keepPreviousData,
-    refetchInterval: isCurationRunning ? SYSTEM_STATUS_POLL_INTERVAL_MS : false,
+    refetchInterval: isCurationRunning ? AUDIT_POLL_INTERVAL_MS : false,
   })
 
   const handleSelectType = (nextType: AuditAnomalyType | '') => {

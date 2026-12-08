@@ -1,5 +1,4 @@
-import { apiFetch, USE_MOCKS } from './client'
-import { getMockRecommendations, getMockSimilarMovies } from '../mocks/recommendations'
+import { apiFetch } from './client'
 import type { Movie } from '../types/catalog'
 import type {
   RecommendationsResponse,
@@ -11,10 +10,6 @@ export async function fetchRecommendations(
   signal?: AbortSignal,
 ): Promise<RecommendationsResponse> {
   const normalizedUserId = userId?.trim() || null
-
-  if (USE_MOCKS) {
-    return getMockRecommendations(normalizedUserId)
-  }
 
   const searchParams = new URLSearchParams()
   if (normalizedUserId) {
@@ -40,10 +35,6 @@ export async function fetchSimilarMovies(
   movieId: string,
   signal?: AbortSignal,
 ): Promise<SimilarMoviesResponse> {
-  if (USE_MOCKS) {
-    return getMockSimilarMovies(movieId)
-  }
-
   const response = await apiFetch<SimilarMoviesResponse | Movie[]>(
     `/movies/${encodeURIComponent(movieId)}/similar`,
     { signal },

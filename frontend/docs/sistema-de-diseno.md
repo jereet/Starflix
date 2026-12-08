@@ -400,8 +400,8 @@ Con enlace “Ver todo →” a la derecha, el enlace es fantasma y se alinea al
 | `Skeleton` | Bloque `bg-starflix-surface animate-pulse rounded-xl` con las dimensiones del contenido final. | Especificado; implementar al conectar datos. |
 | `EmptyState` | Icono 32–48 px en `#656565`, título `.font-section-title`, texto secundario y CTA. | Especificado. |
 | `ErrorState` | Igual que vacío + botón “Reintentar” y mensaje del error. | Especificado. |
-| `StatusBanner` | Barra `bg-starflix-surface border border-starflix-border`, texto secundario, `aria-live="polite"`. | Especificado. |
-| `ReviewForm` | Card `bg-starflix-surface`, rating 1–5, textarea, botón primario y estado pendiente/confirmación. | Especificado. |
+| `TopNotices` | Lista de avisos bajo el header: barra `bg-starflix-surface border-b border-starflix-border`, punto ámbar en espera, `CheckCircle2` esmeralda en disponible, botón “Recargar” (interacciones) y cerrar (44 px) en los de disponible; región `role="status"` + `aria-live="polite"`. | Implementado (`components/layout/TopNotices.tsx`). |
+| `ReviewForm` | Card `bg-starflix-surface`, tarjeta “Tu reseña” con borde acento, rating 1–5, textarea, botón primario, estado de envío y confirmación (“¡Listo! Tu reseña se envió correctamente.”). | Implementado. |
 | `ChatPanel` | Panel lateral con burbujas, historial, input y estados de carga/error. | Especificado. |
 
 ## 8. Estados
@@ -417,7 +417,7 @@ Con enlace “Ver todo →” a la derecha, el enlace es fantasma y se alinea al
 | Empty | Icono, título, explicación y acción. | No mostrar una grilla vacía sin contexto. |
 | Error | Mensaje claro + “Reintentar”. | No exponer stack traces; mantener navegación. |
 | Missing image | Placeholder `bg-starflix-surface` + icono `Film` + título. | `alt` descriptivo; sin icono de imagen rota. |
-| System status | Banner con `aria-live="polite"`. | Informa curación/indexación; al completar, habilita acciones sin recargar. |
+| Funcionalidad bloqueada (`423`) | Aviso superior con `aria-live="polite"`; la sección se oculta (rieles) o se deshabilita (reseña). | Solo aviso: la sección no se habilita sola; al estar disponible se pide recargar la página. |
 | Reduced motion | Sin autoplay, sin escalas ni transiciones largas. | Respetar `prefers-reduced-motion`. |
 
 ## 9. Accesibilidad
@@ -427,7 +427,7 @@ Con enlace “Ver todo →” a la derecha, el enlace es fantasma y se alinea al
 - Objetivos táctiles de al menos 44 px. Los botones miden 48 px; los chips de 36 px se envuelven en un área de toque de 44 px.
 - Contraste AA para texto informativo. `#656565` solo en bordes, iconos secundarios, placeholders y deshabilitados; nunca en párrafos ni metadatos.
 - `alt` descriptivo en posters y backdrops; `aria-label` en iconos y controles de carrusel.
-- `aria-live` para el estado del sistema y confirmaciones asincrónicas.
+- `aria-live` para los avisos superiores y las confirmaciones asincrónicas.
 - Sin desborde horizontal desde 320 px.
 - `prefers-reduced-motion` para carruseles, hover y transiciones.
 
@@ -551,7 +551,7 @@ export function NuevaPagina() {
 - Algunas vistas sobreescriben tamaños de `.font-page-title`, `.font-section-title` y `.font-display-title` (`text-2xl`, `text-3xl`, `text-5xl`, `text-7xl`); para pantallas nuevas usar la escala de §4.2 y corregir al tocar cada vista.
 - El botón hamburguesa (40 px) y el pill de usuario (36 px) no alcanzan el área táctil de 44 px; ampliarla sin cambiar su altura visual.
 - `Header` usa `animate-fadeIn`, que no está definido en `index.css`; definir la animación o reemplazarla por una transición documentada.
-- `Button`, `Chip`, `PosterCard`, `SectionHeader`, `Skeleton`, `EmptyState`, `ErrorState`, `StatusBanner`, `ReviewForm` y `ChatPanel` aún no están extraídos como componentes reutilizables.
+- `Button`, `Chip`, `PosterCard`, `SectionHeader`, `Skeleton`, `EmptyState`, `ErrorState`, `ReviewForm` y `ChatPanel` aún no están extraídos como componentes reutilizables.
 - El carrusel del hero y el riel de recomendaciones están especificados, pero la home actual es estática.
 - Si las imágenes de `docs/imgs_ejemplo/` no están presentes en el checkout, agregarlas no cambia el código; los criterios de §11 siguen vigentes.
 

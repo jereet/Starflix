@@ -1,4 +1,4 @@
-import type { User, UsersResponse } from '../types/user'
+import type { User } from '../../types/user'
 
 const SEEDED_USERS: User[] = [
   { id: 'usr_0001', displayName: 'Alice Smith' },
@@ -64,25 +64,4 @@ function buildCatalogUsers(): User[] {
   return users
 }
 
-export const MOCK_USERS: User[] = buildCatalogUsers()
-
-export const DEFAULT_USERS_DROPDOWN_LIMIT = 30
-
-export function queryMockUsers(
-  query = '',
-  limit = DEFAULT_USERS_DROPDOWN_LIMIT,
-): UsersResponse {
-  const normalized = query.trim().toLowerCase()
-  const filtered = normalized
-    ? MOCK_USERS.filter(
-        (user) =>
-          user.id.toLowerCase().includes(normalized) ||
-          user.displayName.toLowerCase().includes(normalized),
-      )
-    : MOCK_USERS
-
-  return {
-    items: filtered.slice(0, Math.max(1, limit)),
-    total: filtered.length,
-  }
-}
+export const FIXTURE_USERS: User[] = buildCatalogUsers()

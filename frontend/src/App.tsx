@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { RouterProvider } from 'react-router-dom'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { ApiRequestError } from './api/client'
-import { SystemStatusProvider } from './context/SystemStatusProvider'
+import { NotificationsProvider } from './context/NotificationsProvider'
 import { UserProvider } from './context/UserProvider'
 import { router } from './router'
 
@@ -15,7 +15,11 @@ export default function App() {
             staleTime: 1000 * 60 * 5,
             refetchOnWindowFocus: false,
             retry: (failureCount, error) => {
-              if (error instanceof ApiRequestError && error.status === 404) {
+              // 404 es definitivo y 423 se maneja con avisos + detector silencioso
+              if (
+                error instanceof ApiRequestError &&
+                (error.status === 404 || error.status === 423)
+              ) {
                 return false
               }
               return failureCount < 1
@@ -27,11 +31,11 @@ export default function App() {
 
   return (
     <QueryClientProvider client={queryClient}>
-      <SystemStatusProvider>
+      <NotificationsProvider>
         <UserProvider>
           <RouterProvider router={router} />
         </UserProvider>
-      </SystemStatusProvider>
+      </NotificationsProvider>
     </QueryClientProvider>
   )
 }

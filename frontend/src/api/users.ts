@@ -1,5 +1,4 @@
-import { apiFetch, USE_MOCKS } from './client'
-import { DEFAULT_USERS_DROPDOWN_LIMIT, queryMockUsers } from '../mocks/users'
+import { apiFetch } from './client'
 import type { User, UsersResponse } from '../types/user'
 
 interface RawUserRecord {
@@ -23,10 +22,6 @@ export async function fetchUsers(
   signal?: AbortSignal,
 ): Promise<UsersResponse> {
   const trimmed = query.trim()
-
-  if (USE_MOCKS) {
-    return queryMockUsers(trimmed, DEFAULT_USERS_DROPDOWN_LIMIT)
-  }
 
   const searchParams = new URLSearchParams()
   if (trimmed) {

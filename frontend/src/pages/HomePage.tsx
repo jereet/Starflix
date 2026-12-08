@@ -4,7 +4,9 @@ import { Link } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
 import { fetchMovies } from '../api/catalog'
 import { fetchRecommendations } from '../api/recommendations'
-import { useSystemStatus } from '../context/systemStatusContext'
+import { isLockedError } from '../api/client'
+import { useNotifications } from '../context/notificationsContext'
+import { useReportLocked } from '../hooks/useReportLocked'
 import { useActiveUser } from '../context/userContext'
 import { HeroCarousel } from '../components/home/HeroCarousel'
 import { MovieRail } from '../components/movies/MovieRail'
@@ -25,7 +27,9 @@ const MOOD_GENRES = [
 
 export const HomePage: React.FC = () => {
   const { activeUser, openUserMenu } = useActiveUser()
-  const { features, disabledReasons } = useSystemStatus()
+  const { isBlocked } = useNotifications()
+  const recommendationsBlocked = isBlocked('recommendations')
+  const activeUserId = activeUser?.id ?? null
 
   const featuredQuery = useQuery({
     queryKey: ['movies', 'featured', FEATURED_HERO_LIMIT],
@@ -33,10 +37,17 @@ export const HomePage: React.FC = () => {
   })
 
   const recommendationsQuery = useQuery({
-    queryKey: ['recommendations', activeUser?.id ?? 'popular'],
-    queryFn: ({ signal }) => fetchRecommendations(activeUser?.id, signal),
-    enabled: features.recommendations,
+    queryKey: ['recommendations', activeUserId ?? 'popular'],
+    queryFn: ({ signal }) => fetchRecommendations(activeUserId, signal),
+    enabled: !recommendationsBlocked,
   })
+
+  // Un 423 oculta el riel hasta recargar; el reintento silencioso solo dispara el aviso.
+  useReportLocked('recommendations', recommendationsQuery.error, (signal) =>
+    fetchRecommendations(activeUserId, signal),
+  )
+  const hideRecommendations =
+    recommendationsBlocked || isLockedError(recommendationsQuery.error)
 
   const featuredMovies = useMemo(() => {
     const items = featuredQuery.data?.items ?? []
@@ -62,31 +73,31 @@ export const HomePage: React.FC = () => {
       />
 
       {/* Personalized / Popular Recommendations Rail per D11.6 */}
-      <MovieRail
-        title="Recomendadas para vos"
-        headerAction={
-          !activeUser ? (
-            <button
-              type="button"
-              onClick={openUserMenu}
-              className="text-sm font-semibold text-starflix-text-secondary hover:text-starflix-text transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-starflix-accent rounded px-2 py-1 cursor-pointer"
-            >
-              Elegir usuario para personalizar
-            </button>
-          ) : undefined
-        }
-        movies={recommendationsQuery.data?.items ?? []}
-        isPending={recommendationsQuery.isPending}
-        isError={recommendationsQuery.isError}
-        error={recommendationsQuery.error}
-        disabled={!features.recommendations}
-        disabledReason={disabledReasons.recommendations || undefined}
-        onRetry={() => {
-          void recommendationsQuery.refetch()
-        }}
-        hideWhenEmpty
-        className="starflix-container pt-12 md:pt-16"
-      />
+      {!hideRecommendations && (
+        <MovieRail
+          title="Recomendadas para vos"
+          headerAction={
+            !activeUser ? (
+              <button
+                type="button"
+                onClick={openUserMenu}
+                className="text-sm font-semibold text-starflix-text-secondary hover:text-starflix-text transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-starflix-accent rounded px-2 py-1 cursor-pointer"
+              >
+                Elegir usuario para personalizar
+              </button>
+            ) : undefined
+          }
+          movies={recommendationsQuery.data?.items ?? []}
+          isPending={recommendationsQuery.isPending}
+          isError={recommendationsQuery.isError}
+          error={recommendationsQuery.error}
+          onRetry={() => {
+            void recommendationsQuery.refetch()
+          }}
+          hideWhenEmpty
+          className="starflix-container pt-12 md:pt-16"
+        />
+      )}
 
       {/* Mood Tiles Section per D11.6 */}
       <section aria-labelledby="mood-heading" className="starflix-container py-12 md:py-16">

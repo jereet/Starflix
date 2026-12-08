@@ -1,12 +1,14 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { act, render, screen, within } from '@testing-library/react'
+import { act, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom'
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { HomePage } from './HomePage'
-import { UserProvider } from '../context/UserProvider'
+import { TopNotices } from '../components/layout/TopNotices'
 import { ACTIVE_USER_STORAGE_KEY } from '../context/userContext'
+import { FEATURE_NOTICE_TEXTS } from '../context/notificationsContext'
 import * as catalogApi from '../api/catalog'
+import { FakeEventSource, getFakeApi } from '../test/fakeApi'
+import { TestProviders } from '../test/TestProviders'
 
 const LocationDisplay = () => {
   const location = useLocation()
@@ -20,34 +22,25 @@ const LocationDisplay = () => {
 }
 
 function renderHomePage() {
-  const queryClient = new QueryClient({
-    defaultOptions: {
-      queries: {
-        retry: false,
-      },
-    },
-  })
-
   return render(
-    <QueryClientProvider client={queryClient}>
-      <UserProvider>
-        <MemoryRouter initialEntries={['/']}>
-          <Routes>
-            <Route
-              path="/"
-              element={
-                <>
-                  <HomePage />
-                  <LocationDisplay />
-                </>
-              }
-            />
-            <Route path="/movies" element={<LocationDisplay />} />
-            <Route path="/movies/:slug" element={<LocationDisplay />} />
-          </Routes>
-        </MemoryRouter>
-      </UserProvider>
-    </QueryClientProvider>,
+    <TestProviders>
+      <MemoryRouter initialEntries={['/']}>
+        <TopNotices />
+        <Routes>
+          <Route
+            path="/"
+            element={
+              <>
+                <HomePage />
+                <LocationDisplay />
+              </>
+            }
+          />
+          <Route path="/movies" element={<LocationDisplay />} />
+          <Route path="/movies/:slug" element={<LocationDisplay />} />
+        </Routes>
+      </MemoryRouter>
+    </TestProviders>,
   )
 }
 
@@ -61,7 +54,7 @@ describe('HomePage', () => {
   it('renders hero with featured catalog movie, slug CTAs and mood genre tiles', async () => {
     renderHomePage()
 
-    // Top-rated movie from first 5 mock movies is The Dark Knight (9.0)
+    // Top-rated movie from first 5 fixture movies is The Dark Knight (9.0)
     expect(
       await screen.findByRole('heading', { level: 1, name: 'The Dark Knight' }),
     ).toBeInTheDocument()
@@ -211,11 +204,97 @@ describe('HomePage', () => {
       screen.queryByText(/selección personalizada según tu historial/i),
     ).not.toBeInTheDocument()
 
-    // usr_0001 already rated Blade Runner in MOCK_REVIEWS -> must be excluded from recommendations rail
+    // usr_0001 already rated Blade Runner in the fixtures -> must be excluded from recommendations rail
     const rail = await screen.findByRole('region', {
       name: /lista horizontal de recomendadas para vos/i,
     })
     expect(within(rail).queryByRole('link', { name: /blade runner/i })).not.toBeInTheDocument()
     expect(within(rail).getAllByRole('link').length).toBeGreaterThan(0)
+  })
+
+  it('shows no notices when every section responds 200 on initial load', async () => {
+    renderHomePage()
+
+    expect(
+      await screen.findByRole('region', { name: /lista horizontal de recomendadas para vos/i }),
+    ).toBeInTheDocument()
+    expect(screen.queryByTestId('notice-recommendations')).not.toBeInTheDocument()
+    expect(screen.queryByTestId('notice-interactions')).not.toBeInTheDocument()
+    expect(FakeEventSource.instances).toHaveLength(0)
+  })
+
+  it('hides the recommendations rail on 423, shows the waiting notice and keeps the rail hidden after the silent detector gets 200', async () => {
+    const api = getFakeApi()
+    api.locked.recommendations = true
+
+    renderHomePage()
+
+    expect(
+      await screen.findByText(FEATURE_NOTICE_TEXTS.recommendations.waiting),
+    ).toBeInTheDocument()
+    expect(screen.queryByRole('heading', { name: /recomendadas para vos/i })).not.toBeInTheDocument()
+
+    // El detector silencioso reintenta mientras siga en 423
+    await waitFor(() => {
+      expect(api.requestsTo('/api/recommendations').length).toBeGreaterThanOrEqual(2)
+    })
+
+    api.locked.recommendations = false
+
+    expect(
+      await screen.findByText(FEATURE_NOTICE_TEXTS.recommendations.available),
+    ).toBeInTheDocument()
+    expect(
+      screen.queryByText(FEATURE_NOTICE_TEXTS.recommendations.waiting),
+    ).not.toBeInTheDocument()
+
+    // Solo aviso: el riel no reaparece ni cambia el layout
+    expect(screen.queryByRole('heading', { name: /recomendadas para vos/i })).not.toBeInTheDocument()
+    expect(
+      screen.queryByRole('region', { name: /lista horizontal de recomendadas para vos/i }),
+    ).not.toBeInTheDocument()
+
+    // El detector se detiene al recibir 200
+    const callsAfterRecovery = api.requestsTo('/api/recommendations').length
+    await new Promise((resolve) => setTimeout(resolve, 120))
+    expect(api.requestsTo('/api/recommendations')).toHaveLength(callsAfterRecovery)
+  })
+
+  it('shows the available notice when the SSE event arrives and lets the user dismiss it', async () => {
+    const user = userEvent.setup()
+    const api = getFakeApi()
+    api.locked.recommendations = true
+    api.retryAfter = '3600'
+
+    renderHomePage()
+
+    expect(
+      await screen.findByText(FEATURE_NOTICE_TEXTS.recommendations.waiting),
+    ).toBeInTheDocument()
+
+    await waitFor(() => {
+      expect(FakeEventSource.open).toHaveLength(1)
+    })
+    expect(FakeEventSource.open[0].url).toBe('/api/events')
+
+    act(() => {
+      FakeEventSource.open[0].emit('recommendations.available', { dataVersion: 'v2' })
+    })
+
+    expect(screen.getByText(FEATURE_NOTICE_TEXTS.recommendations.available)).toBeInTheDocument()
+    expect(screen.queryByRole('heading', { name: /recomendadas para vos/i })).not.toBeInTheDocument()
+
+    // Sin esperas activas se cierra la conexión SSE
+    await waitFor(() => {
+      expect(FakeEventSource.open).toHaveLength(0)
+    })
+
+    await user.click(
+      screen.getByRole('button', { name: /cerrar aviso de recomendaciones disponibles/i }),
+    )
+    expect(
+      screen.queryByText(FEATURE_NOTICE_TEXTS.recommendations.available),
+    ).not.toBeInTheDocument()
+    expect(screen.queryByRole('heading', { name: /recomendadas para vos/i })).not.toBeInTheDocument()
   })
 })

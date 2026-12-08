@@ -1,47 +1,33 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { render, screen, waitFor } from '@testing-library/react'
+import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router-dom'
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { ReviewForm } from './ReviewForm'
 import { Header } from '../layout/Header'
-import { UserProvider } from '../../context/UserProvider'
+import { TopNotices } from '../layout/TopNotices'
 import { ACTIVE_USER_STORAGE_KEY } from '../../context/userContext'
-import { ApiRequestError } from '../../api/client'
-import * as interactionsApi from '../../api/interactions'
-import { queryMockMovieReviews, resetMockReviews } from '../../mocks/catalog'
+import { FEATURE_NOTICE_TEXTS } from '../../context/notificationsContext'
+import { getFakeApi } from '../../test/fakeApi'
+import { TestProviders } from '../../test/TestProviders'
 
+// The Quiet Town: sin reseñas en los fixtures
 const MOVIE_ID = '64f000000000000000000002'
 const MOVIE_TITLE = 'The Quiet Town'
+// Blade Runner: usr_0001 (Alice Smith) ya la calificó con 5 estrellas
+const RATED_MOVIE_ID = '64f000000000000000000001'
 
-function renderReviewForm(props?: {
-  movieId?: string
-  movieTitle?: string
-  disabled?: boolean
-  disabledReason?: string
-  withHeader?: boolean
-}) {
-  const queryClient = new QueryClient({
-    defaultOptions: {
-      queries: { retry: false },
-      mutations: { retry: false },
-    },
-  })
-
+function renderReviewForm(props?: { movieId?: string; movieTitle?: string; withHeader?: boolean }) {
   return render(
-    <QueryClientProvider client={queryClient}>
-      <UserProvider>
-        <MemoryRouter>
-          {props?.withHeader && <Header />}
-          <ReviewForm
-            movieId={props?.movieId ?? MOVIE_ID}
-            movieTitle={props?.movieTitle ?? MOVIE_TITLE}
-            disabled={props?.disabled}
-            disabledReason={props?.disabledReason}
-          />
-        </MemoryRouter>
-      </UserProvider>
-    </QueryClientProvider>,
+    <TestProviders>
+      <MemoryRouter>
+        {props?.withHeader && <Header />}
+        <TopNotices />
+        <ReviewForm
+          movieId={props?.movieId ?? MOVIE_ID}
+          movieTitle={props?.movieTitle ?? MOVIE_TITLE}
+        />
+      </MemoryRouter>
+    </TestProviders>,
   )
 }
 
@@ -51,13 +37,11 @@ function seedActiveUser(id = 'usr_0005', displayName = 'Elena Paz') {
 
 beforeEach(() => {
   window.localStorage.clear()
-  resetMockReviews()
 })
 
 afterEach(() => {
   vi.restoreAllMocks()
   window.localStorage.clear()
-  resetMockReviews()
 })
 
 describe('ReviewForm', () => {
@@ -66,6 +50,7 @@ describe('ReviewForm', () => {
     renderReviewForm({ withHeader: true })
 
     expect(screen.getByText(/elegí un usuario para votar y comentar/i)).toBeInTheDocument()
+    expect(getFakeApi().requestsTo('/api/interactions')).toHaveLength(0)
 
     await user.click(screen.getByRole('button', { name: /^elegir usuario$/i }))
 
@@ -77,7 +62,6 @@ describe('ReviewForm', () => {
   it('requires a rating between 1 and 5 before submitting', async () => {
     const user = userEvent.setup()
     seedActiveUser()
-    const submitSpy = vi.spyOn(interactionsApi, 'submitInteraction')
 
     renderReviewForm()
 
@@ -86,15 +70,20 @@ describe('ReviewForm', () => {
     expect(
       screen.getByText(/elegí una calificación entre 1 y 5 estrellas antes de enviar/i),
     ).toBeInTheDocument()
-    expect(submitSpy).not.toHaveBeenCalled()
+    expect(getFakeApi().requestsTo('/api/interactions', 'POST')).toHaveLength(0)
   })
 
-  it('submits rating and comment, shows queued confirmation and persists in mock reviews', async () => {
+  it('submits rating and comment, shows a clear confirmation without "queued" wording and shows "Tu reseña"', async () => {
     const user = userEvent.setup()
     seedActiveUser('usr_0005', 'Elena Paz')
-    const submitSpy = vi.spyOn(interactionsApi, 'submitInteraction')
 
     renderReviewForm()
+
+    // Sin reseña previa: no hay tarjeta "Tu reseña"
+    await waitFor(() => {
+      expect(getFakeApi().requestsTo('/api/interactions', 'GET')).toHaveLength(1)
+    })
+    expect(screen.queryByRole('heading', { name: 'Tu reseña' })).not.toBeInTheDocument()
 
     await user.click(screen.getByRole('radio', { name: /4 estrellas/i }))
     await user.type(
@@ -103,74 +92,81 @@ describe('ReviewForm', () => {
     )
     await user.click(screen.getByRole('button', { name: /enviar reseña/i }))
 
-    await waitFor(() => {
-      expect(submitSpy).toHaveBeenCalledWith(
-        {
-          movieId: MOVIE_ID,
-          userId: 'usr_0005',
-          rating: 4,
-          comment: 'Muy buen suspenso de principio a fin.',
-        },
-        expect.anything(),
-      )
-    })
+    expect(await screen.findByText('¡Listo! Tu reseña se envió correctamente.')).toBeInTheDocument()
+    expect(screen.queryByText(/cola|encolad|queued/i)).not.toBeInTheDocument()
 
-    expect(
-      await screen.findByText(/recibimos tu reseña.*quedó encolada para publicación/i),
-    ).toBeInTheDocument()
-    expect(screen.getByText(/calificación 4\/5/i)).toBeInTheDocument()
-
-    // Comment textarea cleared after successful queue acceptance
-    expect(screen.getByLabelText(/comentario \(opcional\)/i)).toHaveValue('')
-
-    // Simulated worker persisted the review for this movie
-    const reviews = queryMockMovieReviews(MOVIE_ID)
-    expect(reviews.total).toBe(1)
-    expect(reviews.items[0]).toMatchObject({
-      userId: 'usr_0005',
+    const [post] = getFakeApi().requestsTo('/api/interactions', 'POST')
+    expect(post.body).toEqual({
+      movie_id: MOVIE_ID,
+      user_id: 'usr_0005',
       rating: 4,
       comment: 'Muy buen suspenso de principio a fin.',
     })
+
+    // La tarjeta "Tu reseña" refleja lo enviado y el formulario conserva los valores
+    const ownReview = screen.getByRole('article', { name: 'Tu reseña' })
+    expect(within(ownReview).getByText('4/5')).toBeInTheDocument()
+    expect(within(ownReview).getByText('Muy buen suspenso de principio a fin.')).toBeInTheDocument()
+    expect(screen.getByLabelText(/comentario \(opcional\)/i)).toHaveValue(
+      'Muy buen suspenso de principio a fin.',
+    )
   })
 
-  it('allows submitting a rating without comment (optional comment) and upserts on second vote', async () => {
+  it('shows "Tu reseña" with the existing vote, prefills the form and updates the card after resubmitting', async () => {
     const user = userEvent.setup()
-    seedActiveUser('usr_0005', 'Elena Paz')
-    renderReviewForm()
+    seedActiveUser('usr_0001', 'Alice Smith')
 
-    // First vote: 3 stars, no comment
+    renderReviewForm({ movieId: RATED_MOVIE_ID, movieTitle: 'Blade Runner' })
+
+    const ownReview = await screen.findByRole('article', { name: 'Tu reseña' })
+    expect(within(ownReview).getByText('5/5')).toBeInTheDocument()
+    expect(within(ownReview).getByText(/una obra maestra visual y filosófica/i)).toBeInTheDocument()
+
+    // Formulario precargado con la reseña existente
+    await waitFor(() => {
+      expect(screen.getByRole('radio', { name: /5 estrellas/i })).toHaveAttribute(
+        'aria-checked',
+        'true',
+      )
+    })
+    const textarea = screen.getByLabelText(/comentario \(opcional\)/i)
+    expect((textarea as HTMLTextAreaElement).value).toMatch(/una obra maestra visual y filosófica/i)
+
     await user.click(screen.getByRole('radio', { name: /3 estrellas/i }))
+    await user.clear(textarea)
+    await user.type(textarea, 'Al reverla me gustó menos.')
     await user.click(screen.getByRole('button', { name: /enviar reseña/i }))
+
+    expect(await screen.findByText('¡Listo! Tu reseña se envió correctamente.')).toBeInTheDocument()
+    const updated = screen.getByRole('article', { name: 'Tu reseña' })
+    expect(within(updated).getByText('3/5')).toBeInTheDocument()
+    expect(within(updated).getByText('Al reverla me gustó menos.')).toBeInTheDocument()
+  })
+
+  it('disables the section and shows the interactions waiting notice when GET /api/interactions returns 423', async () => {
+    seedActiveUser()
+    getFakeApi().locked.interactions = true
+
+    renderReviewForm()
 
     expect(
-      await screen.findByText(/recibimos tu reseña.*quedó encolada para publicación/i),
+      await screen.findByText(FEATURE_NOTICE_TEXTS.interactions.waiting),
     ).toBeInTheDocument()
-    expect(queryMockMovieReviews(MOVIE_ID).total).toBe(1)
-
-    // Second vote by same user on same movie: updates existing review instead of duplicating
-    await user.click(screen.getByRole('radio', { name: /5 estrellas/i }))
-    await user.type(screen.getByLabelText(/comentario \(opcional\)/i), 'Al reverla me encantó.')
-    await user.click(screen.getByRole('button', { name: /enviar reseña/i }))
-
-    expect(await screen.findByText(/calificación 5\/5/i)).toBeInTheDocument()
-
-    const reviews = queryMockMovieReviews(MOVIE_ID)
-    expect(reviews.total).toBe(1)
-    expect(reviews.items[0]).toMatchObject({
-      userId: 'usr_0005',
-      rating: 5,
-      comment: 'Al reverla me encantó.',
-    })
+    expect(screen.getByRole('button', { name: /enviar reseña/i })).toBeDisabled()
+    expect(screen.getByLabelText(/comentario \(opcional\)/i)).toBeDisabled()
+    expect(screen.getByText(/todavía no está habilitada/i)).toBeInTheDocument()
   })
 
-  it('shows paused message on 423 Locked error and keeps the typed comment intact', async () => {
+  it('activates the waiting notice on POST 423, keeps the typed comment and stays disabled after the silent detector succeeds', async () => {
     const user = userEvent.setup()
     seedActiveUser()
-    vi.spyOn(interactionsApi, 'submitInteraction').mockRejectedValueOnce(
-      new ApiRequestError(423, 'SYSTEM_CURATING', 'Curación en curso'),
-    )
 
     renderReviewForm()
+
+    await waitFor(() => {
+      expect(getFakeApi().requestsTo('/api/interactions', 'GET')).toHaveLength(1)
+    })
+    getFakeApi().locked.interactions = true
 
     await user.click(screen.getByRole('radio', { name: /5 estrellas/i }))
     await user.type(
@@ -179,23 +175,18 @@ describe('ReviewForm', () => {
     )
     await user.click(screen.getByRole('button', { name: /enviar reseña/i }))
 
-    expect(await screen.findByRole('alert')).toHaveTextContent(/pausada mientras el catálogo/i)
+    expect(await screen.findByRole('alert')).toHaveTextContent(/no pudimos enviar tu reseña/i)
+    expect(screen.getByText(FEATURE_NOTICE_TEXTS.interactions.waiting)).toBeInTheDocument()
     expect(screen.getByLabelText(/comentario \(opcional\)/i)).toHaveValue(
       'Comentario que no debe perderse',
     )
-  })
 
-  it('disables controls and displays reason when disabled prop is true', () => {
-    seedActiveUser()
-    renderReviewForm({
-      disabled: true,
-      disabledReason: 'Esperando a que finalice la curación inicial.',
-    })
-
+    // El backend se habilita: el detector silencioso muestra el aviso, pero la sección no se habilita sola
+    getFakeApi().locked.interactions = false
     expect(
-      screen.getByText(/esperando a que finalice la curación inicial/i),
+      await screen.findByText(FEATURE_NOTICE_TEXTS.interactions.available),
     ).toBeInTheDocument()
+    expect(screen.queryByText(FEATURE_NOTICE_TEXTS.interactions.waiting)).not.toBeInTheDocument()
     expect(screen.getByRole('button', { name: /enviar reseña/i })).toBeDisabled()
-    expect(screen.getByLabelText(/comentario \(opcional\)/i)).toBeDisabled()
   })
 })

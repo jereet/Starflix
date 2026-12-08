@@ -2,15 +2,12 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom'
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { AuditPage } from './AuditPage'
 import { AppShell } from '../components/layout/AppShell'
-import { SystemStatusProvider } from '../context/SystemStatusProvider'
-import { UserProvider } from '../context/UserProvider'
 import * as auditApi from '../api/audit'
-import * as systemApi from '../api/system'
-import { createEmptyAuditCounts } from '../mocks/audit'
-import { buildMockSystemStatus, resetMockSystemStatus } from '../mocks/system'
+import { createEmptyAuditCounts } from '../constants/audit'
+import { getFakeApi } from '../test/fakeApi'
+import { TestProviders } from '../test/TestProviders'
 
 const LocationDisplay = () => {
   const location = useLocation()
@@ -23,38 +20,29 @@ const LocationDisplay = () => {
 }
 
 function renderAuditPage(initialEntry = '/audit') {
-  const queryClient = new QueryClient({
-    defaultOptions: {
-      queries: { retry: false },
-    },
-  })
-
   return render(
-    <QueryClientProvider client={queryClient}>
-      <UserProvider>
-        <MemoryRouter initialEntries={[initialEntry]}>
-          <Routes>
-            <Route path="/" element={<AppShell />}>
-              <Route
-                path="audit"
-                element={
-                  <>
-                    <AuditPage />
-                    <LocationDisplay />
-                  </>
-                }
-              />
-            </Route>
-          </Routes>
-        </MemoryRouter>
-      </UserProvider>
-    </QueryClientProvider>,
+    <TestProviders>
+      <MemoryRouter initialEntries={[initialEntry]}>
+        <Routes>
+          <Route path="/" element={<AppShell />}>
+            <Route
+              path="audit"
+              element={
+                <>
+                  <AuditPage />
+                  <LocationDisplay />
+                </>
+              }
+            />
+          </Route>
+        </Routes>
+      </MemoryRouter>
+    </TestProviders>,
   )
 }
 
 afterEach(() => {
   vi.restoreAllMocks()
-  resetMockSystemStatus()
 })
 
 describe('AuditPage', () => {
@@ -210,11 +198,7 @@ describe('AuditPage', () => {
     expect(await screen.findByRole('table')).toBeInTheDocument()
   })
 
-  it('refreshes audit metrics automatically when cold-start curation completes', async () => {
-    vi.spyOn(systemApi, 'fetchSystemStatus')
-      .mockResolvedValueOnce(buildMockSystemStatus('curating'))
-      .mockResolvedValue(buildMockSystemStatus('ready'))
-
+  it('polls /api/audit/summary while curationStatus is running and refreshes to the final metrics', async () => {
     vi.spyOn(auditApi, 'fetchAuditSummary')
       .mockResolvedValueOnce({
         runId: 'run_cold_001',
@@ -231,34 +215,22 @@ describe('AuditPage', () => {
         updatedAt: '2026-12-04T15:00:08Z',
       })
 
-    const queryClient = new QueryClient({
-      defaultOptions: { queries: { retry: false } },
-    })
-
-    render(
-      <QueryClientProvider client={queryClient}>
-        <SystemStatusProvider pollIntervalMs={60}>
-          <UserProvider>
-            <MemoryRouter initialEntries={['/audit']}>
-              <Routes>
-                <Route path="/" element={<AppShell />}>
-                  <Route path="audit" element={<AuditPage />} />
-                </Route>
-              </Routes>
-            </MemoryRouter>
-          </UserProvider>
-        </SystemStatusProvider>
-      </QueryClientProvider>,
-    )
+    renderAuditPage()
 
     // Initially shows partial running metrics (3)
     const totalCard = await screen.findByRole('button', { name: /total auditado/i })
     expect(within(totalCard).getByText('3')).toBeInTheDocument()
 
-    // Automatically refreshes to final metrics (14) once system leaves curating
-    await waitFor(() => {
-      expect(within(totalCard).getByText('14')).toBeInTheDocument()
-      expect(screen.getByText('Curación finalizada')).toBeInTheDocument()
-    })
+    // Automatically refreshes to final metrics (14) once curationStatus is done
+    await waitFor(
+      () => {
+        expect(within(totalCard).getByText('14')).toBeInTheDocument()
+        expect(screen.getByText('Curación finalizada')).toBeInTheDocument()
+      },
+      { timeout: 5_000 },
+    )
+
+    // No depende de /api/system/status
+    expect(getFakeApi().requestsTo('/api/system/status')).toHaveLength(0)
   })
 })

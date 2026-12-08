@@ -1,37 +1,6 @@
-import type {
-  GenreOption,
-  Movie,
-  MovieReviewsQueryParams,
-  MoviesQueryParams,
-  PaginatedResponse,
-  Review,
-} from '../types/catalog'
-import { toMovieSlug } from '../utils/slug'
+import type { Movie, Review } from '../../types/catalog'
 
-export const GENRE_OPTIONS: GenreOption[] = [
-  { value: 'Action', label: 'Acción' },
-  { value: 'Adventure', label: 'Aventura' },
-  { value: 'Animation', label: 'Animación' },
-  { value: 'Comedy', label: 'Comedia' },
-  { value: 'Crime', label: 'Crimen' },
-  { value: 'Documentary', label: 'Documental' },
-  { value: 'Drama', label: 'Drama' },
-  { value: 'Horror', label: 'Terror' },
-  { value: 'Mystery', label: 'Misterio' },
-  { value: 'Romance', label: 'Romance' },
-  { value: 'Sci-Fi', label: 'Ciencia Ficción' },
-  { value: 'Thriller', label: 'Suspenso' },
-]
-
-export const GENRE_LABELS: Record<string, string> = Object.fromEntries(
-  GENRE_OPTIONS.map((option) => [option.value, option.label]),
-)
-
-export function getGenreLabel(genre: string): string {
-  return GENRE_LABELS[genre] ?? genre
-}
-
-export const MOCK_MOVIES: Movie[] = [
+export const FIXTURE_MOVIES: Movie[] = [
   {
     id: '64f000000000000000000001',
     title: 'Blade Runner',
@@ -482,40 +451,7 @@ export const MOCK_MOVIES: Movie[] = [
   },
 ]
 
-export function queryMockMovies(params: MoviesQueryParams = {}): PaginatedResponse<Movie> {
-  const page = Math.max(1, Math.floor(params.page ?? 1))
-  const limit = Math.max(1, Math.floor(params.limit ?? 48))
-  const query = (params.q ?? '').trim().toLowerCase()
-  const genres = (params.genre ?? '')
-    .split(',')
-    .map((item) => item.trim().toLowerCase())
-    .filter(Boolean)
-
-  const filtered = MOCK_MOVIES.filter((movie) => {
-    const matchesQuery = !query || movie.title.toLowerCase().includes(query)
-    const matchesGenre =
-      genres.length === 0 ||
-      movie.genres.some((item) => genres.includes(item.toLowerCase()))
-    return matchesQuery && matchesGenre
-  })
-
-  const total = filtered.length
-  const totalPages = total === 0 ? 0 : Math.ceil(total / limit)
-  const start = (page - 1) * limit
-  const items = filtered.slice(start, start + limit)
-
-  return {
-    items,
-    page,
-    limit,
-    total,
-    totalPages,
-    hasNextPage: page < totalPages,
-    hasPrevPage: page > 1 && totalPages > 0,
-  }
-}
-
-export const MOCK_REVIEWS: Review[] = [
+export const FIXTURE_REVIEWS: Review[] = [
   {
     id: '64f100000000000000000001',
     movieId: '64f000000000000000000001',
@@ -645,88 +581,3 @@ export const MOCK_REVIEWS: Review[] = [
     source: 'dataset',
   },
 ]
-
-export function getMockMovieById(idOrSlug: string): Movie | null {
-  const normalized = idOrSlug.trim().toLowerCase()
-  return (
-    MOCK_MOVIES.find(
-      (movie) => movie.id === idOrSlug || toMovieSlug(movie.title) === normalized,
-    ) ?? null
-  )
-}
-
-const initialMockReviewsSnapshot: Review[] = MOCK_REVIEWS.map((review) => ({ ...review }))
-
-export function upsertMockReview(input: {
-  movieId: string
-  userId: string
-  userName?: string
-  rating: number
-  comment: string
-  date?: string
-}): Review {
-  const nowIso = input.date ?? new Date().toISOString()
-  const existingIndex = MOCK_REVIEWS.findIndex(
-    (review) => review.movieId === input.movieId && review.userId === input.userId,
-  )
-
-  if (existingIndex >= 0) {
-    const updated: Review = {
-      ...MOCK_REVIEWS[existingIndex],
-      rating: input.rating,
-      comment: input.comment,
-      date: nowIso,
-      source: 'user',
-    }
-    MOCK_REVIEWS[existingIndex] = updated
-    return updated
-  }
-
-  const created: Review = {
-    id: `mock-review-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
-    movieId: input.movieId,
-    userId: input.userId,
-    userName: input.userName ?? input.userId,
-    rating: input.rating,
-    comment: input.comment,
-    date: nowIso,
-    source: 'user',
-  }
-  MOCK_REVIEWS.unshift(created)
-  return created
-}
-
-export function resetMockReviews(): void {
-  MOCK_REVIEWS.splice(
-    0,
-    MOCK_REVIEWS.length,
-    ...initialMockReviewsSnapshot.map((review) => ({ ...review })),
-  )
-}
-
-export function queryMockMovieReviews(
-  movieId: string,
-  params: MovieReviewsQueryParams = {},
-): PaginatedResponse<Review> {
-  const page = Math.max(1, Math.floor(params.page ?? 1))
-  const limit = Math.max(1, Math.floor(params.limit ?? 5))
-
-  const matching = MOCK_REVIEWS.filter((review) => review.movieId === movieId).sort(
-    (a, b) => new Date(b.date).getTime() - new Date(a.date).getTime(),
-  )
-
-  const total = matching.length
-  const totalPages = total === 0 ? 0 : Math.ceil(total / limit)
-  const start = (page - 1) * limit
-  const items = matching.slice(start, start + limit)
-
-  return {
-    items,
-    page,
-    limit,
-    total,
-    totalPages,
-    hasNextPage: page < totalPages,
-    hasPrevPage: page > 1 && totalPages > 0,
-  }
-}

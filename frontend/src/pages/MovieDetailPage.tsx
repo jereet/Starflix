@@ -19,9 +19,10 @@ import {
   fetchMovieReviews,
 } from '../api/catalog'
 import { fetchSimilarMovies } from '../api/recommendations'
-import { ApiRequestError } from '../api/client'
-import { useSystemStatus } from '../context/systemStatusContext'
-import { getGenreLabel } from '../mocks/catalog'
+import { ApiRequestError, isLockedError } from '../api/client'
+import { useNotifications } from '../context/notificationsContext'
+import { useReportLocked } from '../hooks/useReportLocked'
+import { getGenreLabel } from '../constants/genres'
 import { MovieRail } from '../components/movies/MovieRail'
 import { MovieReviewsSection } from '../components/movies/MovieReviewsSection'
 import { ReviewForm } from '../components/movies/ReviewForm'
@@ -60,7 +61,8 @@ export const MovieDetailPage: React.FC = () => {
   const navigate = useNavigate()
   const [searchParams, setSearchParams] = useSearchParams()
   const [failedPosterUrl, setFailedPosterUrl] = useState<string | null>(null)
-  const { features, disabledReasons } = useSystemStatus()
+  const { isBlocked } = useNotifications()
+  const recommendationsBlocked = isBlocked('recommendations')
 
   const stateMovieId = (location.state as MovieDetailLocationState | null)?.movieId
   const reviewsPage = parseReviewsPage(searchParams.get('reviewsPage'))
@@ -119,8 +121,14 @@ export const MovieDetailPage: React.FC = () => {
   const similarQuery = useQuery({
     queryKey: ['movie-similar', movieId],
     queryFn: ({ signal }) => fetchSimilarMovies(movieId, signal),
-    enabled: Boolean(movieId) && features.recommendations,
+    enabled: Boolean(movieId) && !recommendationsBlocked,
   })
+
+  // Un 423 oculta "Películas similares" hasta recargar; el reintento silencioso solo dispara el aviso.
+  useReportLocked('recommendations', similarQuery.error, (signal) =>
+    fetchSimilarMovies(movieId, signal),
+  )
+  const hideSimilar = recommendationsBlocked || isLockedError(similarQuery.error)
 
   const infoRows = useMemo<InfoCardRow[]>(() => {
     if (!movie) return []
@@ -459,24 +467,24 @@ export const MovieDetailPage: React.FC = () => {
       </div>
 
       {/* Similar Movies Rail (above reviews) */}
-      <div className="starflix-container pb-10">
-        <MovieRail
-          id="similar"
-          title="Películas similares"
-          movies={similarQuery.data?.items ?? []}
-          isPending={similarQuery.isPending}
-          isError={similarQuery.isError}
-          error={similarQuery.error}
-          disabled={!features.recommendations}
-          disabledReason={disabledReasons.recommendations || undefined}
-          onRetry={() => {
-            void similarQuery.refetch()
-          }}
-          emptyTitle="No encontramos películas similares"
-          emptyDescription="Todavía no hay suficientes datos de similitud para esta película."
-          className="pt-8 border-t border-starflix-muted/30"
-        />
-      </div>
+      {!hideSimilar && (
+        <div className="starflix-container pb-10">
+          <MovieRail
+            id="similar"
+            title="Películas similares"
+            movies={similarQuery.data?.items ?? []}
+            isPending={similarQuery.isPending}
+            isError={similarQuery.isError}
+            error={similarQuery.error}
+            onRetry={() => {
+              void similarQuery.refetch()
+            }}
+            emptyTitle="No encontramos películas similares"
+            emptyDescription="Todavía no hay suficientes datos de similitud para esta película."
+            className="pt-8 border-t border-starflix-muted/30"
+          />
+        </div>
+      )}
 
       {/* Review Form & Community Reviews */}
       <div className="starflix-container pb-12 md:pb-16">
@@ -484,12 +492,7 @@ export const MovieDetailPage: React.FC = () => {
           id="reviews"
           className="pt-8 border-t border-starflix-muted/30 space-y-8 scroll-mt-24 max-w-4xl"
         >
-          <ReviewForm
-            movieId={movie.id}
-            movieTitle={movie.title}
-            disabled={!features.interactions}
-            disabledReason={disabledReasons.interactions || undefined}
-          />
+          <ReviewForm movieId={movie.id} movieTitle={movie.title} />
 
           <MovieReviewsSection
             data={reviewsQuery.data}
