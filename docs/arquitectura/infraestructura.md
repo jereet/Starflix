@@ -29,7 +29,7 @@ Orquestación del sistema con Docker Compose. Un único `docker compose up --bui
 |---|---|
 | `frontend_net` | `frontend`, `api-gateway` |
 | `backend_net` | `api-gateway`, microservicios (incluido `repository`), `rabbitmq` |
-| `data_net` | `repository`, `mongodb`, `rabbitmq` |
+| `data_net` | `repository`, `mongodb` |
 
 `mongodb` solo pertenece a `data_net`; `frontend` solo a `frontend_net`. Así el frontend no resuelve ni alcanza MongoDB.
 

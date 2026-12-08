@@ -49,7 +49,7 @@ docker compose up --build
 |---|---|---|
 | `frontend_net` | `frontend`, `api-gateway` | Tráfico del navegador hacia el backend. |
 | `backend_net` | `api-gateway`, microservicios, `repository`, `rabbitmq` | Comunicación entre servicios (HTTP interno y AMQP). |
-| `data_net` | `repository`, `mongodb`, `rabbitmq` | Acceso a la capa de datos. |
+| `data_net` | `repository`, `mongodb` | Acceso a la capa de datos. |
 
 Por qué tres redes:
 

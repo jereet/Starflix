@@ -17,8 +17,8 @@ services:
       test: ["CMD-SHELL", "test -f /data/db/.starflix-seed-done && mongosh --quiet --eval \"quit(db.adminCommand('ping').ok ? 0 : 1)\""]
       interval: 10s
       timeout: 5s
-      retries: 10
-      start_period: 60s
+      retries: 30
+      start_period: 180s
 
   rabbitmq:
     image: rabbitmq:3.13-management
@@ -31,7 +31,6 @@ services:
       - rabbitmq_data:/var/lib/rabbitmq
     networks:
       - backend_net
-      - data_net
     healthcheck:
       test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
       interval: 10s
