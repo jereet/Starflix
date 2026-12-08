@@ -113,6 +113,37 @@ services:
       retries: 5
       start_period: 15s
 
+  recommendation-service:
+    build: ./services/recommendation-service
+    restart: unless-stopped
+    environment:
+      HOST: "0.0.0.0"
+      PORT: "3002"
+      LOG_LEVEL: "${RECOMMENDATION_LOG_LEVEL:-info}"
+      DATA_DIR: "/data"
+      REPOSITORY_MODE: "graphql"
+      REPOSITORY_URL: "http://repository:8000"
+      REPOSITORY_TIMEOUT_MS: "${RECOMMENDATION_REPOSITORY_TIMEOUT_MS:-15000}"
+      RABBITMQ_MODE: "amqp"
+      RABBITMQ_URL: "amqp://${RABBITMQ_DEFAULT_USER:-starflix}:${RABBITMQ_DEFAULT_PASS:-starflix}@rabbitmq:5672/"
+      RABBITMQ_EXCHANGE: "${RABBITMQ_EXCHANGE:-starflix.events}"
+      RABBITMQ_RECONNECT_MS: "${RABBITMQ_RECONNECT_MS:-3000}"
+    volumes:
+      - recommendation_data:/data
+    depends_on:
+      repository:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+    networks:
+      - backend_net
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:3002/health', timeout=3)"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 15s
+
   interaction-service:
     build:
       context: ./services/interaction-service
@@ -165,6 +196,37 @@ services:
       retries: 5
       start_period: 10s
 
+  cleaning-service:
+    build: ./services/cleaning-service
+    restart: unless-stopped
+    environment:
+      HOST: "0.0.0.0"
+      PORT: "3004"
+      LOG_LEVEL: "${CLEANING_LOG_LEVEL:-info}"
+      REPOSITORY_URL: "http://repository:8000"
+      REPOSITORY_TIMEOUT_MS: "${CLEANING_REPOSITORY_TIMEOUT_MS:-60000}"
+      RABBITMQ_URL: "amqp://${RABBITMQ_DEFAULT_USER:-starflix}:${RABBITMQ_DEFAULT_PASS:-starflix}@rabbitmq:5672/"
+      RABBITMQ_EXCHANGE: "${RABBITMQ_EXCHANGE:-starflix.events}"
+      RABBITMQ_RECONNECT_MS: "${RABBITMQ_RECONNECT_MS:-3000}"
+      GEMINI_API_KEY: "${GEMINI_API_KEY:-}"
+      LLM_MODEL: "${CLEANING_LLM_MODEL:-gemma-4-26b-a4b-it}"
+      LLM_BATCH_SIZE: "${CLEANING_LLM_BATCH_SIZE:-25}"
+      LLM_CONCURRENCY: "${CLEANING_LLM_CONCURRENCY:-2}"
+      DEGRADED_RETRY_INTERVAL_S: "${CLEANING_DEGRADED_RETRY_INTERVAL_S:-45}"
+    depends_on:
+      repository:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+    networks:
+      - backend_net
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:3004/health', timeout=3)"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 15s
+
 networks:
   frontend_net:
     name: frontend_net
@@ -178,3 +240,5 @@ volumes:
     name: mongo_data
   rabbitmq_data:
     name: rabbitmq_data
+  recommendation_data:
+    name: recommendation_data

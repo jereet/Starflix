@@ -55,14 +55,14 @@ Los endpoints de recomendaciones DEBEN responder en menos de 100 ms para el perc
 - **ENTONCES** responde de inmediato indicando que aún no está disponible (`423`)
 - **Y** no intenta calcular recomendaciones en ese momento
 
-### Requerimiento: Actualización en segundo plano
+### Requerimiento: Persistencia para arranque en caliente
 
-El motor DEBE actualizar sus estructuras de recomendación en segundo plano ante cambios en las interacciones o el catálogo, sin afectar la latencia de las consultas en curso.
+El motor DEBE persistir sus estructuras precalculadas en disco para reutilizarlas en reinicios posteriores sin repetir la indexación inicial completa.
 
-#### Escenario: Actualización en segundo plano
-- **CUANDO** el recomendador refresca sus modelos tras nuevas interacciones o una nueva versión del catálogo
-- **ENTONCES** ejecuta el recálculo en segundo plano
-- **Y** las consultas siguen respondiendo con la versión vigente mientras tanto
+#### Escenario: Reinicio con artefactos persistidos
+- **CUANDO** el servicio se reinicia sobre un volumen con artefactos válidos de una indexación previa
+- **ENTONCES** carga las estructuras precalculadas en memoria en pocos segundos
+- **Y** queda inmediatamente operativo sin volver a barrer ni entrenar sobre todo el catálogo
 
 ### Requerimiento: Indexación inicial tras la curación
 
@@ -86,7 +86,7 @@ Las recomendaciones DEBEN permanecer deshabilitadas hasta que la curación del c
 
 ## Referencias
 
-- Ver [componentes.md](../arquitectura/componentes.md) para detalles sobre el `Recommendation Service`, su estrategia *baseline* y la persistencia/actualización en segundo plano.
+- Ver [componentes.md](../arquitectura/componentes.md) para detalles sobre el `Recommendation Service`, su estrategia *baseline* y la persistencia de artefactos precalculados.
 - Ver [contratos.md](../arquitectura/contratos.md) para detalles sobre los endpoints de recomendaciones y los eventos `catalog.cleaned` y `recommendations.ready`.
 - Ver [infraestructura.md](../arquitectura/infraestructura.md) para detalles sobre el volumen `recommendation_data`.
 - Ver [ciclo-vida.md](ciclo-vida.md) para detalles sobre la habilitación progresiva tras la indexación inicial.
