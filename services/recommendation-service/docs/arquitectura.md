@@ -24,14 +24,15 @@ services/recommendation-service/
 │   ├── coordinator.py        # Máquina de estados (pending -> indexing -> ready), locks y warm start
 │   ├── main.py               # Fábrica FastAPI, lifespan, middleware X-Request-Id y rutas
 │   ├── clients/
-│   │   ├── repository.py     # Cliente GraphQL async con reintentos + MockRepositoryClient
-│   │   └── messaging.py      # Bus AMQP (aio-pika) con reconexión y envío diferido + MockMessagingBus
+│   │   ├── repository.py     # Cliente GraphQL async con reintentos
+│   │   └── messaging.py      # Bus AMQP (aio-pika) con reconexión y envío diferido
 │   └── engine/
 │       ├── index.py          # RecommendationIndex inmutable en RAM (lecturas O(1))
 │       ├── builder.py        # Pipeline CPU: Baseline + TF-IDF/LSA + Biased SVD + Item-KNN
 │       ├── post_ranking.py   # Heurísticas post-ranking: topes director/franquicia + MMR liviano
 │       └── storage.py        # Escritura/lectura atómica (.npz + JSON + SHA-256, sin pickle)
 └── tests/                    # Pruebas unitarias, de contratos HTTP/AMQP y benchmark CPU real
+    └── doubles.py            # Dobles en memoria de RepositoryClient y MessagingBus (solo tests)
 ```
 
 ---

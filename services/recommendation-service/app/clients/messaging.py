@@ -21,7 +21,6 @@ SUPPORTED_ENVELOPE_VERSION = 1
 EVENT_CATALOG_CLEANED = "catalog.cleaned"
 EVENT_RECOMMENDATIONS_READY = "recommendations.ready"
 QUEUE_CATALOG_CLEANED = "catalog.cleaned"
-QUEUE_RECOMMENDATIONS_READY = "recommendations.ready"
 
 
 class EnvelopeValidationError(ValueError):
@@ -92,8 +91,9 @@ def build_recommendations_ready_envelope(
     occurred_at: str | None = None,
 ) -> tuple[str, bytes]:
     """
-    Construye el sobre JSON v1 de `recommendations.ready` esperado por
-    `services/api-gateway/internal/messaging/envelope.go`.
+    Construye el sobre JSON v1 de `recommendations.ready`.
+
+    Devuelve el `message_id` AMQP (`rec-ready-<uuid4>`) y el cuerpo serializado.
     """
     ts = occurred_at or datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
     message_id = f"rec-ready-{uuid.uuid4()}"
@@ -222,8 +222,9 @@ class AMQPMessagingBus:
             cleaned_queue = await channel.declare_queue(QUEUE_CATALOG_CLEANED, durable=True)
             await cleaned_queue.bind(exchange, routing_key=EVENT_CATALOG_CLEANED)
 
-            ready_queue = await channel.declare_queue(QUEUE_RECOMMENDATIONS_READY, durable=True)
-            await ready_queue.bind(exchange, routing_key=EVENT_RECOMMENDATIONS_READY)
+            # `recommendations.ready` no tiene cola durable: solo se publica en el exchange
+            # con routing key `recommendations.ready` y la consumen quienes declaren su
+            # propia cola efímera.
 
             async with self._pub_lock:
                 self._exchange = exchange
@@ -269,39 +270,3 @@ class AMQPMessagingBus:
         if msg_id:
             self._seen_ids.append(msg_id)
         await incoming.ack()
-
-
-class MockMessagingBus:
-    """Bus AMQP simulado en memoria para tests unitarios y de contrato."""
-
-    def __init__(self) -> None:
-        self._handler: CatalogCleanedHandler | None = None
-        self.published_ready: list[tuple[str, bytes]] = []
-        self._seen_ids: set[str] = set()
-
-    def status(self) -> RabbitMQConnectionStatus:
-        return "mock"
-
-    async def start(self, on_catalog_cleaned: CatalogCleanedHandler) -> None:
-        self._handler = on_catalog_cleaned
-
-    async def stop(self) -> None:
-        self._handler = None
-
-    async def publish_recommendations_ready(
-        self, version: str, data_version: str
-    ) -> None:
-        msg_id, raw = build_recommendations_ready_envelope(version, data_version)
-        self.published_ready.append((msg_id, raw))
-
-    async def emit_raw_catalog_cleaned(
-        self, raw_body: bytes, message_id: str | None = None
-    ) -> bool:
-        if message_id and message_id in self._seen_ids:
-            return False
-        event = parse_catalog_cleaned_envelope(raw_body)
-        if self._handler is not None:
-            await self._handler(event)
-        if message_id:
-            self._seen_ids.add(message_id)
-        return True

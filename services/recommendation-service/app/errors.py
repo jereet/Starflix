@@ -11,6 +11,8 @@ CODE_RECOMMENDATIONS_INDEXING = "RECOMMENDATIONS_INDEXING"
 CODE_REPOSITORY_UNAVAILABLE = "REPOSITORY_UNAVAILABLE"
 CODE_INTERNAL_ERROR = "INTERNAL_ERROR"
 
+RECOMMENDATIONS_RETRY_AFTER_SECONDS = 10
+
 _USER_ID_RE = re.compile(r"^usr_(\d{4})$")
 _OBJECT_ID_RE = re.compile(r"^[0-9a-fA-F]{24}$")
 
@@ -18,11 +20,18 @@ _OBJECT_ID_RE = re.compile(r"^[0-9a-fA-F]{24}$")
 class ApiError(Exception):
     """Excepción de dominio serializada con el sobre de error uniforme de Starflix."""
 
-    def __init__(self, status_code: int, code: str, message: str) -> None:
+    def __init__(
+        self,
+        status_code: int,
+        code: str,
+        message: str,
+        headers: dict[str, str] | None = None,
+    ) -> None:
         super().__init__(message)
         self.status_code = status_code
         self.code = code
         self.message = message
+        self.headers = dict(headers) if headers else {}
 
 
 def format_error_body(code: str, message: str) -> dict[str, dict[str, str]]:
@@ -42,7 +51,12 @@ def movie_not_found(movie_id: str) -> ApiError:
 def recommendations_locked(
     message: str = "El motor de recomendaciones aún se está inicializando.",
 ) -> ApiError:
-    return ApiError(423, CODE_RECOMMENDATIONS_INDEXING, message)
+    return ApiError(
+        423,
+        CODE_RECOMMENDATIONS_INDEXING,
+        message,
+        headers={"Retry-After": str(RECOMMENDATIONS_RETRY_AFTER_SECONDS)},
+    )
 
 
 def validate_optional_user_id(raw_user_id: str | None) -> str | None:
@@ -85,6 +99,7 @@ def register_exception_handlers(app: FastAPI) -> None:
         return JSONResponse(
             status_code=exc.status_code,
             content=format_error_body(exc.code, exc.message),
+            headers=exc.headers or None,
         )
 
     @app.exception_handler(RequestValidationError)

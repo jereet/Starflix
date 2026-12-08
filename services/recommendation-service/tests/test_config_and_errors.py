@@ -71,6 +71,7 @@ def test_error_envelopes_match_gateway_contract() -> None:
     locked = recommendations_locked()
     assert locked.status_code == 423
     assert locked.code == CODE_RECOMMENDATIONS_INDEXING
+    assert locked.headers == {"Retry-After": "10"}
     assert format_error_body(locked.code, locked.message) == {
         "error": {
             "code": "RECOMMENDATIONS_INDEXING",
@@ -81,6 +82,7 @@ def test_error_envelopes_match_gateway_contract() -> None:
     not_found = movie_not_found("573a13a4f29313caabd10527")
     assert not_found.status_code == 404
     assert not_found.code == CODE_MOVIE_NOT_FOUND
+    assert not_found.headers == {}
 
 
 def test_schemas_serialize_exact_camel_case_keys() -> None:

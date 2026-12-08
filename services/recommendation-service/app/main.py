@@ -6,12 +6,8 @@ import uuid
 from fastapi import FastAPI, Query, Request, Response
 from fastapi.responses import JSONResponse
 
-from app.clients.messaging import AMQPMessagingBus, MessagingBus, MockMessagingBus
-from app.clients.repository import (
-    GraphQLRepositoryClient,
-    MockRepositoryClient,
-    RepositoryClient,
-)
+from app.clients.messaging import AMQPMessagingBus, MessagingBus
+from app.clients.repository import GraphQLRepositoryClient, RepositoryClient
 from app.config import Settings, get_settings
 from app.coordinator import RecommendationCoordinator
 from app.errors import (
@@ -41,14 +37,9 @@ def create_app(
     cfg = settings or get_settings()
     _configure_logging(cfg.log_level)
 
-    repo: RepositoryClient = repository_client or (
-        MockRepositoryClient()
-        if cfg.repository_mode == "mock"
-        else GraphQLRepositoryClient(cfg)
-    )
-    bus: MessagingBus = messaging_bus or (
-        MockMessagingBus() if cfg.rabbitmq_mode == "mock" else AMQPMessagingBus(cfg)
-    )
+    # En runtime se usan siempre los clientes reales; los tests inyectan dobles.
+    repo: RepositoryClient = repository_client or GraphQLRepositoryClient(cfg)
+    bus: MessagingBus = messaging_bus or AMQPMessagingBus(cfg)
     coordinator = RecommendationCoordinator(cfg, repo, bus)
 
     @asynccontextmanager

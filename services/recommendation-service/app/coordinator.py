@@ -22,9 +22,10 @@ logger = logging.getLogger(__name__)
 class RecommendationCoordinator:
     """
     Orquesta el ciclo de vida del motor de recomendaciones:
-    - Warm start: carga artefactos previos de `recommendation_data` (< 1 s) y publica `recommendations.ready`.
+    - Warm start: carga artefactos previos de `recommendation_data` (< 1 s) sin publicar eventos.
     - Cold start: responde `423 RECOMMENDATIONS_INDEXING` mientras espera `catalog.cleaned`
       (o auto-inicia si `repository.systemState` ya reporta `curation.status == "done"`).
+    - `recommendations.ready` se publica solo al construir y activar un índice nuevo.
     """
 
     def __init__(
@@ -62,9 +63,6 @@ class RecommendationCoordinator:
                     "movies": loaded.movie_count,
                     "users": loaded.user_count,
                 },
-            )
-            await self._messaging.publish_recommendations_ready(
-                loaded.version, loaded.data_version
             )
 
         await self._messaging.start(self.handle_catalog_cleaned)
@@ -128,8 +126,9 @@ class RecommendationCoordinator:
     async def build_and_activate(self, data_version: str = "v1") -> RecommendationIndex:
         async with self._build_lock:
             if self._index is not None and self._index.data_version == data_version:
-                await self._messaging.publish_recommendations_ready(
-                    self._index.version, self._index.data_version
+                logger.info(
+                    "Índice ya activo para este data_version; no se reconstruye ni se republica",
+                    extra={"version": self._index.version, "data_version": data_version},
                 )
                 return self._index
 
