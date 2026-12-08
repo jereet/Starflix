@@ -14,7 +14,6 @@ from app.domains.ops.types import (
     TranslationEntry,
     TranslationInput,
     UpdateCurationStateInput,
-    UpdateRecommendationsStateInput,
 )
 from app.pagination import BulkWriteResult, RawDocumentPage
 
@@ -90,14 +89,6 @@ class OpsMutation:
         input: UpdateCurationStateInput,
     ) -> SystemState:
         return await service.update_curation_state(get_db(info), data=input)
-
-    @strawberry.mutation
-    async def update_recommendations_state(
-        self,
-        info: strawberry.Info[GraphQLContext, Any],
-        input: UpdateRecommendationsStateInput,
-    ) -> SystemState:
-        return await service.update_recommendations_state(get_db(info), data=input)
 
     @strawberry.mutation
     async def insert_audit_logs(

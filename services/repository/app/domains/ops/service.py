@@ -20,14 +20,11 @@ from app.domains.ops.types import (
     AuditSummary,
     CurationStatus,
     IndexSetupResult,
-    RecommendationsStatus,
     SystemCurationState,
-    SystemRecommendationsState,
     SystemState,
     TranslationEntry,
     TranslationInput,
     UpdateCurationStateInput,
-    UpdateRecommendationsStateInput,
 )
 from app.errors import bad_user_input, conflict, raise_mongo_error
 from app.pagination import (
@@ -61,11 +58,6 @@ def _default_system_state() -> SystemState:
             finished_at=None,
             metrics=None,
         ),
-        recommendations=SystemRecommendationsState(
-            status=RecommendationsStatus.pending,
-            indexed_at=None,
-            version=None,
-        ),
         data_version=None,
         updated_at=None,
     )
@@ -76,7 +68,6 @@ def _doc_to_system_state(doc: dict[str, Any] | None) -> SystemState:
         return _default_system_state()
 
     curation_raw = doc.get("curation") or {}
-    recommendations_raw = doc.get("recommendations") or {}
 
     return SystemState(
         curation=SystemCurationState(
@@ -84,13 +75,6 @@ def _doc_to_system_state(doc: dict[str, Any] | None) -> SystemState:
             started_at=_format_datetime(curation_raw.get("startedAt")),
             finished_at=_format_datetime(curation_raw.get("finishedAt")),
             metrics=curation_raw.get("metrics"),
-        ),
-        recommendations=SystemRecommendationsState(
-            status=RecommendationsStatus(
-                recommendations_raw.get("status", RecommendationsStatus.pending.value)
-            ),
-            indexed_at=_format_datetime(recommendations_raw.get("indexedAt")),
-            version=recommendations_raw.get("version"),
         ),
         data_version=doc.get("dataVersion"),
         updated_at=_format_datetime(doc.get("updatedAt")),
@@ -184,57 +168,7 @@ async def update_curation_state(
 
         doc = await db.system_state.find_one_and_update(
             {"_id": SYSTEM_STATE_DOC_ID},
-            {
-                "$set": set_fields,
-                "$setOnInsert": {
-                    "recommendations": {
-                        "status": RecommendationsStatus.pending.value,
-                        "indexedAt": None,
-                        "version": None,
-                    }
-                },
-            },
-            upsert=True,
-            return_document=ReturnDocument.AFTER,
-        )
-        return _doc_to_system_state(doc)
-    except Exception as exc:
-        raise_mongo_error(exc)
-
-
-async def update_recommendations_state(
-    db: DatabaseManager,
-    data: UpdateRecommendationsStateInput,
-) -> SystemState:
-    try:
-        now = datetime.now(timezone.utc)
-        set_fields: dict[str, Any] = {
-            "recommendations.status": data.status.value,
-            "updatedAt": now,
-        }
-        if data.indexed_at is not strawberry.UNSET:
-            set_fields["recommendations.indexedAt"] = (
-                parse_iso_datetime(data.indexed_at, "indexedAt")
-                if data.indexed_at is not None
-                else None
-            )
-        if data.version is not strawberry.UNSET:
-            set_fields["recommendations.version"] = data.version
-
-        doc = await db.system_state.find_one_and_update(
-            {"_id": SYSTEM_STATE_DOC_ID},
-            {
-                "$set": set_fields,
-                "$setOnInsert": {
-                    "curation": {
-                        "status": CurationStatus.pending.value,
-                        "startedAt": None,
-                        "finishedAt": None,
-                        "metrics": None,
-                    },
-                    "dataVersion": None,
-                },
-            },
+            {"$set": set_fields},
             upsert=True,
             return_document=ReturnDocument.AFTER,
         )

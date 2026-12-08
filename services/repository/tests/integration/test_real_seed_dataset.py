@@ -159,7 +159,6 @@ async def test_real_seed_dataset_end_to_end() -> None:
                           }
                           systemState {
                             curation { status }
-                            recommendations { status }
                           }
                           movie(id: $movieId) { id title }
                           invalidUser: user(id: "usr_0000") { id displayName }

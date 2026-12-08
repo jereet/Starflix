@@ -26,12 +26,9 @@ Contrato interno expuesto por el microservicio **`repository`** en `backend_net`
 
 ## 3. Ejemplos de consumo por microservicio
 
-### `catalog-service` (listado paginado + estado de curación en una sola llamada)
+### `catalog-service` (listado paginado del catálogo)
 ```graphql
 query CatalogPage($page: Int!, $limit: Int!, $q: String, $genre: String) {
-  systemState {
-    curation { status }
-  }
   movies(page: $page, limit: $limit, q: $q, genre: $genre) {
     items {
       id
@@ -52,12 +49,9 @@ query CatalogPage($page: Int!, $limit: Int!, $q: String, $genre: String) {
 }
 ```
 
-### `interaction-service` (validación previa en 1 sola petición HTTP)
+### `interaction-service` (validación previa de película y usuario en 1 sola petición HTTP)
 ```graphql
 query ValidateInteraction($movieId: ID!, $userId: ID!) {
-  systemState {
-    curation { status }
-  }
   movie(id: $movieId) { id }
   user(id: $userId) { id displayName }
 }
@@ -340,7 +334,6 @@ type Mutation {
   upsertReview(input: UpsertReviewInput!): Review!
   bulkCurateReviews(patches: [ReviewCurationPatchInput!] = null, deleteIds: [ID!] = null): BulkWriteResult!
   updateCurationState(input: UpdateCurationStateInput!): SystemState!
-  updateRecommendationsState(input: UpdateRecommendationsStateInput!): SystemState!
   insertAuditLogs(entries: [AuditLogInput!]!): BulkWriteResult!
   saveTranslations(entries: [TranslationInput!]!): BulkWriteResult!
   ensurePostCurationIndexes: IndexSetupResult!
@@ -400,13 +393,6 @@ type RawDocumentPage {
   hasPrevPage: Boolean!
 }
 
-enum RecommendationsStatus {
-  pending
-  indexing
-  ready
-  degraded
-}
-
 type Review {
   id: ID!
   movieId: ID!
@@ -451,15 +437,8 @@ type SystemCurationState {
   metrics: ExtendedJSON
 }
 
-type SystemRecommendationsState {
-  status: RecommendationsStatus!
-  indexedAt: String
-  version: String
-}
-
 type SystemState {
   curation: SystemCurationState!
-  recommendations: SystemRecommendationsState!
   dataVersion: String
   updatedAt: String
 }
@@ -487,12 +466,6 @@ input UpdateCurationStateInput {
   finishedAt: String
   metrics: ExtendedJSON
   dataVersion: String
-}
-
-input UpdateRecommendationsStateInput {
-  status: RecommendationsStatus!
-  indexedAt: String
-  version: String
 }
 
 input UpsertReviewInput {

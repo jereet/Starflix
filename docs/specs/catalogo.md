@@ -76,8 +76,8 @@ Durante el arranque en frío, el catálogo DEBE seguir disponible en modo lectur
 
 #### Escenario: Exploración durante la curación
 - **CUANDO** el usuario navega el catálogo mientras el agente de limpieza está trabajando
-- **ENTONCES** puede ver películas, descripciones y reseñas previas
-- **Y** la respuesta indica explícitamente que la curación aún está en curso
+- **ENTONCES** `catalog-service` entrega las películas, descripciones y reseñas vigentes en la base de datos con su interfaz habitual, sin acoplarse al estado de curación
+- **Y** el frontend advierte que la curación está en curso a partir de `GET /api/system/status`
 
 ### Requerimiento: Consistencia de los datos devueltos
 
