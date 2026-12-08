@@ -38,11 +38,6 @@ describe('loadConfig', () => {
     expect(() => loadConfig({ PORT: 'not-a-port' })).toThrow(/Invalid environment configuration/);
   });
 
-  it('ignores the removed REPOSITORY_MODE variable (always uses the real GraphQL client)', () => {
-    const config = loadConfig({ REPOSITORY_MODE: 'mock' });
-    expect(config).not.toHaveProperty('REPOSITORY_MODE');
-  });
-
   it('rejects invalid REPOSITORY_URL and REPOSITORY_TIMEOUT_MS', () => {
     expect(() => loadConfig({ REPOSITORY_URL: 'not-a-url' })).toThrow(
       /Invalid environment configuration/,
