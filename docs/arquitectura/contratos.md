@@ -16,8 +16,9 @@ Toda comunicación desde el frontend pasa por el `api-gateway` bajo el prefijo `
 | `GET /api/users?q` | `GET /internal/users?q` | `catalog-service` |
 | `GET /api/recommendations?userId` | `GET /internal/recommendations?userId` | `recommendation-service` |
 | `GET /api/movies/{id}/similar` | `GET /internal/movies/{id}/similar` | `recommendation-service` |
+| `GET /api/interactions?movieId&userId` | `GET /internal/interactions?movieId&userId` | `interaction-service` |
 | `POST /api/interactions` | `POST /internal/interactions` | `interaction-service` |
-| `GET /api/system/status` | — *(resuelto por el gateway)* | `api-gateway` |
+| `GET /api/events` | — *(SSE emitido por el gateway)* | `api-gateway` |
 | `GET /api/audit/summary` | `GET /internal/audit/summary` | `cleaning-service` |
 | `GET /api/audit/entries?type&page&limit` | `GET /internal/audit/entries?type&page&limit` | `cleaning-service` |
 | `POST /api/ai/translate` | `POST /internal/ai/translate` | `ai-service` |
@@ -37,6 +38,7 @@ Toda comunicación desde el frontend pasa por el `api-gateway` bajo el prefijo `
 ```
 
 - **Códigos de error estándar:** `400` (entrada inválida), `404` (recurso inexistente), `409` (conflicto), `423` (funcionalidad bloqueada por estado del sistema), `503` (servicio no disponible).
+- **`423` con `Retry-After`:** toda respuesta `423` incluye el header `Retry-After: 10` (segundos). El `api-gateway` lo retransmite sin cambios.
 
 ### Contrato de `POST /api/interactions`
 
@@ -74,17 +76,47 @@ La respuesta `202 Accepted` usa camelCase, conservando el contrato que consume e
 
 `status` es siempre `queued`; los campos `movieId`, `userId`, `rating` y `comment` reflejan la interacción normalizada (`comment` es `""` cuando no se envió); `queuedAt` es el instante UTC de recepción con precisión de segundos y coincide con `occurredAt` del evento.
 
+### Contrato de `GET /api/interactions?movieId&userId`
+
+Devuelve la reseña vigente del usuario sobre la película. Solo se valida el formato de ambos identificadores, no la existencia de la película.
+
+- `200 {"review": Review | null}`: `null` si el usuario todavía no reseñó la película. `Review` tiene la misma forma que los elementos de `GET /api/movies/{id}/reviews`.
+- `423 SYSTEM_NOT_READY` + `Retry-After: 10` mientras la curación no finalizó.
+- `400 INVALID_USER_ID` / `INVALID_MOVIE_ID` ante identificadores malformados.
+
+### Contrato de `GET /api/events` (Server-Sent Events)
+
+Canal `text/event-stream` que el `api-gateway` mantiene abierto con cada navegador para avisar hitos del ciclo de vida. El frontend no habilita secciones al recibirlos: solo muestra un aviso para recargar la página.
+
+| Evento SSE | Origen en RabbitMQ | `data` |
+|---|---|---|
+| `interactions.available` | `catalog.cleaned` | `{"dataVersion": string \| null}` |
+| `recommendations.available` | `recommendations.ready` | `{"dataVersion": string \| null}` |
+
+- Al conectar se envía `retry: 5000`; cada 25 s se envía el comentario `: ping` como keep-alive.
+- Los eventos no se reproducen: un navegador que se conecta después de un hito no lo recibe. Por eso el frontend complementa el SSE reintentando en segundo plano, según `Retry-After`, los endpoints que respondieron `423`.
+
 ---
 
 ## 2. Contratos de Eventos (RabbitMQ)
 
-Se utiliza el exchange **`starflix.events`** (tipo `topic`, durable) con exactamente tres colas durables:
+Se utiliza el exchange **`starflix.events`** (tipo `topic`, durable) con exactamente dos colas durables, reservadas a los consumidores que no pueden perder mensajes:
 
-| Cola | Routing key | Productor | Consumidor | Uso |
+| Cola durable | Routing key | Productor | Consumidor | Uso |
 |---|---|---|---|---|
 | `interactions` | `interaction.created` | `interaction-service` | `interaction-worker` | Ingesta de una interacción validada. |
-| `catalog.cleaned` | `catalog.cleaned` | `cleaning-service` | `recommendation-service`, `api-gateway` | Fin de la curación del catálogo. |
-| `recommendations.ready` | `recommendations.ready` | `recommendation-service` | `api-gateway` | Recomendador operativo. |
+| `catalog.cleaned` | `catalog.cleaned` | `cleaning-service` | `recommendation-service` | Fin de la curación: dispara la indexación. |
+
+Los consumidores que solo necesitan enterarse de un hito mientras están conectados usan **colas temporales exclusivas** (nombre generado por el broker, no durables, `auto-delete`) enlazadas a la routing key. No compiten con la cola durable: cada una recibe su propia copia del evento.
+
+| Evento (routing key) | Productor | Consumidores con cola temporal | Uso |
+|---|---|---|---|
+| `catalog.cleaned` | `cleaning-service` | `interaction-service`, `api-gateway` | Habilitar votos; avisar por SSE. |
+| `recommendations.ready` | `recommendation-service` | `api-gateway` | Avisar por SSE que el recomendador está operativo. |
+
+`recommendations.ready` no tiene cola durable: se publica en el exchange y lo reciben solo los consumidores conectados en ese momento.
+
+**Regla para consumidores con cola temporal que además leen estado:** primero declaran, enlazan y consumen su cola temporal; después leen el estado persistido (`systemState` vía `Repository`) y lo vuelven a leer tras cada reconexión. Así ningún evento cae en la ventana entre la lectura y la suscripción.
 
 **Topología:** el `interaction-service` declara únicamente el exchange; `interaction-worker` declara y enlaza la cola `interactions` con la routing key `interaction.created`. Mientras la cola no exista o no esté enlazada (arranque en frío), la publicación `mandatory` es retornada por el broker y el servicio responde `503 QUEUE_UNAVAILABLE` hasta completar la topología.
 
@@ -131,24 +163,26 @@ Se utiliza el exchange **`starflix.events`** (tipo `topic`, durable) con exactam
 | `metrics` | object | Totales por fase (correcciones, bajas, cuarentena, inferencias). |
 
 #### `recommendations.ready`
-Completar al implementar el recomendador.
-<!--
-- `messageId`: `recommendations.ready:<recommendation_version>`.
-- `payload`:
+- Se publica en el exchange sin cola durable propia (ver arriba).
+- `messageId`: `rec-ready-<uuid4>`, distinto en cada publicación.
+- Se publica solo cuando `recommendation-service` activa un índice nuevo: en arranque en frío tras `catalog.cleaned`, en la auto-recuperación o ante un `dataVersion` distinto del activo. No se publica en arranque en caliente ni ante un `catalog.cleaned` repetido con el mismo `dataVersion`.
+- `payload` (camelCase):
 
 | Campo | Tipo | Descripción |
 |---|---|---|
-| `data_version` | string | Versión del catálogo sobre la que se indexó. |
-| `recommendation_version` | string | Versión del índice de recomendaciones. |
-| `indexed_at` | string ISO-8601 | Momento en que finalizó la indexación inicial. |
--->
+| `version` | string | Versión del índice de recomendaciones (`rec-<dataVersion>-<epoch>`). |
+| `dataVersion` | string | Versión del catálogo saneado sobre la que se indexó (`data_version` de `catalog.cleaned`). |
+
+```json
+{"version":1,"type":"recommendations.ready","occurredAt":"2026-12-08T12:00:00Z","payload":{"version":"rec-run_20261208T200942Z-1796731200","dataVersion":"run_20261208T200942Z"}}
+```
 
 ---
 
 ## 3. Semántica de Ingesta Asincrónica
 
-- `interaction-service` valida rango y formato de la valoración/reseña, valida que `user_id` pertenezca al conjunto fijo `usr_0001`–`usr_2000` (validación local) y que la película exista en `catalog-service`; publica en RabbitMQ con *publisher confirms* y responde `202 Accepted` con el comprobante de la interacción encolada (`interactionId`, `status`, `movieId`, `userId`, `rating`, `comment`, `queuedAt`). Cualquier identidad inválida —malformada o fuera del conjunto— se rechaza con `400`.
-- Mientras el catálogo no esté curado, el `interaction-service` responde `423 SYSTEM_NOT_READY`; el `api-gateway` solo retransmite esa respuesta.
+- `interaction-service` valida rango y formato de la valoración/reseña, valida contra `Repository` que el usuario (`user(id)`) y la película (`movie(id)`) existan; publica en RabbitMQ con *publisher confirms* y responde `202 Accepted` con el comprobante de la interacción encolada (`interactionId`, `status`, `movieId`, `userId`, `rating`, `comment`, `queuedAt`). Una identidad malformada o inexistente se rechaza con `400`.
+- Mientras el catálogo no esté curado, el `interaction-service` responde `423 SYSTEM_NOT_READY` con `Retry-After: 10`; el `api-gateway` solo retransmite esa respuesta.
 - `interaction-worker` consume con `ack` manual y persiste la reseña mediante `upsert` por `(user_id, movie_id)` a través de `Repository` (garantizando idempotencia ante reentregas).
 - Ante fallas transitorias, el Worker reintenta con backoff (`nack` con `requeue`) sin confirmar el mensaje. La cola `interactions` no usa *dead-letter exchange* ni cola de descarte.
 
@@ -156,11 +190,14 @@ Completar al implementar el recomendador.
 
 ## 4. Estado del Sistema y Habilitación Progresiva
 
-`api-gateway` actúa como intermediario sin acceso a `Repository`, y solo `cleaning-service` persiste su estado de curación en MongoDB (`system_state`):
+Cada servicio expresa su estado en sus propias respuestas; ningún servicio le informa su estado a otro ni existe un estado agregado. Solo `cleaning-service` persiste el estado de la curación en MongoDB (`system_state`, vía `Repository`).
 
-- **Lecturas desacopladas del estado (`catalog-service` y `ai-service`):** entregan siempre los datos vigentes en MongoDB según su interfaz normal, tanto durante la curación en frío como una vez saneado el catálogo, sin consultar `system_state`.
-- **Operaciones condicionadas (`recommendation-service` e `interaction-service`):** devuelven `423` mientras su condición operativa no esté cumplida (`recommendation-service` conserva su propio estado mediante los artefactos de su volumen `recommendation_data`; `interaction-service` habilita nuevos votos cuando la curación finaliza, enterándose por `catalog.cleaned` en RabbitMQ o consultando el estado HTTP de `cleaning-service` al iniciar).
-- **Estado agregado en `api-gateway` (`GET /api/system/status`):** el Gateway mantiene el estado operativo en memoria para que el frontend habilite controles progresivamente sin recarga manual. En arranque en frío actualiza esa memoria al consumir `catalog.cleaned` y `recommendations.ready` en RabbitMQ; en arranque en caliente o tras un reinicio propio la inicializa consultando el estado HTTP de `cleaning-service` y `recommendation-service`.
+- **Lecturas agnósticas del estado (`catalog-service` y `ai-service`):** entregan siempre los datos vigentes según su interfaz normal, tanto durante la curación en frío como con el catálogo ya saneado, sin consultar `system_state` ni agregar metadatos de curación.
+- **Operaciones condicionadas:**
+  - `recommendation-service` responde `423 RECOMMENDATIONS_INDEXING` + `Retry-After: 10` hasta tener un índice activo. Construye el índice al consumir `catalog.cleaned` (o, si arranca sin artefactos y `systemState` ya informa `done`, por auto-recuperación) y lo conserva en su volumen `recommendation_data`. Publica `recommendations.ready` solo cuando activa un índice nuevo; en arranque en caliente no republica.
+  - `interaction-service` responde `423 SYSTEM_NOT_READY` + `Retry-After: 10` hasta que la curación finaliza. Se entera por `catalog.cleaned` (cola temporal) o, en arranque en caliente, leyendo `systemState` en `Repository` según la regla de la sección 2.
+- **`api-gateway`:** proxy sin estado. Retransmite las respuestas (incluidos `423` y `Retry-After`) y traduce `catalog.cleaned` y `recommendations.ready` en eventos SSE de `GET /api/events`.
+- **Frontend:** descubre el estado por las respuestas `423`. Oculta o deshabilita la sección bloqueada y muestra un aviso de espera. Cuando llega el evento SSE, o cuando un reintento en segundo plano según `Retry-After` responde `2xx`, muestra un aviso para recargar la página. No cambia el layout por su cuenta.
 
 ---
 

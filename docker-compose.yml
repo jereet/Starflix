@@ -75,7 +75,6 @@ services:
       AI_SERVICE_URL: "${AI_SERVICE_URL:-http://ai-service:3005}"
       DEFAULT_UPSTREAM_TIMEOUT_MS: "${DEFAULT_UPSTREAM_TIMEOUT_MS:-5000}"
       AI_UPSTREAM_TIMEOUT_MS: "${AI_UPSTREAM_TIMEOUT_MS:-30000}"
-      RABBITMQ_MODE: "amqp"
       RABBITMQ_URL: "amqp://${RABBITMQ_DEFAULT_USER:-starflix}:${RABBITMQ_DEFAULT_PASS:-starflix}@rabbitmq:5672/"
       RABBITMQ_EXCHANGE: "${RABBITMQ_EXCHANGE:-starflix.events}"
       RABBITMQ_RECONNECT_MS: "${RABBITMQ_RECONNECT_MS:-3000}"
@@ -98,7 +97,6 @@ services:
       PORT: "3001"
       HOST: "0.0.0.0"
       LOG_LEVEL: "${CATALOG_LOG_LEVEL:-info}"
-      REPOSITORY_MODE: "graphql"
       REPOSITORY_URL: "http://repository:8000"
       REPOSITORY_TIMEOUT_MS: "${CATALOG_REPOSITORY_TIMEOUT_MS:-5000}"
     depends_on:
@@ -121,10 +119,8 @@ services:
       PORT: "3002"
       LOG_LEVEL: "${RECOMMENDATION_LOG_LEVEL:-info}"
       DATA_DIR: "/data"
-      REPOSITORY_MODE: "graphql"
       REPOSITORY_URL: "http://repository:8000"
       REPOSITORY_TIMEOUT_MS: "${RECOMMENDATION_REPOSITORY_TIMEOUT_MS:-15000}"
-      RABBITMQ_MODE: "amqp"
       RABBITMQ_URL: "amqp://${RABBITMQ_DEFAULT_USER:-starflix}:${RABBITMQ_DEFAULT_PASS:-starflix}@rabbitmq:5672/"
       RABBITMQ_EXCHANGE: "${RABBITMQ_EXCHANGE:-starflix.events}"
       RABBITMQ_RECONNECT_MS: "${RABBITMQ_RECONNECT_MS:-3000}"
@@ -151,13 +147,15 @@ services:
     environment:
       PORT: "3003"
       RABBITMQ_URL: "amqp://${RABBITMQ_DEFAULT_USER:-starflix}:${RABBITMQ_DEFAULT_PASS:-starflix}@rabbitmq:5672/"
-      CATALOG_SERVICE_URL: "http://catalog-service:3001"
-      CATALOG_TIMEOUT_MS: "${CATALOG_TIMEOUT_MS:-2000}"
-      PUBLISH_CONFIRM_TIMEOUT_MS: "${PUBLISH_CONFIRM_TIMEOUT_MS:-3000}"
-      SHUTDOWN_TIMEOUT_MS: "${SHUTDOWN_TIMEOUT_MS:-10000}"
-      LOG_LEVEL: "${LOG_LEVEL:-info}"
+      REPOSITORY_URL: "http://repository:8000"
+      REPOSITORY_TIMEOUT_MS: "${INTERACTION_REPOSITORY_TIMEOUT_MS:-2000}"
+      PUBLISH_CONFIRM_TIMEOUT_MS: "${INTERACTION_PUBLISH_CONFIRM_TIMEOUT_MS:-3000}"
+      SHUTDOWN_TIMEOUT_MS: "${INTERACTION_SHUTDOWN_TIMEOUT_MS:-10000}"
+      LOG_LEVEL: "${INTERACTION_LOG_LEVEL:-info}"
     depends_on:
       rabbitmq:
+        condition: service_healthy
+      repository:
         condition: service_healthy
     networks:
       - backend_net
@@ -226,6 +224,23 @@ services:
       timeout: 5s
       retries: 5
       start_period: 15s
+
+  frontend:
+    build: ./frontend
+    restart: unless-stopped
+    ports:
+      - "${FRONTEND_PORT:-80}:80"
+    depends_on:
+      api-gateway:
+        condition: service_healthy
+    networks:
+      - frontend_net
+    healthcheck:
+      test: ["CMD-SHELL", "wget --quiet --tries=1 --spider http://127.0.0.1/health || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
 
 networks:
   frontend_net:
