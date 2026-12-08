@@ -1,6 +1,7 @@
 """Dobles de prueba en memoria que imitan la semántica de repository."""
 
 import copy
+import json
 from typing import Any
 
 from app.clients.repository_graphql import CurationState, RawBatch, RepositoryError
@@ -111,7 +112,11 @@ class FakeRepository:
             key = "|".join(
                 [entry["runId"], entry["collection"], entry["documentId"], entry["anomalyType"], entry["field"]]
             )
-            self.audits[key] = copy.deepcopy(entry)
+            stored = copy.deepcopy(entry)
+            for field_name in ("before", "after"):
+                if isinstance(stored.get(field_name), str):
+                    stored[field_name] = json.loads(stored[field_name])
+            self.audits[key] = stored
         return {"upsertedCount": len(entries)}
 
     async def ensure_post_curation_indexes(self) -> list[str]:

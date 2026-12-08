@@ -78,3 +78,18 @@ async def test_deduplica_por_titulo_y_anio_con_cuarentena_auditada():
 
     again = await _stage(repo).deduplicate("run_1")
     assert again.groups == 0
+
+
+def test_valores_de_auditoria_viajan_como_texto_extended_json():
+    from app.pipeline.audit import audit_entry
+
+    entry = audit_entry(
+        run_id="r", anomaly_type="invalid_year", collection="movies", document_id="x",
+        field="year", before="1994", after=1994, reason="r", status="fixed",
+    )
+    assert (entry["before"], entry["after"]) == ('"1994"', "1994")
+    date_entry = audit_entry(
+        run_id="r", anomaly_type="invalid_date", collection="reviews", document_id="x",
+        field="date", before="yesterday", after=None, reason="r", status="removed",
+    )
+    assert (date_entry["before"], date_entry["after"]) == ('"yesterday"', None)

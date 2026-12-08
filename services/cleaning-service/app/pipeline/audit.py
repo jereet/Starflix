@@ -1,8 +1,21 @@
 """Construcción de entradas `AuditLogInput` compartida por todas las fases."""
 
+import json
 from typing import Any
 
 from app.clients.repository_graphql import RepositoryGraphQLClient
+
+
+def to_extended_json_text(value: Any) -> str | None:
+    """Serializa un valor para el escalar `ExtendedJSON` de repository.
+
+    El escalar interpreta los strings como texto Extended JSON, así que un valor crudo
+    como `"1994"` o `"yesterday"` debe viajar entrecomillado (`'"1994"'`). Serializar
+    todos los valores mantiene también `$date` y números sin ambigüedad.
+    """
+    if value is None:
+        return None
+    return json.dumps(value, ensure_ascii=False)
 
 
 def audit_entry(
@@ -30,8 +43,8 @@ def audit_entry(
         "documentId": document_id,
         "documentLabel": label or None,
         "field": field,
-        "before": before,
-        "after": after,
+        "before": to_extended_json_text(before),
+        "after": to_extended_json_text(after),
         "reason": reason,
         "status": status,
     }
