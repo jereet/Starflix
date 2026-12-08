@@ -14,14 +14,13 @@ services/catalog-service/
 │   ├── config/env.ts              # Carga y validación estricta de variables de entorno con Zod
 │   ├── errors/httpErrors.ts       # Clase AppError y formateo uniforme de errores HTTP
 │   ├── schemas/
-│   │   ├── contracts.ts           # Contratos JSON de respuesta y metadatos de respuesta parcial
+│   │   ├── contracts.ts           # Contratos JSON de respuesta
 │   │   ├── movies.ts              # Validación de query params y ObjectId para películas/reseñas
 │   │   └── users.ts               # Validación de query params para listado/búsqueda de usuarios
 │   ├── clients/
 │   │   ├── repositoryClient.ts    # Interfaz RepositoryClient desacoplada del transporte
 │   │   ├── graphqlRepositoryClient.ts # Cliente HTTP/GraphQL contra repository (fetch nativo)
-│   │   ├── mockRepositoryClient.ts    # Implementación en memoria para tests y desarrollo offline
-│   │   └── index.ts               # Factory según REPOSITORY_MODE
+│   │   └── index.ts               # Reexportaciones del cliente y sus tipos
 │   ├── services/
 │   │   └── catalogService.ts      # Casos de uso de catálogo, reseñas y usuarios
 │   ├── routes/
@@ -32,6 +31,7 @@ services/catalog-service/
 │   └── server.ts                  # Entrypoint HTTP y cierre ordenado (SIGINT/SIGTERM)
 └── tests/
     ├── *.test.ts                  # Tests unitarios, de rutas y de contrato HTTP (offline)
+    ├── support/mockRepositoryClient.ts # Doble de prueba en memoria de RepositoryClient (solo tests)
     └── integration/               # Suite de integración real contra repository + MongoDB
 ```
 
@@ -43,14 +43,11 @@ services/catalog-service/
 Respetando la arquitectura de persistencia centralizada de Starflix, `catalog-service` **no** incluye driver de MongoDB ni pertenece a `data_net`. Vive únicamente en `backend_net` y consume `POST http://repository:8000/internal/graphql` y `GET http://repository:8000/health` usando el `fetch` nativo de Node.js 22 con timeouts controlados (`AbortSignal.timeout`).
 
 ### 2.2 Consultas combinadas en un solo round-trip y proyección mínima
-- **Estado parcial sin consultas extra:** cada lectura de películas o reseñas solicita `systemState { curation { status } }` en la **misma petición GraphQL** que los datos de negocio.
 - **Existencia de película al consultar reseñas:** `GET /internal/movies/:id/reviews` pide `movie(id) { id }` y `reviewsByMovie(...)` juntos para diferenciar en una sola llamada una película inexistente (`404 MOVIE_NOT_FOUND`) de una película existente sin reseñas (`200 []`).
 - **Proyección automática:** `GET /internal/movies` solicita únicamente los campos de resumen necesarios para las grillas del frontend, aprovechando la proyección dinámica de MongoDB en `repository`, mientras que `GET /internal/movies/:id` solicita la ficha completa.
 
-### 2.3 Disponibilidad durante la curación (respuestas parciales)
-Mientras `systemState.curation.status` sea distinto de `"done"` (`pending`, `running` o `degraded`), `catalog-service` continúa respondiendo con los datos disponibles en modo lectura y señala explícitamente la condición parcial en dos niveles:
-- **Headers HTTP:** `X-Catalog-Partial: true|false` y `X-Curation-Status: <status>`.
-- **Cuerpo JSON:** campos `partial` (`boolean`) y `curationStatus` en las respuestas de películas y reseñas.
+### 2.3 Agnóstico del estado del sistema
+`catalog-service` no consulta `systemState` ni conoce el avance de la curación: sirve siempre los datos vigentes que devuelve `repository`, tanto durante la curación en frío como una vez saneado el catálogo. Sus respuestas no incluyen headers ni campos sobre la curación; quien necesite ese estado lo obtiene del servicio que lo expresa (`cleaning-service`).
 
 ### 2.4 Traducción uniforme de errores
 El `setErrorHandler` global de Fastify y el cliente GraphQL traducen todas las fallas al envoltorio uniforme `{"error": {"code": "...", "message": "..."}}`:
@@ -59,8 +56,8 @@ El `setErrorHandler` global de Fastify y el cliente GraphQL traducen todas las f
 - `DATABASE_UNAVAILABLE`, error HTTP 5xx, fallo de red o timeout hacia `repository` → `503 REPOSITORY_UNAVAILABLE`.
 - Errores inesperados → `500 INTERNAL_ERROR` sin exponer detalles internos.
 
-### 2.5 Desacoplamiento y modo `mock`
-La interfaz `RepositoryClient` permite inyectar `MockRepositoryClient` en pruebas unitarias y levantar el servicio en modo offline (`REPOSITORY_MODE=mock`) sin requerir Docker, simulando también transiciones de `curationStatus` y disponibilidad de `repository`.
+### 2.5 Desacoplamiento y dobles de prueba
+En runtime el servicio usa siempre `GraphqlRepositoryClient` contra `repository`; no existe un modo de ejecución alternativo seleccionable por configuración. La interfaz `RepositoryClient` permite que los tests inyecten el doble en memoria `tests/support/mockRepositoryClient.ts` (también para simular la indisponibilidad de `repository`) sin requerir Docker.
 
 ---
 

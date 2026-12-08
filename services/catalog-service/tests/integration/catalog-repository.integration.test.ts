@@ -18,7 +18,6 @@ describe('Integration: catalog-service against real repository + MongoDB seed da
   beforeAll(async () => {
     const config = loadConfig({
       LOG_LEVEL: 'silent',
-      REPOSITORY_MODE: 'graphql',
       REPOSITORY_URL,
       REPOSITORY_TIMEOUT_MS: '10000',
     });
@@ -39,7 +38,7 @@ describe('Integration: catalog-service against real repository + MongoDB seed da
   it('lists paginated movies from the real seed dataset and supports search and genre filtering', async () => {
     const page1 = await app.inject({ method: 'GET', url: '/internal/movies?page=1&limit=12' });
     expect(page1.statusCode).toBe(200);
-    expect(page1.headers['x-catalog-partial']).toMatch(/^(true|false)$/);
+    expect(page1.headers['x-catalog-partial']).toBeUndefined();
 
     const page1Body = page1.json<PaginatedResponse<MovieSummary>>();
     expect(page1Body.total).toBeGreaterThanOrEqual(19000);

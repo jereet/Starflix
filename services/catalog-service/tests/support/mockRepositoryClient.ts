@@ -1,22 +1,23 @@
-import { badRequest } from '../errors/httpErrors.js';
+/**
+ * Doble de prueba en memoria de `RepositoryClient`. Solo se usa en tests:
+ * el servicio en runtime siempre usa `GraphqlRepositoryClient`.
+ */
+import { badRequest } from '../../src/errors/httpErrors.js';
 import type {
-  CurationStatus,
   MovieDetail,
   MovieSummary,
   Review,
   User,
   UsersResponse,
-} from '../schemas/contracts.js';
+} from '../../src/schemas/contracts.js';
 import type {
-  GetMovieResult,
   GetMovieReviewsParams,
   GetMovieReviewsResult,
   ListMoviesParams,
-  ListMoviesResult,
   ListUsersParams,
   PageResult,
   RepositoryClient,
-} from './repositoryClient.js';
+} from '../../src/clients/repositoryClient.js';
 
 const OBJECT_ID_REGEX = /^[a-f0-9]{24}$/i;
 
@@ -195,7 +196,6 @@ export interface MockRepositoryClientOptions {
   movies?: MovieDetail[];
   reviews?: Review[];
   users?: User[];
-  curationStatus?: CurationStatus;
   healthy?: boolean;
 }
 
@@ -256,19 +256,13 @@ export class MockRepositoryClient implements RepositoryClient {
   private readonly movies: MovieDetail[];
   private readonly reviews: Review[];
   private readonly users: User[];
-  private curationStatus: CurationStatus;
   private healthy: boolean;
 
   constructor(options: MockRepositoryClientOptions = {}) {
     this.movies = options.movies ?? DEFAULT_MOCK_MOVIES;
     this.reviews = options.reviews ?? DEFAULT_MOCK_REVIEWS;
     this.users = options.users ?? DEFAULT_MOCK_USERS;
-    this.curationStatus = options.curationStatus ?? 'done';
     this.healthy = options.healthy ?? true;
-  }
-
-  setCurationStatus(status: CurationStatus): void {
-    this.curationStatus = status;
   }
 
   setHealthy(healthy: boolean): void {
@@ -279,7 +273,7 @@ export class MockRepositoryClient implements RepositoryClient {
     return Promise.resolve(this.healthy);
   }
 
-  listMovies(params: ListMoviesParams): Promise<ListMoviesResult> {
+  listMovies(params: ListMoviesParams): Promise<PageResult<MovieSummary>> {
     const query = params.q?.trim().toLowerCase() ?? '';
     const singleGenre = params.genre?.trim() ?? '';
     const multiGenres = (params.genres ?? []).map((g) => g.trim()).filter(Boolean);
@@ -300,23 +294,17 @@ export class MockRepositoryClient implements RepositoryClient {
       .sort((a, b) => a.title.localeCompare(b.title) || a.id.localeCompare(b.id))
       .map(toMovieSummary);
 
-    return Promise.resolve({
-      movies: buildPage(filtered, params.page, params.limit),
-      curationStatus: this.curationStatus,
-    });
+    return Promise.resolve(buildPage(filtered, params.page, params.limit));
   }
 
-  getMovieById(id: string): Promise<GetMovieResult> {
+  getMovieById(id: string): Promise<MovieDetail | null> {
     try {
       assertObjectId(id, 'id');
     } catch (error) {
       return Promise.reject(error instanceof Error ? error : new Error(String(error)));
     }
     const movie = this.movies.find((item) => item.id === id) ?? null;
-    return Promise.resolve({
-      movie: movie ? { ...movie } : null,
-      curationStatus: this.curationStatus,
-    });
+    return Promise.resolve(movie ? { ...movie } : null);
   }
 
   getMovieReviews(params: GetMovieReviewsParams): Promise<GetMovieReviewsResult> {
@@ -333,7 +321,6 @@ export class MockRepositoryClient implements RepositoryClient {
     return Promise.resolve({
       movieExists,
       reviews: buildPage(matching, params.page, params.limit),
-      curationStatus: this.curationStatus,
     });
   }
 

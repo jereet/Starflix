@@ -1,18 +1,10 @@
 import type { AppConfig } from '../config/env.js';
 import { badRequest, notFound, serviceUnavailable } from '../errors/httpErrors.js';
+import type { MovieDetail, MovieSummary, Review, UsersResponse } from '../schemas/contracts.js';
 import type {
-  CurationStatus,
-  MovieDetail,
-  MovieSummary,
-  Review,
-  UsersResponse,
-} from '../schemas/contracts.js';
-import type {
-  GetMovieResult,
   GetMovieReviewsParams,
   GetMovieReviewsResult,
   ListMoviesParams,
-  ListMoviesResult,
   ListUsersParams,
   PageResult,
   RepositoryClient,
@@ -30,23 +22,15 @@ interface GraphqlResponse<TData> {
   errors?: GraphqlErrorItem[];
 }
 
-interface SystemStateData {
-  systemState: {
-    curation: {
-      status: CurationStatus;
-    };
-  };
-}
-
-interface CatalogMoviesQueryData extends SystemStateData {
+interface CatalogMoviesQueryData {
   movies: PageResult<MovieSummary>;
 }
 
-interface MovieDetailQueryData extends SystemStateData {
+interface MovieDetailQueryData {
   movie: MovieDetail | null;
 }
 
-interface MovieReviewsQueryData extends SystemStateData {
+interface MovieReviewsQueryData {
   movie: { id: string } | null;
   reviewsByMovie: PageResult<Review>;
 }
@@ -57,11 +41,6 @@ interface UsersQueryData {
 
 const LIST_MOVIES_QUERY = `
   query CatalogMovies($page: Int!, $limit: Int!, $q: String, $genre: String, $genres: [String!]) {
-    systemState {
-      curation {
-        status
-      }
-    }
     movies(page: $page, limit: $limit, q: $q, genre: $genre, genres: $genres) {
       items {
         id
@@ -93,11 +72,6 @@ const LIST_MOVIES_QUERY = `
 
 const GET_MOVIE_BY_ID_QUERY = `
   query CatalogMovieDetail($id: ID!) {
-    systemState {
-      curation {
-        status
-      }
-    }
     movie(id: $id) {
       id
       title
@@ -132,11 +106,6 @@ const GET_MOVIE_BY_ID_QUERY = `
 
 const GET_MOVIE_REVIEWS_QUERY = `
   query CatalogMovieReviews($movieId: ID!, $page: Int!, $limit: Int!) {
-    systemState {
-      curation {
-        status
-      }
-    }
     movie(id: $movieId) {
       id
     }
@@ -197,7 +166,7 @@ export class GraphqlRepositoryClient implements RepositoryClient {
     }
   }
 
-  async listMovies(params: ListMoviesParams): Promise<ListMoviesResult> {
+  async listMovies(params: ListMoviesParams): Promise<PageResult<MovieSummary>> {
     const data = await this.executeGraphql<CatalogMoviesQueryData>(LIST_MOVIES_QUERY, {
       page: params.page,
       limit: params.limit,
@@ -206,21 +175,15 @@ export class GraphqlRepositoryClient implements RepositoryClient {
       genres: params.genres && params.genres.length > 0 ? params.genres : null,
     });
 
-    return {
-      movies: data.movies,
-      curationStatus: data.systemState.curation.status,
-    };
+    return data.movies;
   }
 
-  async getMovieById(id: string): Promise<GetMovieResult> {
+  async getMovieById(id: string): Promise<MovieDetail | null> {
     const data = await this.executeGraphql<MovieDetailQueryData>(GET_MOVIE_BY_ID_QUERY, {
       id,
     });
 
-    return {
-      movie: data.movie,
-      curationStatus: data.systemState.curation.status,
-    };
+    return data.movie;
   }
 
   async getMovieReviews(params: GetMovieReviewsParams): Promise<GetMovieReviewsResult> {
@@ -233,7 +196,6 @@ export class GraphqlRepositoryClient implements RepositoryClient {
     return {
       movieExists: data.movie !== null,
       reviews: data.reviewsByMovie,
-      curationStatus: data.systemState.curation.status,
     };
   }
 

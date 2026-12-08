@@ -1,10 +1,4 @@
-import type {
-  CurationStatus,
-  MovieDetail,
-  MovieSummary,
-  Review,
-  UsersResponse,
-} from '../schemas/contracts.js';
+import type { MovieDetail, MovieSummary, Review, UsersResponse } from '../schemas/contracts.js';
 
 export interface PageResult<T> {
   items: T[];
@@ -24,16 +18,6 @@ export interface ListMoviesParams {
   genres?: string[] | undefined;
 }
 
-export interface ListMoviesResult {
-  movies: PageResult<MovieSummary>;
-  curationStatus: CurationStatus;
-}
-
-export interface GetMovieResult {
-  movie: MovieDetail | null;
-  curationStatus: CurationStatus;
-}
-
 export interface GetMovieReviewsParams {
   movieId: string;
   page: number;
@@ -43,7 +27,6 @@ export interface GetMovieReviewsParams {
 export interface GetMovieReviewsResult {
   movieExists: boolean;
   reviews: PageResult<Review>;
-  curationStatus: CurationStatus;
 }
 
 export interface ListUsersParams {
@@ -53,8 +36,8 @@ export interface ListUsersParams {
 
 export interface RepositoryClient {
   checkHealth(): Promise<boolean>;
-  listMovies(params: ListMoviesParams): Promise<ListMoviesResult>;
-  getMovieById(id: string): Promise<GetMovieResult>;
+  listMovies(params: ListMoviesParams): Promise<PageResult<MovieSummary>>;
+  getMovieById(id: string): Promise<MovieDetail | null>;
   getMovieReviews(params: GetMovieReviewsParams): Promise<GetMovieReviewsResult>;
   listUsers(params: ListUsersParams): Promise<UsersResponse>;
 }

@@ -16,12 +16,9 @@ API interna expuesta por **`catalog-service`** en `backend_net` (puerto `3001`, 
 
 ---
 
-## 2. Headers y metadatos de respuesta parcial
+## 2. Datos vigentes, sin metadatos de curación
 
-Las rutas de películas y reseñas incluyen siempre:
-- **`X-Catalog-Partial`:** `"true"` cuando la curación no terminó (`pending`, `running`, `degraded`); `"false"` cuando `curationStatus === "done"`.
-- **`X-Curation-Status`:** `"pending" | "running" | "done" | "degraded"`.
-- En el cuerpo JSON se incluyen además los campos `partial` (`boolean`) y `curationStatus`.
+`catalog-service` es agnóstico del estado del sistema: no consulta `systemState` y sus respuestas no incluyen headers ni campos sobre la curación. Sirve siempre los datos vigentes en MongoDB (vía `repository`), tanto durante la curación en frío como una vez saneado el catálogo.
 
 ---
 
@@ -38,7 +35,6 @@ Verifica la conectividad con `repository` (`GET ${REPOSITORY_URL}/health`).
   "repository": "connected"
 }
 ```
-*(En modo `REPOSITORY_MODE=mock` devuelve `"repository": "mock"`).*
 
 - **Respuesta `503 Service Unavailable`:**
 ```json
@@ -88,9 +84,7 @@ Query parameters:
   "total": 1,
   "totalPages": 1,
   "hasNextPage": false,
-  "hasPrevPage": false,
-  "partial": false,
-  "curationStatus": "done"
+  "hasPrevPage": false
 }
 ```
 - Si `page` supera `totalPages`, responde `200 OK` con `"items": []` y `"hasNextPage": false`.
@@ -122,9 +116,7 @@ Path parameter: `id` debe ser un `ObjectId` hexadecimal de 24 caracteres (`400` 
   "metacritic": 74,
   "rated": "PG-13",
   "released": "2010-07-16T00:00:00Z",
-  "type": "movie",
-  "partial": false,
-  "curationStatus": "done"
+  "type": "movie"
 }
 ```
 - **Respuesta `404 Not Found`:** `{"error": {"code": "MOVIE_NOT_FOUND", "message": "La película solicitada no existe."}}`.
@@ -162,9 +154,7 @@ Query parameters:
   "total": 24,
   "totalPages": 5,
   "hasNextPage": true,
-  "hasPrevPage": false,
-  "partial": false,
-  "curationStatus": "done"
+  "hasPrevPage": false
 }
 ```
 - Si la película no existe responde `404 MOVIE_NOT_FOUND`. Si existe y no tiene reseñas responde `200 OK` con `"items": []` y `"total": 0`.

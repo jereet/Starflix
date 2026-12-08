@@ -1,6 +1,6 @@
 import Fastify, { type FastifyError, type FastifyInstance } from 'fastify';
 import { ZodError } from 'zod';
-import { createRepositoryClient, type RepositoryClient } from './clients/index.js';
+import { GraphqlRepositoryClient, type RepositoryClient } from './clients/index.js';
 import type { AppConfig } from './config/env.js';
 import { AppError, formatErrorBody, formatZodError } from './errors/httpErrors.js';
 import { registerHealthRoute, type HealthChecker } from './routes/health.js';
@@ -32,7 +32,7 @@ export function buildApp({
     logger: config.LOG_LEVEL === 'silent' ? false : { level: config.LOG_LEVEL },
   });
 
-  const client = repositoryClient ?? createRepositoryClient(config);
+  const client = repositoryClient ?? new GraphqlRepositoryClient(config);
   const catalogService = new CatalogService(client);
 
   app.setNotFoundHandler((request, reply) => {
@@ -65,7 +65,6 @@ export function buildApp({
   });
 
   registerHealthRoute(app, {
-    config,
     checkRepositoryHealth: checkRepositoryHealth ?? (() => client.checkHealth()),
   });
   registerMoviesRoutes(app, catalogService);

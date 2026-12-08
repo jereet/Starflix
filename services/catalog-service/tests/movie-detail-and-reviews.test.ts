@@ -1,12 +1,13 @@
 import { describe, expect, it, vi } from 'vitest';
 import { buildApp } from '../src/app.js';
-import { MockRepositoryClient, type RepositoryClient } from '../src/clients/index.js';
+import type { RepositoryClient } from '../src/clients/index.js';
 import { loadConfig } from '../src/config/env.js';
 import { serviceUnavailable } from '../src/errors/httpErrors.js';
 import type { MovieDetailResponse, PaginatedResponse, Review } from '../src/schemas/contracts.js';
+import { MockRepositoryClient } from './support/mockRepositoryClient.js';
 
 function createTestApp(repositoryClient?: RepositoryClient) {
-  const config = loadConfig({ LOG_LEVEL: 'silent', REPOSITORY_MODE: 'mock' });
+  const config = loadConfig({ LOG_LEVEL: 'silent' });
   return buildApp({
     config,
     repositoryClient: repositoryClient ?? new MockRepositoryClient(),
@@ -14,7 +15,7 @@ function createTestApp(repositoryClient?: RepositoryClient) {
 }
 
 describe('GET /internal/movies/:id', () => {
-  it('returns complete movie detail including fullplot, credits, awards, and partial metadata', async () => {
+  it('returns complete movie detail including fullplot, credits and awards without curation metadata', async () => {
     const app = createTestApp();
 
     const response = await app.inject({
@@ -23,8 +24,7 @@ describe('GET /internal/movies/:id', () => {
     });
 
     expect(response.statusCode).toBe(200);
-    expect(response.headers['x-catalog-partial']).toBe('false');
-    expect(response.headers['x-curation-status']).toBe('done');
+    expect(response.headers['x-catalog-partial']).toBeUndefined();
 
     const body = response.json<MovieDetailResponse>();
     expect(body.id).toBe('64f000000000000000000001');
@@ -35,14 +35,12 @@ describe('GET /internal/movies/:id', () => {
     expect(body.writers).toContain('Hampton Fancher');
     expect(body.awards?.wins).toBe(13);
     expect(body.metacritic).toBe(88);
-    expect(body.partial).toBe(false);
-    expect(body.curationStatus).toBe('done');
 
     await app.close();
   });
 
-  it('returns sparse movies cleanly with null/empty optional fields and partial flag during curation', async () => {
-    const client = new MockRepositoryClient({ curationStatus: 'running' });
+  it('returns sparse movies cleanly with null/empty optional fields', async () => {
+    const client = new MockRepositoryClient();
     const app = createTestApp(client);
 
     const response = await app.inject({
@@ -51,8 +49,7 @@ describe('GET /internal/movies/:id', () => {
     });
 
     expect(response.statusCode).toBe(200);
-    expect(response.headers['x-catalog-partial']).toBe('true');
-    expect(response.headers['x-curation-status']).toBe('running');
+    expect(response.headers['x-catalog-partial']).toBeUndefined();
 
     const body = response.json<MovieDetailResponse>();
     expect(body.title).toBe('Sparse Movie');
@@ -61,8 +58,6 @@ describe('GET /internal/movies/:id', () => {
     expect(body.genres).toEqual([]);
     expect(body.directors).toEqual([]);
     expect(body.cast).toEqual([]);
-    expect(body.partial).toBe(true);
-    expect(body.curationStatus).toBe('running');
 
     await app.close();
   });
@@ -145,7 +140,7 @@ describe('GET /internal/movies/:id/reviews', () => {
   });
 
   it('returns an empty list without error for an existing movie with no reviews', async () => {
-    const client = new MockRepositoryClient({ curationStatus: 'pending' });
+    const client = new MockRepositoryClient();
     const app = createTestApp(client);
 
     const response = await app.inject({
@@ -154,8 +149,7 @@ describe('GET /internal/movies/:id/reviews', () => {
     });
 
     expect(response.statusCode).toBe(200);
-    expect(response.headers['x-catalog-partial']).toBe('true');
-    expect(response.headers['x-curation-status']).toBe('pending');
+    expect(response.headers['x-catalog-partial']).toBeUndefined();
 
     const body = response.json<PaginatedResponse<Review>>();
     expect(body).toEqual({
@@ -166,8 +160,6 @@ describe('GET /internal/movies/:id/reviews', () => {
       totalPages: 0,
       hasNextPage: false,
       hasPrevPage: false,
-      partial: true,
-      curationStatus: 'pending',
     });
 
     await app.close();

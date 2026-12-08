@@ -1,12 +1,13 @@
 import { describe, expect, it, vi } from 'vitest';
 import { buildApp } from '../src/app.js';
-import { MockRepositoryClient, type RepositoryClient } from '../src/clients/index.js';
+import type { RepositoryClient } from '../src/clients/index.js';
 import { loadConfig } from '../src/config/env.js';
 import { serviceUnavailable } from '../src/errors/httpErrors.js';
 import type { UsersResponse } from '../src/schemas/contracts.js';
+import { MockRepositoryClient } from './support/mockRepositoryClient.js';
 
 function createTestApp(repositoryClient?: RepositoryClient) {
-  const config = loadConfig({ LOG_LEVEL: 'silent', REPOSITORY_MODE: 'mock' });
+  const config = loadConfig({ LOG_LEVEL: 'silent' });
   return buildApp({
     config,
     repositoryClient: repositoryClient ?? new MockRepositoryClient(),

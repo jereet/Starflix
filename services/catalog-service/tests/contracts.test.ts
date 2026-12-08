@@ -1,11 +1,9 @@
 import { describe, expect, it, vi } from 'vitest';
 import { z } from 'zod';
 import { buildApp } from '../src/app.js';
-import { MockRepositoryClient } from '../src/clients/index.js';
 import { loadConfig } from '../src/config/env.js';
 import { serviceUnavailable } from '../src/errors/httpErrors.js';
-
-const curationStatusSchema = z.enum(['pending', 'running', 'done', 'degraded']);
+import { MockRepositoryClient } from './support/mockRepositoryClient.js';
 
 const movieImdbSchema = z.object({
   rating: z.number().nullable(),
@@ -29,22 +27,22 @@ const movieSummarySchema = z.object({
   rated: z.string().nullable(),
 });
 
-const movieDetailResponseSchema = movieSummarySchema.extend({
-  writers: z.array(z.string()),
-  languages: z.array(z.string()),
-  countries: z.array(z.string()),
-  awards: z
-    .object({
-      wins: z.number().int().nullable(),
-      nominations: z.number().int().nullable(),
-      text: z.string().nullable(),
-    })
-    .nullable(),
-  metacritic: z.number().int().nullable(),
-  type: z.string().nullable(),
-  partial: z.boolean(),
-  curationStatus: curationStatusSchema,
-});
+const movieDetailResponseSchema = movieSummarySchema
+  .extend({
+    writers: z.array(z.string()),
+    languages: z.array(z.string()),
+    countries: z.array(z.string()),
+    awards: z
+      .object({
+        wins: z.number().int().nullable(),
+        nominations: z.number().int().nullable(),
+        text: z.string().nullable(),
+      })
+      .nullable(),
+    metacritic: z.number().int().nullable(),
+    type: z.string().nullable(),
+  })
+  .strict();
 
 const reviewSchema = z.object({
   id: z.string().min(1),
@@ -58,17 +56,17 @@ const reviewSchema = z.object({
 });
 
 function paginatedResponseSchema<T extends z.ZodTypeAny>(itemSchema: T) {
-  return z.object({
-    items: z.array(itemSchema),
-    page: z.number().int().min(1),
-    limit: z.number().int().min(1),
-    total: z.number().int().min(0),
-    totalPages: z.number().int().min(0),
-    hasNextPage: z.boolean(),
-    hasPrevPage: z.boolean(),
-    partial: z.boolean(),
-    curationStatus: curationStatusSchema,
-  });
+  return z
+    .object({
+      items: z.array(itemSchema),
+      page: z.number().int().min(1),
+      limit: z.number().int().min(1),
+      total: z.number().int().min(0),
+      totalPages: z.number().int().min(0),
+      hasNextPage: z.boolean(),
+      hasPrevPage: z.boolean(),
+    })
+    .strict();
 }
 
 const usersResponseSchema = z.object({
@@ -90,9 +88,9 @@ const apiErrorBodySchema = z.object({
 
 describe('HTTP contracts for api-gateway and frontend consumers', () => {
   it('validates the full catalog browsing journey (health -> movies -> detail -> reviews -> users)', async () => {
-    const client = new MockRepositoryClient({ curationStatus: 'running' });
+    const client = new MockRepositoryClient();
     const app = buildApp({
-      config: loadConfig({ LOG_LEVEL: 'silent', REPOSITORY_MODE: 'graphql' }),
+      config: loadConfig({ LOG_LEVEL: 'silent' }),
       repositoryClient: client,
     });
 
@@ -102,28 +100,22 @@ describe('HTTP contracts for api-gateway and frontend consumers', () => {
     expect(healthRes.headers['content-type']).toContain('application/json');
     expect(healthRes.json()).toEqual({ status: 'ok', repository: 'connected' });
 
-    // 2. Explore catalog during curation (partial=true)
+    // 2. Explore catalog: always the current data, without curation metadata
     const listRes = await app.inject({ method: 'GET', url: '/internal/movies?page=1&limit=12' });
     expect(listRes.statusCode).toBe(200);
-    expect(listRes.headers['x-catalog-partial']).toBe('true');
-    expect(listRes.headers['x-curation-status']).toBe('running');
+    expect(listRes.headers['x-catalog-partial']).toBeUndefined();
+    expect(listRes.headers['x-curation-status']).toBeUndefined();
     const listBody = paginatedResponseSchema(movieSummarySchema).parse(listRes.json());
-    expect(listBody.partial).toBe(true);
     expect(listBody.items.length).toBeGreaterThan(0);
-
-    // Transition simulated curation to done
-    client.setCurationStatus('done');
 
     const movieId = listBody.items[0]!.id;
 
-    // 3. Movie detail after curation (partial=false)
+    // 3. Movie detail
     const detailRes = await app.inject({ method: 'GET', url: `/internal/movies/${movieId}` });
     expect(detailRes.statusCode).toBe(200);
-    expect(detailRes.headers['x-catalog-partial']).toBe('false');
-    expect(detailRes.headers['x-curation-status']).toBe('done');
+    expect(detailRes.headers['x-catalog-partial']).toBeUndefined();
     const detailBody = movieDetailResponseSchema.parse(detailRes.json());
     expect(detailBody.id).toBe(movieId);
-    expect(detailBody.partial).toBe(false);
 
     // 4. Movie reviews sorted descending by date
     const reviewsRes = await app.inject({
@@ -131,7 +123,7 @@ describe('HTTP contracts for api-gateway and frontend consumers', () => {
       url: `/internal/movies/${movieId}/reviews?page=1&limit=5`,
     });
     expect(reviewsRes.statusCode).toBe(200);
-    expect(reviewsRes.headers['x-catalog-partial']).toBe('false');
+    expect(reviewsRes.headers['x-catalog-partial']).toBeUndefined();
     const reviewsBody = paginatedResponseSchema(reviewSchema).parse(reviewsRes.json());
     expect(reviewsBody.items.length).toBeGreaterThan(1);
     const timestamps = reviewsBody.items.map((item) => Date.parse(item.date ?? ''));
@@ -151,7 +143,7 @@ describe('HTTP contracts for api-gateway and frontend consumers', () => {
   it('enforces the uniform error envelope across 400, 404, and 503 responses', async () => {
     const client = new MockRepositoryClient();
     const app = buildApp({
-      config: loadConfig({ LOG_LEVEL: 'silent', REPOSITORY_MODE: 'graphql' }),
+      config: loadConfig({ LOG_LEVEL: 'silent' }),
       repositoryClient: client,
     });
 

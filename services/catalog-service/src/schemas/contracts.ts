@@ -1,7 +1,3 @@
-import type { FastifyReply } from 'fastify';
-
-export type CurationStatus = 'pending' | 'running' | 'done' | 'degraded';
-
 export interface ApiErrorBody {
   error: {
     code: string;
@@ -9,12 +5,7 @@ export interface ApiErrorBody {
   };
 }
 
-export interface PartialResponseMetadata {
-  partial: boolean;
-  curationStatus: CurationStatus;
-}
-
-export interface PaginatedResponse<T> extends PartialResponseMetadata {
+export interface PaginatedResponse<T> {
   items: T[];
   page: number;
   limit: number;
@@ -61,7 +52,7 @@ export interface MovieDetail extends MovieSummary {
   type: string | null;
 }
 
-export type MovieDetailResponse = MovieDetail & PartialResponseMetadata;
+export type MovieDetailResponse = MovieDetail;
 
 export interface Review {
   id: string;
@@ -86,19 +77,5 @@ export interface UsersResponse {
 
 export interface HealthResponse {
   status: 'ok';
-  repository: 'connected' | 'mock';
-}
-
-export function isPartialCurationStatus(status: CurationStatus): boolean {
-  return status !== 'done';
-}
-
-export function applyPartialMetadata(
-  reply: FastifyReply,
-  curationStatus: CurationStatus,
-): PartialResponseMetadata {
-  const partial = isPartialCurationStatus(curationStatus);
-  reply.header('X-Catalog-Partial', String(partial));
-  reply.header('X-Curation-Status', curationStatus);
-  return { partial, curationStatus };
+  repository: 'connected';
 }
