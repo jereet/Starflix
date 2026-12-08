@@ -56,7 +56,7 @@ def create_app(
         response.headers["X-Request-Id"] = req_id
         return response
 
-    application.include_router(build_health_router())
+    application.include_router(build_health_router(coord))
     application.include_router(build_audit_router(repo))
     return application
 

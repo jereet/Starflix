@@ -8,6 +8,23 @@ Interfaces que expone y consume `cleaning-service`. Los contratos generales del 
 
 Todas las respuestas incluyen `X-Request-Id` (se preserva el recibido desde `api-gateway` o se genera un UUID v4). Los errores usan el sobre uniforme `{"error": {"code", "message"}}`.
 
+### `GET /health`
+
+Liveness del proceso para el `healthcheck` de Docker Compose. Siempre responde `200` mientras el proceso HTTP esté sano, aunque la curación esté en curso o degradada. Además informa el estado de la curación (D9), igual que `recommendation-service` expone `indexStatus`:
+
+```json
+{
+  "status": "ok",
+  "service": "cleaning-service",
+  "curationStatus": "running",
+  "runId": "run_20261208T101500Z",
+  "dataVersion": null,
+  "phase": "fase 3: saneamiento de reseñas"
+}
+```
+
+`curationStatus` vale `pending` hasta que el coordinador lee `system_state` por primera vez. `dataVersion` se completa al llegar a `done`.
+
 ### `GET /internal/audit/summary`
 
 `api-gateway` la expone como `GET /api/audit/summary` y la reenvía sin query. La respuesta respeta `AuditSummary` de `frontend/src/types/audit.ts` (valores ilustrativos):
