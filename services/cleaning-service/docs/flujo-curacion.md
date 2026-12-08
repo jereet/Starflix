@@ -26,6 +26,22 @@ Con los títulos y años ya normalizados, se agrupan las películas por `(títul
 - **Auditoría:** `duplicate_movie`, `field: _id`, `status: quarantined`, con el título y el año de la copia en `before` y la película canónica en `after`.
 - **Reseñas de las copias:** quedan sin película y se eliminan en la fase 3 como `orphan_review` (D2).
 
+## Fase 3. Saneamiento estructural de `reviews`
+
+Cien por ciento determinística (D1), con funciones puras en `app/pipeline/reviews_rules.py`. Las reglas se evalúan **en orden de precedencia**: la primera que implica una baja corta la evaluación, así cada reseña eliminada tiene una única entrada de auditoría.
+
+| Orden | Regla | `anomalyType` / `field` | Resultado |
+|---|---|---|---|
+| 1 | `movie_id` inexistente en `movies` (incluye las copias que la fase 2 mandó a cuarentena). | `orphan_review` / `movie_id` | `removed` |
+| 2 | `user_id` fuera de `usr_0001..usr_2000` (`""`, `"usr_0000"`). | `spam_review` / `user_id` | `removed` |
+| 3 | Comentario del dataset semilla vacío, sin caracteres alfanuméricos (`"..."`), `"none"` o `"test"`. No se aplica a reseñas de usuarios (`source: "user"`) ni a opiniones cortas reales (`"ok"`, `"awful"`). | `spam_review` / `comment` | `removed` |
+| 4 | Fecha no interpretable (`"yesterday"`, `"circa 2023"`, `"31/02/2024"`) o posterior al momento de la curación, incluidas las `BSON Date` futuras (D4). | `invalid_date` / `date` | `removed` |
+| 5 | Fecha epoch (ms o s), `YYYY-MM-DD`, `DD/MM/YYYY` o ISO en texto → `BSON Date`. | `invalid_date` / `date` | `fixed` |
+| 6 | Rating en texto `"1".."5"` → entero. | `spam_review` / `rating` | `fixed` |
+| 7 | Rating fuera de `1..5` (`-1`, `0`, `6`, `10`, `100`, `999`) → `null`, para que lo infiera el LLM en la fase 5b (D3). | `spam_review` / `rating` | `fixed` |
+
+Las correcciones 5 a 7 de una misma reseña se aplican en un único parche (`bulkCurateReviews`), con una entrada de auditoría por campo.
+
 ---
 
 ## Referencias
