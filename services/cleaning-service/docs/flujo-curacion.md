@@ -11,7 +11,7 @@ flowchart TD
     F1 --> F2["Fase 2 GraphQL: deduplicación y cuarentena"]
     F2 --> F3["Fase 3 GraphQL: huérfanas, usuarios, spam, fechas y ratings"]
     F3 --> F4["Fase 4 GraphQL: votos duplicados"]
-    F4 --> Q{"¿Ollama y el modelo listos? (hasta 600 s)"}
+    F4 --> Q{"¿API de Gemini y modelo disponibles?"}
     Q -->|"no"| DG["status = degraded, sin catalog.cleaned, reintento cada 45 s"]
     DG --> Q
     Q -->|"sí"| F5a["Fase 5a MCP + LLM: años ambiguos de movies"]

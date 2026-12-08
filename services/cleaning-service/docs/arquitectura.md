@@ -12,7 +12,7 @@ flowchart LR
         coord["CurationCoordinator<br/>ciclo de vida"]
         det["Fases 1-4<br/>movies_stage · reviews_stage<br/>(reglas puras)"]
         sem["Fases 5a/5b<br/>semantic_movies · semantic_reviews"]
-        llm["LLMProvider<br/>OllamaProvider + caché"]
+        llm["LLMProvider<br/>GeminiProvider + caché"]
         gql["RepositoryGraphQLClient"]
         mcpc["RepositoryMCPClient"]
         pub["AMQPEventPublisher"]
@@ -26,7 +26,7 @@ flowchart LR
     end
     gql -->|"POST /internal/graphql"| repo["repository"]
     mcpc -->|"POST /internal/mcp"| repo
-    llm -->|"/api/tags · /api/pull · /api/chat"| ollama["ollama"]
+    llm -->|"HTTPS generateContent"| gemini["API de Gemini<br/>(gemma-4-26b-a4b-it)"]
     pub -->|"catalog.cleaned"| mq["RabbitMQ starflix.events"]
     repo --> mongo[("MongoDB")]
 ```
@@ -38,14 +38,14 @@ flowchart LR
 | `app/main.py` | Fábrica `create_app` con dependencias inyectables. Inicia y detiene el coordinador en el `lifespan`. Middleware de `X-Request-Id`. |
 | `app/api/` | `health.py` (liveness + estado de curación) y `audit.py` (mapeo exacto al contrato de `frontend/src/types/audit.ts`). |
 | `app/clients/` | GraphQL de `repository`, `Repository MCP` (Streamable HTTP), publicador AMQP. |
-| `app/llm/` | Puerto `LLMProvider`, adaptador Ollama, prompts y JSON Schemas, caché de inferencias. |
+| `app/llm/` | Puerto `LLMProvider`, adaptador de la API de Gemini, prompts y caché de inferencias. |
 | `app/pipeline/*_rules.py` | Funciones puras de normalización: no hacen E/S y se testean de forma exhaustiva. |
 | `app/pipeline/*_stage.py`, `semantic_*.py` | Barridos por cursor, armado de parches, auditoría y escrituras en lote. |
 | `app/pipeline/coordinator.py` | Máquina de estados `pending → running → done/degraded`, reanudación por `runId`, índices y publicación del evento. |
 
 ## Límites de red y de datos
 
-- Vive solo en `backend_net`. No accede a MongoDB: toda lectura y escritura pasa por `repository`, con GraphQL para lo determinístico y MCP para las etapas con LLM.
+- Vive solo en `backend_net`; la única salida a internet es la API de Gemini. No accede a MongoDB: toda lectura y escritura pasa por `repository`, con GraphQL para lo determinístico y MCP para las etapas con LLM.
 - El LLM no recibe herramientas: el orquestador decide qué ve el modelo y valida cada respuesta antes de escribir (ver [integracion-mcp-llm.md](integracion-mcp-llm.md)).
 - No hay estado propio en disco. Todo el estado durable está en `system_state`, `audit_logs` y `movies_quarantine`, a través de `repository`. Por eso el servicio no necesita volumen.
 

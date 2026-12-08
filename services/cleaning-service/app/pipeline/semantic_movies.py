@@ -13,7 +13,7 @@ from typing import Any
 from app.clients.repository_mcp import McpSession
 from app.config import Settings
 from app.llm.base import LLMProvider, LLMResponseError
-from app.llm.prompts import YEARS_SYSTEM, render_years, years_schema
+from app.llm.prompts import build_years_prompt, decisions_by_id
 from app.pipeline.movies_rules import MOVIE_YEAR_MAX, MOVIE_YEAR_MIN
 
 logger = logging.getLogger(__name__)
@@ -61,10 +61,12 @@ def tasks_from_item(item: dict[str, Any]) -> list[MovieTask]:
     return tasks
 
 
-def decide_year(task: MovieTask, position: Any) -> tuple[Any, str]:
-    if isinstance(position, int) and not isinstance(position, bool) and 0 <= position < len(task.candidates):
-        year = task.candidates[position]
-        return year, f"El modelo eligió {year} entre los años candidatos {list(task.candidates)}."
+def decide_year(task: MovieTask, decision: Any) -> tuple[Any, str]:
+    """Acepta solo un año que esté entre los candidatos; cualquier otra respuesta → `None`."""
+    year = decision.get("year") if isinstance(decision, dict) else None
+    justification = str(decision.get("justification") or "").strip() if isinstance(decision, dict) else ""
+    if isinstance(year, int) and not isinstance(year, bool) and year in task.candidates:
+        return year, justification or f"El modelo eligió {year} entre los años candidatos {list(task.candidates)}."
     return None, f"El modelo no eligió un año plausible entre {list(task.candidates)}; se marca como no disponible."
 
 
@@ -125,23 +127,18 @@ class SemanticMoviesStage:
         return result
 
     async def _decide(self, chunk: list[MovieTask]) -> dict[str, tuple[Any, str]]:
-        positions = await self._ask(
-            YEARS_SYSTEM, render_years(_items(chunk)), years_schema(len(chunk)), "positions", len(chunk)
+        by_local_id = {str(index): task for index, task in enumerate(chunk, start=1)}
+        prompt = build_years_prompt(
+            [(local_id, t.title, t.raw, t.candidates) for local_id, t in by_local_id.items()]
         )
-        return {task.key: decide_year(task, position) for task, position in zip(chunk, positions or [])}
-
-    async def _ask(self, system: str, user: str, schema: dict[str, Any], key: str, count: int) -> list[Any] | None:
         try:
-            answer = await self._llm.generate_json(system, user, schema)
+            answer = await self._llm.generate_json(prompt)
         except LLMResponseError as exc:
             logger.warning("Lote de películas sin respuesta válida del LLM: %s", exc)
-            return None
-        values = answer.get(key)
-        if not isinstance(values, list) or len(values) != count:
-            logger.warning("El LLM devolvió una cantidad de respuestas distinta a la del lote")
-            return None
-        return values
-
-
-def _items(tasks: list[MovieTask]) -> list[dict[str, Any]]:
-    return [{"title": t.title, "raw": t.raw, "candidates": t.candidates} for t in tasks]
+            return {}
+        decisions = decisions_by_id(answer)
+        return {
+            task.key: decide_year(task, decisions[local_id])
+            for local_id, task in by_local_id.items()
+            if local_id in decisions
+        }

@@ -59,7 +59,7 @@ Liveness del proceso para el `healthcheck` de Docker Compose. Siempre responde `
       "collection": "reviews", "documentId": "573a…", "documentLabel": null,
       "field": "rating", "before": null, "after": 4,
       "reason": "Comentario elogioso sobre la actuación",
-      "llm": { "model": "qwen2.5:1.5b", "justification": "…", "confidence": 0.82, "sourceComment": "Great movie…" },
+      "llm": { "model": "gemma-4-26b-a4b-it", "justification": "…", "confidence": 0.82, "sourceComment": "Great movie…" },
       "status": "inferred", "createdAt": "2026-12-08T10:20:00Z"
     }
   ],
@@ -125,7 +125,7 @@ Los valores `before`/`after` de `insertAuditLogs` se envían como texto Extended
 | `REPOSITORY_READ_BATCH_SIZE` / `REPOSITORY_WRITE_BATCH_SIZE` | — | `5000` / `1000` | Tamaño de los barridos y de las escrituras en lote. |
 | `MCP_BATCH_SIZE` | — | `100` | Ítems por página de las herramientas MCP (tope de `repository`). |
 | `RABBITMQ_URL`, `RABBITMQ_EXCHANGE`, `RABBITMQ_RECONNECT_MS` | compartidas | — | Conexión y reintentos de publicación. |
-| `OLLAMA_URL`, `LLM_*` | `CLEANING_LLM_*` | — | Ver [modelo-local-ollama.md](modelo-local-ollama.md) para detalles sobre el modelo local. |
+| `GEMINI_API_KEY`, `LLM_*` | `GEMINI_API_KEY`, `CLEANING_LLM_*` | — | Ver [proveedor-llm.md](proveedor-llm.md) para detalles sobre el proveedor de LLM. |
 | `DEGRADED_RETRY_INTERVAL_S` | `CLEANING_DEGRADED_RETRY_INTERVAL_S` | `45` | Intervalo de reintento en `degraded`. |
 
 ---

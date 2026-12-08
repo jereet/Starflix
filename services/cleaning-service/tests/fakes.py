@@ -137,34 +137,28 @@ class FakeRepository:
 
 
 class FakeLLM:
-    """LLM determinístico: `responder(items)` devuelve la lista de decisiones."""
+    """LLM determinístico: `responder(items)` recibe los ítems del prompt y devuelve el JSON."""
 
     def __init__(self, responder, model: str = "fake-llm") -> None:
         self._responder = responder
         self._model = model
         self.prompts: list[list[dict[str, Any]]] = []
         self.ready_calls = 0
-        self.prefetch_calls = 0
 
     @property
     def model(self) -> str:
         return self._model
 
-    def prefetch(self) -> None:
-        self.prefetch_calls += 1
-
     async def ensure_ready(self, timeout_s: float) -> None:
         self.ready_calls += 1
 
-    async def generate_json(self, system, user, schema):
-        """Pasa al `responder` las líneas numeradas del prompt (sin el número)."""
-        lines = [line.split(". ", 1)[1] for line in user.splitlines()[1:]]
-        self.prompts.append(lines)
-        result = self._responder(lines)
+    async def generate_json(self, prompt: str):
+        items = json.loads(prompt.split("Items:\n", 1)[1])
+        self.prompts.append(items)
+        result = self._responder(items)
         if isinstance(result, Exception):
             raise result
-        key = next(iter(schema["properties"]))
-        return {key: result}
+        return result
 
     async def close(self) -> None:
         return None

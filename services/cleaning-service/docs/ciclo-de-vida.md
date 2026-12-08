@@ -27,14 +27,13 @@ stateDiagram-v2
 sequenceDiagram
     participant C as cleaning-service
     participant R as repository
-    participant O as Ollama
+    participant O as API de Gemini
     participant Q as RabbitMQ
     C->>R: systemState
     R-->>C: pending / running / degraded
     C->>R: updateCurationState(running, runId)
-    C->>O: prefetch (descarga del modelo en segundo plano)
     C->>R: fases 1 a 4 por GraphQL (idempotentes)
-    C->>O: ensure_ready (hasta 600 s)
+    C->>O: ensure_ready (clave y modelo disponibles)
     C->>R: fases 5a y 5b vía MCP + LLM
     C->>R: ensurePostCurationIndexes + materializeUsers
     C->>R: updateCurationState(done, dataVersion = runId)
@@ -47,8 +46,8 @@ sequenceDiagram
 
 ## Modo degradado
 
-- **Primer intento:** si al terminar las fases determinísticas el modelo no está listo dentro de `LLM_READY_TIMEOUT_S`, o Ollama deja de responder durante las fases 5a o 5b, se persiste `degraded` con `metrics.degradedReason` y **no** se publica `catalog.cleaned`.
-- **Reintentos:** cada `DEGRADED_RETRY_INTERVAL_S` (45 s) se verifica si el LLM ya responde, lo que vuelve a disparar la descarga si hacía falta. Mientras no responda, el estado sigue en `degraded`. Cuando responde, la curación se reanuda con el mismo `runId` y termina en `done`.
+- **Primer intento:** si al terminar las fases determinísticas falta `GEMINI_API_KEY` o el modelo no está disponible, o si la API sigue saturada tras `LLM_MAX_ATTEMPTS` intentos durante las fases 5a o 5b, se persiste `degraded` con `metrics.degradedReason` y **no** se publica `catalog.cleaned`.
+- **Reintentos:** cada `DEGRADED_RETRY_INTERVAL_S` (45 s) se verifica si el LLM ya responde. Mientras no responda, el estado sigue en `degraded`. Cuando responde, la curación se reanuda con el mismo `runId` y termina en `done`.
 - **Otras fallas:** si se cae `repository` o MCP a mitad de la corrida, la ejecución se reintenta con la misma cadencia. El estado persistido queda en `running` (o en el último que se pudo escribir).
 
 ## Arranque en caliente

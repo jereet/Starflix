@@ -160,7 +160,6 @@ class CurationCoordinator:
 
         await self._persist("running", started_at, metrics)
         logger.info("Curación %s (%s)", "reanudada" if resumable else "iniciada", run_id)
-        self._llm.prefetch()
 
         async with self._mcp.connect() as session:
             metrics["snapshotBefore"] = await self._safe_snapshot(session)

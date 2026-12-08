@@ -9,7 +9,7 @@ from app.clients.repository_mcp import McpSession
 from app.config import Settings
 from app.llm.base import LLMProvider, LLMResponseError
 from app.llm.cache import InferenceCache, ReviewDecision, normalize_comment
-from app.llm.prompts import REVIEWS_SYSTEM, SENTIMENT_LABELS, render_reviews, reviews_schema
+from app.llm.prompts import build_reviews_prompt, decisions_by_id
 
 logger = logging.getLogger(__name__)
 
@@ -24,24 +24,20 @@ class SemanticReviewsResult:
     rejected: int = 0
 
 
-def label_to_decision(label: Any) -> ReviewDecision | None:
-    """Convierte la etiqueta de sentimiento del modelo en una decisión; `None` si no es válida."""
-    if not isinstance(label, str) or label not in SENTIMENT_LABELS:
+def parse_decision(raw: Any) -> ReviewDecision | None:
+    """Valida una decisión del modelo; `None` si no cumple el contrato (se reintenta)."""
+    if not isinstance(raw, dict):
         return None
-    rating = SENTIMENT_LABELS[label]
-    if rating is None:
-        return ReviewDecision(
-            "remove_review",
-            None,
-            None,
-            "El modelo clasificó el comentario como «sin opinión»: no permite inferir una calificación.",
-        )
-    return ReviewDecision(
-        "infer_rating",
-        rating,
-        None,
-        f"El modelo clasificó la opinión como «{label}», equivalente a {rating} estrellas.",
-    )
+    action = raw.get("action")
+    rating = raw.get("rating")
+    justification = str(raw.get("justification") or "").strip() or "Sin justificación del modelo."
+    if action == "infer_rating":
+        if isinstance(rating, int) and not isinstance(rating, bool) and 1 <= rating <= 5:
+            return ReviewDecision("infer_rating", rating, None, justification)
+        return None
+    if action == "remove_review":
+        return ReviewDecision("remove_review", None, None, justification)
+    return None
 
 
 class SemanticReviewsStage:
@@ -135,27 +131,22 @@ class SemanticReviewsStage:
     async def _infer_chunk(
         self, chunk: list[dict[str, Any]], result: SemanticReviewsResult
     ) -> list[dict[str, Any]]:
+        by_local_id = {str(index): item for index, item in enumerate(chunk, start=1)}
+        prompt = build_reviews_prompt(
+            [(local_id, item.get("movie_title"), str(item.get("comment") or "")) for local_id, item in by_local_id.items()]
+        )
         result.llm_calls += 1
         try:
-            answer = await self._llm.generate_json(
-                REVIEWS_SYSTEM, render_reviews(chunk), reviews_schema(len(chunk))
-            )
+            answer = await self._llm.generate_json(prompt)
         except LLMResponseError as exc:
             logger.warning("Lote de reseñas sin respuesta válida del LLM: %s", exc)
             return chunk
-        labels = answer.get("labels")
-        if not isinstance(labels, list) or len(labels) != len(chunk):
-            logger.warning("El LLM devolvió %s etiquetas para %d reseñas", _len(labels), len(chunk))
-            return chunk
+        decisions = decisions_by_id(answer)
         unresolved: list[dict[str, Any]] = []
-        for item, label in zip(chunk, labels):
-            decision = label_to_decision(label)
+        for local_id, item in by_local_id.items():
+            decision = parse_decision(decisions.get(local_id))
             if decision is None:
                 unresolved.append(item)
                 continue
             self._cache.put(str(item.get("comment") or ""), decision)
         return unresolved
-
-
-def _len(value: Any) -> str:
-    return str(len(value)) if isinstance(value, list) else "ninguna"

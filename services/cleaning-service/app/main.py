@@ -11,7 +11,7 @@ from app.clients.repository_graphql import RepositoryGraphQLClient
 from app.clients.repository_mcp import RepositoryMCPClient
 from app.config import Settings, get_settings
 from app.errors import register_exception_handlers
-from app.llm.ollama import OllamaProvider
+from app.llm.gemini import GeminiProvider
 from app.logging_config import configure_logging
 from app.pipeline.coordinator import CurationCoordinator
 
@@ -24,7 +24,7 @@ def create_app(
     cfg = settings or get_settings()
     configure_logging(cfg.log_level)
     repo = repository or RepositoryGraphQLClient(cfg)
-    llm = OllamaProvider(cfg)
+    llm = GeminiProvider(cfg)
     coord = coordinator or CurationCoordinator(
         cfg, repo, RepositoryMCPClient(cfg), llm, AMQPEventPublisher(cfg)
     )

@@ -25,17 +25,19 @@ class Settings(BaseSettings):
     rabbitmq_reconnect_ms: int = Field(default=3000, ge=100, le=60000)
     rabbitmq_publish_timeout_ms: int = Field(default=10000, ge=500, le=120000)
 
-    llm_provider: Literal["ollama"] = "ollama"
-    ollama_url: str = "http://ollama:11434"
-    llm_model: str = "qwen2.5:1.5b"
+    gemini_url: str = "https://generativelanguage.googleapis.com/v1beta"
+    gemini_api_key: str = ""
+    llm_model: str = "gemma-4-26b-a4b-it"
     llm_request_timeout_ms: int = Field(default=180000, ge=1000, le=900000)
-    llm_ready_timeout_s: int = Field(default=600, ge=0, le=7200)
-    llm_batch_size: int = Field(default=5, ge=1, le=50)
+    llm_ready_timeout_s: int = Field(default=30, ge=0, le=600)
+    llm_batch_size: int = Field(default=25, ge=1, le=100)
     llm_max_retries: int = Field(default=2, ge=0, le=10)
-    llm_concurrency: int = Field(default=4, ge=1, le=16)
+    llm_concurrency: int = Field(default=2, ge=1, le=16)
+    llm_max_attempts: int = Field(default=10, ge=1, le=30)
+    llm_backoff_cap_s: float = Field(default=30.0, ge=0.0, le=300.0)
     degraded_retry_interval_s: int = Field(default=45, ge=5, le=3600)
 
-    @field_validator("repository_url", "ollama_url")
+    @field_validator("repository_url", "gemini_url")
     @classmethod
     def validate_http_url(cls, value: str) -> str:
         cleaned = value.strip().rstrip("/")

@@ -19,21 +19,21 @@ Cómo combina `cleaning-service` el LLM local con `Repository MCP` en las etapas
 ## Fase 5a. Años de `movies` con varios candidatos
 
 1. Se recorre `get_anomalous_movies_batch(focus="field_violations")` y se toman **solo** los `year` en texto con más de un año candidato válido (por ejemplo, `"2006è2007"`), que las reglas no pudieron desambiguar con `released`. Las demás violaciones que reporta MCP (por ejemplo, `year: null`) no son datos corruptos y se ignoran. Los ratings de IMDb fuera de rango ya los resolvió la fase 1 con una regla determinística (D3).
-2. Los casos van en micro-lotes de `LLM_BATCH_SIZE` como líneas numeradas con el título, el valor crudo y los candidatos. El modelo devuelve `{positions: [...]}`: la posición del año más plausible, o `null`, con la longitud exacta del lote forzada por el JSON Schema (D12).
-3. El código valida que la posición exista entre los candidatos. Cualquier respuesta inválida, o un lote sin respuesta interpretable, se registra como `null` (no disponible) con una justificación explícita.
-4. `apply_movie_curation_decisions` aplica las correcciones y audita como `invalid_year` (`status: fixed`), con el modelo y la justificación en `llm` (por ejemplo, «El modelo eligió 2006 entre los años candidatos [2006, 2007]»).
+2. Los casos van en lotes de `LLM_BATCH_SIZE`, con un id local por ítem, el título, el valor crudo y los candidatos. El modelo devuelve `[{id, year, justification}]`.
+3. El código acepta solo un año que esté entre los candidatos. Cualquier otra respuesta, o un lote sin respuesta interpretable, se registra como `null` (no disponible) con una justificación explícita.
+4. `apply_movie_curation_decisions` aplica las correcciones y audita como `invalid_year` (`status: fixed`), con el modelo y la justificación en `llm` con la justificación redactada por el modelo.
 
 ```mermaid
 sequenceDiagram
     participant C as cleaning-service
     participant M as Repository MCP
-    participant L as Ollama
+    participant L as Gemma 4 (API de Gemini)
     C->>M: get_anomalous_movies_batch(after_id)
     M-->>C: items {id, title, raw_fields}
     C->>C: filtrar años con varios candidatos
     C->>L: micro-lote + JSON Schema
-    L-->>C: posiciones del año elegido (longitud exacta)
-    C->>C: validar la posición (o null)
+    L-->>C: [{id, year, justification}]
+    C->>C: validar el año contra los candidatos (o null)
     C->>M: apply_movie_curation_decisions(run_id, model, fixes)
     M-->>C: applied_fixes, rejected
 ```
@@ -44,27 +44,26 @@ Llegan a esta fase las reseñas sobrevivientes con `rating: null`: las ~900 orig
 
 1. **Lectura:** `get_unrated_reviews_batch` entrega páginas por cursor (`MCP_BATCH_SIZE`, 25 por defecto) con `{id, movie_title, comment}`.
 2. **Caché por comentario normalizado** (`trim`, espacios colapsados y minúsculas): cada texto único se le pregunta al modelo una sola vez por corrida. Los textos repetidos dentro de una página o ya vistos en páginas anteriores reutilizan la decisión.
-3. **Inferencia:** los textos pendientes van en micro-lotes de `LLM_BATCH_SIZE` (5 por defecto), con hasta `LLM_CONCURRENCY` lotes en paralelo (4 por defecto) como líneas numeradas `[película] comentario`, recortadas a 400 caracteres. El JSON Schema exige `{labels: [...]}`, con exactamente una etiqueta por reseña tomada del enum `muy positiva | positiva | mixta | negativa | muy negativa | sin opinión` (D12).
-4. **Validación por ítem** (`label_to_decision`):
-   - Cada etiqueta se convierte en una calificación de 5 a 1, o en `remove_review` si es `sin opinión`.
-   - Una etiqueta fuera del enum, o una respuesta con otra cantidad de elementos, hace que esos ítems se reintenten hasta `LLM_MAX_RETRIES` veces.
+3. **Inferencia:** los textos pendientes van en lotes de `LLM_BATCH_SIZE` (25), con hasta `LLM_CONCURRENCY` lotes en paralelo (2). Cada ítem lleva un id local del lote (`"1"`, `"2"`, …) en lugar del ObjectId. El modelo devuelve `[{id, action, rating, justification}]`, con `action` en `infer_rating | remove_review` y una justificación breve en español.
+4. **Validación por ítem** (`parse_decision`):
+   - Se acepta `infer_rating` solo con un entero `1..5` (se rechazan booleanos y decimales) y `remove_review` sin rating.
+   - Los ítems inválidos o ausentes en la respuesta se reintentan hasta `LLM_MAX_RETRIES` veces.
    - Agotados los reintentos, la reseña se elimina, como exige la spec, con la justificación "El modelo no devolvió una calificación válida tras N intentos".
 5. **Escritura:** `apply_review_inferences` aplica cada página.
-   - Las inferencias quedan auditadas como `llm_rating_inference` / `inferred`, con modelo, justificación y comentario original. La justificación se deriva de la etiqueta del modelo, por ejemplo: «El modelo clasificó la opinión como "positiva", equivalente a 4 estrellas».
+   - Las inferencias quedan auditadas como `llm_rating_inference` / `inferred`, con modelo, justificación del modelo y comentario original.
    - Las bajas por falta de opinión evaluable quedan como `llm_rating_inference` / `removed`.
    - La herramienta rechaza (`already_rated`) cualquier intento de pisar un rating válido existente.
 
 **Doble registro (D10):** las reseñas cuyo rating original era inválido (por ejemplo, `999`) ya tienen una entrada `spam_review` de la fase 3 con el valor original. La entrada de esta fase registra la transición `null → rating inferido`.
 
-**Rendimiento en CPU** (medido con `qwen2.5:1.5b` en la máquina de referencia, Ryzen 5 5500U):
+**Rendimiento** (medido con `gemma-4-26b-a4b-it`, 2 lotes concurrentes):
 - **Volumen:** las ~2.100 reseñas sin rating tienen ~1.250 textos únicos.
-- **Velocidad:** ~1,5 s por texto en secuencial y ~1,1 s con 4 lotes concurrentes.
-- **Duración:** la fase 5b completa lleva unos 23–25 minutos.
-- **Calidad**, contra las calificaciones reales de 100 reseñas del dataset: 39% de acierto exacto y 90% dentro de ±1 estrella.
+- **Velocidad:** ~0,67 s por texto, lo que deja la fase 5b en ~14 minutos.
+- **Calidad**, contra las calificaciones reales del dataset: 83% de acierto exacto y 97–98% dentro de ±1 estrella.
 
 ---
 
 ## Referencias
 
 - Ver [contrato-mcp.md](../../repository/docs/contrato-mcp.md) para detalles sobre las herramientas y guardrails de `Repository MCP`.
-- Ver [modelo-local-ollama.md](modelo-local-ollama.md) para detalles sobre el proveedor local y la espera del modelo.
+- Ver [proveedor-llm.md](proveedor-llm.md) para detalles sobre el proveedor de LLM, la resiliencia ante saturación y las mediciones.
