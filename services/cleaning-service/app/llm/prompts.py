@@ -1,77 +1,89 @@
-"""Prompts y JSON Schemas de las etapas semánticas.
+"""Prompts y JSON Schemas de las etapas semánticas (D12: salida mínima).
 
-Los prompts van en inglés porque el dataset está en inglés y los modelos chicos
-siguen mejor las instrucciones en ese idioma; las justificaciones se piden en
-español porque se muestran en `/audit`.
+En CPU, el costo dominante es la cantidad de tokens generados (~7,5 tokens/s con
+`qwen2.5:1.5b` en un Ryzen 5 5500U). Por eso el modelo devuelve un único arreglo de
+longitud exacta por lote: etiquetas de sentimiento de un enum para las reseñas y
+valores numéricos para las películas. Las justificaciones de `/audit` se arman a
+partir de esa clasificación del modelo.
 """
 
-import json
 from typing import Any
 
-MOVIES_SYSTEM = (
-    "You are a data-quality assistant curating a movie catalog. "
-    "For each item you receive an invalid field value and must decide the corrected value. "
-    "Rules: "
-    "(1) field 'imdb_rating' must be a number between 0 and 10. If the raw value is a scale "
-    "mistake (e.g. 84 on a 0-100 scale means 8.4, 60 means 6.0) return the rescaled value; "
-    "if it cannot be recovered (negative, or not a plausible rescale) return null. "
-    "(2) field 'year' must be one of the provided candidates; choose the most plausible "
-    "release year for the title, or null if none is plausible. "
-    "Answer only with JSON. Write each justification as one short sentence in Spanish."
-)
+MAX_COMMENT_CHARS = 400
 
-MOVIES_SCHEMA: dict[str, Any] = {
-    "type": "object",
-    "properties": {
-        "decisions": {
-            "type": "array",
-            "items": {
-                "type": "object",
-                "properties": {
-                    "id": {"type": "string"},
-                    "value": {"type": ["number", "null"]},
-                    "justification": {"type": "string"},
-                },
-                "required": ["id", "value", "justification"],
-            },
-        }
-    },
-    "required": ["decisions"],
+# Etiqueta del modelo → calificación (None = sin opinión evaluable → baja de la reseña).
+SENTIMENT_LABELS: dict[str, int | None] = {
+    "muy positiva": 5,
+    "positiva": 4,
+    "mixta": 3,
+    "negativa": 2,
+    "muy negativa": 1,
+    "sin opinión": None,
 }
 
 REVIEWS_SYSTEM = (
-    "You are a sentiment analyst. Each item is a movie review whose star rating was lost. "
-    "Infer the integer rating from 1 (very negative) to 5 (very positive) that the author "
-    "most likely gave, based only on the comment. "
-    "Use action 'infer_rating' with the rating when the comment expresses an opinion. "
-    "Use action 'remove_review' with rating null when the comment has no evaluable opinion "
-    "(gibberish, neutral facts, placeholders like 'ok', 'idk', 'asdf'). "
-    "Return a confidence between 0 and 1. "
-    "Answer only with JSON. Write each justification as one short sentence in Spanish."
+    "You are a sentiment analyst for movie reviews whose star rating was lost. "
+    "For each numbered review return exactly one label, in the same order: "
+    "'muy positiva' (enthusiastic praise, 5 stars), 'positiva' (liked it, 4 stars), "
+    "'mixta' (mixed or lukewarm, 3 stars), 'negativa' (disliked it, 2 stars), "
+    "'muy negativa' (strong rejection, 1 star), or 'sin opinión' when the text expresses "
+    "no evaluable opinion (gibberish, placeholders like 'ok', 'idk', 'asdf', neutral facts). "
+    "Answer only with JSON."
 )
 
-REVIEWS_SCHEMA: dict[str, Any] = {
-    "type": "object",
-    "properties": {
-        "decisions": {
-            "type": "array",
-            "items": {
-                "type": "object",
-                "properties": {
-                    "id": {"type": "string"},
-                    "action": {"type": "string", "enum": ["infer_rating", "remove_review"]},
-                    "rating": {"type": ["integer", "null"], "minimum": 1, "maximum": 5},
-                    "confidence": {"type": "number", "minimum": 0, "maximum": 1},
-                    "justification": {"type": "string"},
-                },
-                "required": ["id", "action", "rating", "confidence", "justification"],
-            },
-        }
-    },
-    "required": ["decisions"],
-}
+MOVIES_SYSTEM = (
+    "You curate a movie catalog. For each numbered item return exactly one value, in the "
+    "same order. For field imdb_rating the value must be between 0 and 10: if the raw value "
+    "is a scale mistake (84 on a 0-100 scale means 8.4, 60 means 6.0) return the rescaled "
+    "number, otherwise null. For field year return the most plausible release year among the "
+    "candidates for that title, or null. Answer only with JSON."
+)
 
 
-def render_items(items: list[dict[str, Any]]) -> str:
-    """Serializa el micro-lote como JSON compacto para el mensaje de usuario."""
-    return "Items:\n" + json.dumps(items, ensure_ascii=False)
+def reviews_schema(count: int) -> dict[str, Any]:
+    return {
+        "type": "object",
+        "properties": {
+            "labels": {
+                "type": "array",
+                "items": {"type": "string", "enum": list(SENTIMENT_LABELS)},
+                "minItems": count,
+                "maxItems": count,
+            }
+        },
+        "required": ["labels"],
+    }
+
+
+def movies_schema(count: int) -> dict[str, Any]:
+    return {
+        "type": "object",
+        "properties": {
+            "values": {
+                "type": "array",
+                "items": {"type": ["number", "null"]},
+                "minItems": count,
+                "maxItems": count,
+            }
+        },
+        "required": ["values"],
+    }
+
+
+def render_reviews(items: list[dict[str, Any]]) -> str:
+    lines = []
+    for index, item in enumerate(items, start=1):
+        comment = " ".join(str(item.get("comment") or "").split())[:MAX_COMMENT_CHARS]
+        title = item.get("movie_title") or "?"
+        lines.append(f"{index}. [{title}] {comment}")
+    return "Reviews:\n" + "\n".join(lines)
+
+
+def render_movies(items: list[dict[str, Any]]) -> str:
+    lines = []
+    for index, item in enumerate(items, start=1):
+        line = f"{index}. title={item['title']!r} field={item['field']} raw={item['raw']!r}"
+        if item.get("candidates"):
+            line += f" candidates={list(item['candidates'])}"
+        lines.append(line)
+    return "Items:\n" + "\n".join(lines)

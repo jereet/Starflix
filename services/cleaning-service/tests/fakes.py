@@ -157,14 +157,14 @@ class FakeLLM:
         self.ready_calls += 1
 
     async def generate_json(self, system, user, schema):
-        import json as _json
-
-        items = _json.loads(user.split("\n", 1)[1])
-        self.prompts.append(items)
-        result = self._responder(items)
+        """Pasa al `responder` las líneas numeradas del prompt (sin el número)."""
+        lines = [line.split(". ", 1)[1] for line in user.splitlines()[1:]]
+        self.prompts.append(lines)
+        result = self._responder(lines)
         if isinstance(result, Exception):
             raise result
-        return {"decisions": result}
+        key = next(iter(schema["properties"]))
+        return {key: result}
 
     async def close(self) -> None:
         return None

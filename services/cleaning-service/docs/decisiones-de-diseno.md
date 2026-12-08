@@ -53,7 +53,7 @@ Python 3.12 con `FastAPI`, `uvicorn`, `httpx`, `mcp>=1.30,<2`, `pydantic-setting
 
 - **Decisión:**
   - **Solo LLM local** (`ollama`) detrás del puerto `LLMProvider`.
-  - **Modelo:** por defecto `qwen2.5:1.5b`; `qwen2.5:3b` se configura con `CLEANING_LLM_MODEL`. En CPU de gama media (Ryzen 5 5500U), el 1.5b completa el pipeline en ~8–12 min; el 3b queda en el borde de 20 min.
+  - **Modelo:** por defecto `qwen2.5:1.5b`; `qwen2.5:3b` se configura con `CLEANING_LLM_MODEL`. En CPU de gama media (Ryzen 5 5500U), el 1.5b completa la inferencia en ~13 min con la salida mínima de D12; el 3b supera los 20 min.
   - **Caché de inferencias por comentario normalizado:** las ~2.100 reseñas sin rating tienen ~840 textos únicos.
   - **Espera del modelo:** hasta 600 s a que esté descargado.
   - **Ante falla:** `degraded` sin publicar `catalog.cleaned`, con reintento en segundo plano cada 45 s.
@@ -90,6 +90,21 @@ Python 3.12 con `FastAPI`, `uvicorn`, `httpx`, `mcp>=1.30,<2`, `pydantic-setting
 ## D11. Documentación junto a cada funcionalidad (consulta C4)
 
 Cada archivo de `docs/` se crea o amplía en el mismo commit que la funcionalidad que documenta.
+
+
+## D12. Salida mínima del LLM para entrar en el tiempo objetivo en CPU
+
+- **Contexto:** medido sobre la máquina de referencia (Ryzen 5 5500U, Docker Desktop), `qwen2.5:1.5b` genera ~7,5 tokens/s. Con justificación libre por ítem, un lote de 10 reseñas generaba ~640 tokens (~90 s): las ~850 reseñas únicas habrían llevado más de 2 horas.
+- **Alternativas medidas:**
+  - **Justificación libre:** ~640 tokens cada 10 ítems.
+  - **Objetos numerados `{n, label}` en lotes de 20:** 56 s cada 20 ítems, con buena alineación.
+  - **Arreglo de etiquetas en lotes de 20:** 28 s, pero el modelo desalinea posiciones a partir del ítem 9.
+  - **Arreglo de etiquetas en lotes de 5:** 19 s cada 20 ítems, con alineación correcta.
+- **Decisión:** el modelo devuelve un arreglo de longitud exacta, forzada por el JSON Schema, en lotes de 5 (`LLM_BATCH_SIZE`).
+  - **Reseñas:** una etiqueta de un enum en español por ítem. `muy positiva` → 5, `positiva` → 4, `mixta` → 3, `negativa` → 2, `muy negativa` → 1, `sin opinión` → baja de la reseña.
+  - **Películas:** un valor numérico o `null` por ítem.
+  - **Justificación de `/audit`:** se arma a partir de esa clasificación del modelo (por ejemplo, «El modelo clasificó la opinión como "positiva", equivalente a 4 estrellas»). La confianza queda en `null`.
+- **Consecuencias:** las ~850 reseñas únicas se resuelven en ~170 llamadas, alrededor de 13 minutos en la máquina de referencia. La justificación es menos rica que un texto libre, pero sigue siendo la decisión emitida por el modelo y es trazable. Con GPU o un proveedor en la nube se podría volver a la justificación libre sin cambiar el resto del pipeline.
 
 ---
 

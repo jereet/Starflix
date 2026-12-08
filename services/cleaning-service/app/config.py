@@ -18,7 +18,7 @@ class Settings(BaseSettings):
     repository_timeout_ms: int = Field(default=60000, ge=500, le=600000)
     repository_read_batch_size: int = Field(default=5000, ge=1, le=5000)
     repository_write_batch_size: int = Field(default=1000, ge=1, le=5000)
-    mcp_batch_size: int = Field(default=25, ge=1, le=100)
+    mcp_batch_size: int = Field(default=100, ge=1, le=100)
 
     rabbitmq_url: str = "amqp://starflix:starflix@rabbitmq:5672/"
     rabbitmq_exchange: str = "starflix.events"
@@ -30,7 +30,7 @@ class Settings(BaseSettings):
     llm_model: str = "qwen2.5:1.5b"
     llm_request_timeout_ms: int = Field(default=180000, ge=1000, le=900000)
     llm_ready_timeout_s: int = Field(default=600, ge=0, le=7200)
-    llm_batch_size: int = Field(default=10, ge=1, le=50)
+    llm_batch_size: int = Field(default=5, ge=1, le=50)
     llm_max_retries: int = Field(default=2, ge=0, le=10)
     degraded_retry_interval_s: int = Field(default=45, ge=5, le=3600)
 

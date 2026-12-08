@@ -12,7 +12,7 @@ from typing import Any
 from app.clients.repository_mcp import McpSession
 from app.config import Settings
 from app.llm.base import LLMProvider, LLMResponseError
-from app.llm.prompts import MOVIES_SCHEMA, MOVIES_SYSTEM, render_items
+from app.llm.prompts import MOVIES_SYSTEM, movies_schema, render_movies
 from app.pipeline.movies_rules import (
     IMDB_RATING_MAX,
     IMDB_RATING_MIN,
@@ -111,12 +111,12 @@ class SemanticMoviesStage:
             chunk = tasks[start : start + self._batch]
             decisions = await self._decide(chunk)
             for task in chunk:
-                value, justification = decisions.get(task.key, (None, ""))
+                value, justification = decisions.get(
+                    task.key,
+                    (None, "El modelo no devolvió una respuesta válida; se marca como no disponible."),
+                )
                 if value is None:
                     result.fallback_null += 1
-                    justification = justification or (
-                        "El modelo no propuso un valor válido; se marca como no disponible."
-                    )
                 else:
                     result.resolved_by_llm += 1
                 fixes.append(
@@ -144,35 +144,32 @@ class SemanticMoviesStage:
 
     async def _decide(self, chunk: list[MovieTask]) -> dict[str, tuple[Any, str]]:
         items = [
-            {
-                "id": task.key,
-                "title": task.title,
-                "field": task.field,
-                "raw_value": task.raw,
-                **({"candidates": list(task.candidates)} if task.candidates else {}),
-            }
-            for task in chunk
+            {"title": t.title, "field": t.field, "raw": t.raw, "candidates": t.candidates}
+            for t in chunk
         ]
         try:
-            answer = await self._llm.generate_json(MOVIES_SYSTEM, render_items(items), MOVIES_SCHEMA)
+            answer = await self._llm.generate_json(
+                MOVIES_SYSTEM, render_movies(items), movies_schema(len(chunk))
+            )
         except LLMResponseError as exc:
             logger.warning("Lote de películas sin respuesta válida del LLM: %s", exc)
             return {}
-        by_key = {task.key: task for task in chunk}
+        values = answer.get("values")
+        if not isinstance(values, list) or len(values) != len(chunk):
+            logger.warning("El LLM devolvió una cantidad de valores distinta a la del lote")
+            return {}
         out: dict[str, tuple[Any, str]] = {}
-        for decision in answer.get("decisions") or []:
-            if not isinstance(decision, dict):
-                continue
-            task = by_key.get(str(decision.get("id")))
-            if task is None:
-                continue
-            proposed = decision.get("value")
+        for task, proposed in zip(chunk, values):
             value = validate_value(task, proposed)
-            justification = str(decision.get("justification") or "").strip()
-            if value is None and proposed is not None:
-                justification = (
-                    f"El modelo propuso {proposed!r}, fuera del contrato del campo; "
-                    "se marca como no disponible."
-                )
-            out[task.key] = (value, justification)
+            out[task.key] = (value, _justification(task, proposed, value))
         return out
+
+
+def _justification(task: MovieTask, proposed: Any, value: Any) -> str:
+    if value is not None:
+        if task.field == "year":
+            return f"El modelo eligió {value} entre los años candidatos {list(task.candidates)}."
+        return f"El modelo interpretó {task.raw!r} como un error de escala y lo llevó a {value}."
+    if proposed is not None:
+        return f"El modelo propuso {proposed!r}, fuera del contrato del campo; se marca como no disponible."
+    return "El modelo no encontró un valor recuperable; se marca como no disponible."

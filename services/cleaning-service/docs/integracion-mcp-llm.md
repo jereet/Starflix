@@ -23,12 +23,12 @@ Cómo combina `cleaning-service` el LLM local con `Repository MCP` en las etapas
    - `imdb.rating` numérico fuera de `0..10`.
 
    Las demás violaciones que reporta MCP (por ejemplo, `year: null`) no son datos corruptos y se ignoran.
-2. Los casos se envían en micro-lotes de `LLM_BATCH_SIZE`. Por cada uno, el prompt incluye el título, el campo, el valor crudo y, si es un año, los candidatos.
-3. El modelo responde `{id, value, justification}` con salida forzada por JSON Schema. El orquestador valida:
+2. Los casos se envían en micro-lotes de `LLM_BATCH_SIZE` como líneas numeradas. Cada línea incluye el título, el campo, el valor crudo y, si es un año, los candidatos.
+3. El modelo responde `{values: [...]}`: un valor o `null` por ítem, con la longitud exacta del lote forzada por el JSON Schema (D12). El orquestador valida:
    - `year` debe ser uno de los candidatos;
    - `imdb_rating` debe quedar en `0..10`, redondeado a un decimal.
 4. Cualquier valor inválido, o un lote sin respuesta interpretable, se registra como `null` (no disponible) con una justificación explícita. Así la curación nunca deja un valor fuera de contrato.
-5. `apply_movie_curation_decisions` aplica las correcciones y audita como `invalid_year` o `invalid_imdb_rating` (`status: fixed`), con el modelo y la justificación en `llm`.
+5. `apply_movie_curation_decisions` aplica las correcciones y audita como `invalid_year` o `invalid_imdb_rating` (`status: fixed`), con el modelo y la justificación en `llm`. La justificación se arma con la decisión del modelo, por ejemplo: «El modelo interpretó 84 como un error de escala y lo llevó a 8.4».
 
 ```mermaid
 sequenceDiagram
@@ -39,7 +39,7 @@ sequenceDiagram
     M-->>C: items {id, title, raw_fields}
     C->>C: filtrar años ambiguos e IMDb fuera de 0..10
     C->>L: micro-lote + JSON Schema
-    L-->>C: decisions {id, value, justification}
+    L-->>C: values [v1, v2, ...] (longitud exacta)
     C->>C: validar contra el contrato (o null)
     C->>M: apply_movie_curation_decisions(run_id, model, fixes)
     M-->>C: applied_fixes, rejected
@@ -51,19 +51,19 @@ Llegan a esta fase las reseñas sobrevivientes con `rating: null`: las ~900 orig
 
 1. **Lectura:** `get_unrated_reviews_batch` entrega páginas por cursor (`MCP_BATCH_SIZE`, 25 por defecto) con `{id, movie_title, comment}`.
 2. **Caché por comentario normalizado** (`trim`, espacios colapsados y minúsculas): cada texto único se le pregunta al modelo una sola vez por corrida. Los textos repetidos dentro de una página o ya vistos en páginas anteriores reutilizan la decisión.
-3. **Inferencia:** los textos pendientes van en micro-lotes de `LLM_BATCH_SIZE` (10 por defecto). El JSON Schema exige `{id, action, rating, confidence, justification}`, con `action` en `infer_rating | remove_review` y `rating` entero `1..5` o `null`.
-4. **Validación por ítem** (`parse_decision`):
-   - Se acepta `infer_rating` solo con un entero `1..5` (se rechazan booleanos, decimales y valores fuera de rango) y `remove_review` sin rating.
-   - Los ítems inválidos o ausentes en la respuesta se reintentan hasta `LLM_MAX_RETRIES` veces.
+3. **Inferencia:** los textos pendientes van en micro-lotes de `LLM_BATCH_SIZE` (5 por defecto) como líneas numeradas `[película] comentario`, recortadas a 400 caracteres. El JSON Schema exige `{labels: [...]}`, con exactamente una etiqueta por reseña tomada del enum `muy positiva | positiva | mixta | negativa | muy negativa | sin opinión` (D12).
+4. **Validación por ítem** (`label_to_decision`):
+   - Cada etiqueta se convierte en una calificación de 5 a 1, o en `remove_review` si es `sin opinión`.
+   - Una etiqueta fuera del enum, o una respuesta con otra cantidad de elementos, hace que esos ítems se reintenten hasta `LLM_MAX_RETRIES` veces.
    - Agotados los reintentos, la reseña se elimina, como exige la spec, con la justificación "El modelo no devolvió una calificación válida tras N intentos".
 5. **Escritura:** `apply_review_inferences` aplica cada página.
-   - Las inferencias quedan auditadas como `llm_rating_inference` / `inferred`, con modelo, justificación, confianza y comentario original.
+   - Las inferencias quedan auditadas como `llm_rating_inference` / `inferred`, con modelo, justificación y comentario original. La justificación se deriva de la etiqueta del modelo, por ejemplo: «El modelo clasificó la opinión como "positiva", equivalente a 4 estrellas».
    - Las bajas por falta de opinión evaluable quedan como `llm_rating_inference` / `removed`.
    - La herramienta rechaza (`already_rated`) cualquier intento de pisar un rating válido existente.
 
 **Doble registro (D10):** las reseñas cuyo rating original era inválido (por ejemplo, `999`) ya tienen una entrada `spam_review` de la fase 3 con el valor original. La entrada de esta fase registra la transición `null → rating inferido`.
 
-**Rendimiento en CPU:** con `qwen2.5:1.5b`, las ~2.100 reseñas se resuelven con ~840 textos únicos, es decir, ~85 llamadas de 10 ítems.
+**Rendimiento en CPU:** con `qwen2.5:1.5b` en la máquina de referencia (~7,5 tokens/s), las ~2.100 reseñas se resuelven con ~850 textos únicos, es decir, ~170 llamadas de 5 ítems de ~4–5 s cada una (alrededor de 13 minutos).
 
 ---
 
