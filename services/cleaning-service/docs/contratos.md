@@ -105,6 +105,29 @@ Ambas rutas son lecturas livianas: el pipeline de curación corre en segundo pla
 
 `api-gateway` (`envelope.go`) y `recommendation-service` leen `data_version` y `status` del payload.
 
+## 3. Operaciones consumidas de `repository`
+
+| Canal | Operaciones |
+|---|---|
+| GraphQL | `systemState`, `updateCurationState`, `rawMoviesBatch`, `rawReviewsBatch`, `bulkCurateMovies`, `quarantineMovies`, `bulkCurateReviews`, `insertAuditLogs`, `ensurePostCurationIndexes`, `materializeUsers`, `auditSummary`, `auditEntries` |
+| MCP | `get_curation_snapshot`, `get_anomalous_movies_batch`, `apply_movie_curation_decisions`, `get_unrated_reviews_batch`, `apply_review_inferences` |
+
+Los valores `before`/`after` de `insertAuditLogs` se envían como texto Extended JSON: el escalar `ExtendedJSON` de `repository` interpreta los strings como JSON, por lo que un valor crudo como `"1994"` viaja como `'"1994"'`.
+
+## 4. Variables de entorno
+
+| Variable del contenedor | Variable en `.env` | Default | Descripción |
+|---|---|---|---|
+| `PORT` | — | `3004` | Puerto HTTP interno. |
+| `LOG_LEVEL` | `CLEANING_LOG_LEVEL` | `info` | Nivel de logging. |
+| `REPOSITORY_URL` | — | `http://repository:8000` | Base de GraphQL (`/internal/graphql`) y MCP (`/internal/mcp`). |
+| `REPOSITORY_TIMEOUT_MS` | `CLEANING_REPOSITORY_TIMEOUT_MS` | `60000` | Timeout de cada llamada a `repository`. |
+| `REPOSITORY_READ_BATCH_SIZE` / `REPOSITORY_WRITE_BATCH_SIZE` | — | `5000` / `1000` | Tamaño de los barridos y de las escrituras en lote. |
+| `MCP_BATCH_SIZE` | — | `100` | Ítems por página de las herramientas MCP (tope de `repository`). |
+| `RABBITMQ_URL`, `RABBITMQ_EXCHANGE`, `RABBITMQ_RECONNECT_MS` | compartidas | — | Conexión y reintentos de publicación. |
+| `OLLAMA_URL`, `LLM_*` | `CLEANING_LLM_*` | — | Ver [modelo-local-ollama.md](modelo-local-ollama.md) para detalles sobre el modelo local. |
+| `DEGRADED_RETRY_INTERVAL_S` | `CLEANING_DEGRADED_RETRY_INTERVAL_S` | `45` | Intervalo de reintento en `degraded`. |
+
 ---
 
 ## Referencias
