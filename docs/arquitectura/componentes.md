@@ -24,7 +24,7 @@ Funciones:
 * Construir modelos de recomendación y precalcular resultados para responder con baja latencia (`< 100 ms`, sin entrenamiento durante las peticiones).
 * Responder solicitudes de recomendaciones personalizadas y de películas similares.
 * Mantener una estrategia de **baseline** (rating ponderado) para usuarios sin historial previo.
-* **Persistencia y actualización:** persistir resultados precalculados para evitar recomputar en cada reinicio y actualizarlos en segundo plano cuando se cure el catálogo (`catalog.cleaned`) o ante cambios en las interacciones, manteniendo disponible la versión anterior durante la reconstrucción.
+* **Persistencia e indexación post-curación:** persistir resultados precalculados en el volumen `recommendation_data` para evitar recomputar en cada reinicio (*warm start*) y construir el índice en segundo plano cuando concluya la curación del catálogo (`catalog.cleaned`), publicando `recommendations.ready` al finalizar.
 
 ## Cleaning Service - Microservicio
 Encargado de la curación idempotente del catálogo y las reseñas al inicializar el sistema:
