@@ -2,6 +2,25 @@
 
 Fases del pipeline de `cleaning-service`, reglas exactas por anomalía y su mapeo a auditoría. Los conteos de referencia del dataset semilla están en [dataset.md](../../../docs/datos/dataset.md).
 
+```mermaid
+flowchart TD
+    A["Arranque: FastAPI en :3004 sin bloqueo"] --> B["GraphQL: systemState"]
+    B -->|"done"| W["Arranque en caliente: reasegurar índices y quedar listo"]
+    B -->|"pending / running / degraded"| C["status = running + MCP get_curation_snapshot"]
+    C --> F1["Fase 1 GraphQL: normalización de movies"]
+    F1 --> F2["Fase 2 GraphQL: deduplicación y cuarentena"]
+    F2 --> F3["Fase 3 GraphQL: huérfanas, usuarios, spam, fechas y ratings"]
+    F3 --> F4["Fase 4 GraphQL: votos duplicados"]
+    F4 --> Q{"¿Ollama y el modelo listos? (hasta 600 s)"}
+    Q -->|"no"| DG["status = degraded, sin catalog.cleaned, reintento cada 45 s"]
+    DG --> Q
+    Q -->|"sí"| F5a["Fase 5a MCP + LLM: casos residuales de movies"]
+    F5a --> F5b["Fase 5b MCP + LLM: reseñas con rating null"]
+    F5b --> F6["Fase 6: índices, materializeUsers, snapshot final, done, catalog.cleaned"]
+```
+
+Las fases 1 a 4 son determinísticas e idempotentes y se completan siempre antes de depender del LLM. Así, si el modelo no está disponible, todo el saneamiento posible ya está aplicado antes de pasar a `degraded`.
+
 ## Fase 1. Normalización determinística de `movies`
 
 `rawMoviesBatch` recorre la colección por cursor y, para cada documento, evalúa los seis campos con funciones puras (`app/pipeline/movies_rules.py`). Los rangos replican los validadores de `repository` (`year` en `1888..2030`, `runtime` en `1..600`, `imdb.rating` en `0..10`).
@@ -52,6 +71,18 @@ Sobre las reseñas que sobrevivieron a la fase 3, se agrupan por `(user_id, movi
 4. `_id` mayor.
 
 Los demás votos se eliminan con `duplicate_vote`, `field: user_id,movie_id`, `status: removed`. Cada entrada guarda el rating, la fecha y el comentario descartados, el voto conservado (`after.keptReviewId`) y cuántos votos se consolidaron. Esta fase habilita el índice único `reviews(user_id, movie_id)` de la fase 6.
+
+## Fases 5a y 5b. Etapas semánticas con LLM
+
+Se ejecutan solo con el modelo disponible y a través de `Repository MCP`. Ver [integracion-mcp-llm.md](integracion-mcp-llm.md) para detalles sobre los prompts, la validación y la caché.
+
+## Fase 6. Cierre
+
+1. `ensurePostCurationIndexes`: crea `movies.genres`, los índices de `audit_logs` y el índice **único** `reviews(user_id, movie_id)`. Si hay `CONFLICT`, se reejecuta la fase 4 una vez (D8).
+2. `materializeUsers`: refresca la colección derivada `users` (`usr_0001..usr_2000`).
+3. `get_curation_snapshot()` final: queda guardado en `system_state.curation.metrics.snapshotAfter`.
+4. `updateCurationState(done)` con `dataVersion = runId` y los totales por fase.
+5. Publicación de `catalog.cleaned`.
 
 ---
 

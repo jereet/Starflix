@@ -200,3 +200,25 @@ class FakeMcpSession:
         handled = {d["review_id"] for d in decisions}
         self.unrated = [r for r in self.unrated if r["id"] not in handled]
         return {"inferred_count": len(decisions), "rejected": []}
+
+
+class FakeMcpConnector:
+    def __init__(self, session: "FakeMcpSession") -> None:
+        self.session = session
+
+    def connect(self):
+        from contextlib import asynccontextmanager
+
+        @asynccontextmanager
+        async def _ctx():
+            yield self.session
+
+        return _ctx()
+
+
+class FakePublisher:
+    def __init__(self) -> None:
+        self.published: list[tuple[str, bytes]] = []
+
+    async def publish_catalog_cleaned(self, message_id: str, body: bytes) -> None:
+        self.published.append((message_id, body))
