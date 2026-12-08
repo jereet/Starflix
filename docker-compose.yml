@@ -168,6 +168,34 @@ services:
       retries: 5
       start_period: 10s
 
+  interaction-worker:
+    build: ./services/interaction-worker
+    restart: unless-stopped
+    environment:
+      PORT: "8000"
+      RABBITMQ_URL: "amqp://${RABBITMQ_DEFAULT_USER:-starflix}:${RABBITMQ_DEFAULT_PASS:-starflix}@rabbitmq:5672/"
+      REPOSITORY_URL: "http://repository:8000"
+      REPOSITORY_TIMEOUT_MS: "${INTERACTION_WORKER_REPOSITORY_TIMEOUT_MS:-5000}"
+      CONCURRENCY: "${INTERACTION_WORKER_CONCURRENCY:-4}"
+      PREFETCH: "${INTERACTION_WORKER_PREFETCH:-4}"
+      RETRY_INITIAL_MS: "${INTERACTION_WORKER_RETRY_INITIAL_MS:-1000}"
+      RETRY_MAX_MS: "${INTERACTION_WORKER_RETRY_MAX_MS:-30000}"
+      SHUTDOWN_TIMEOUT_MS: "${INTERACTION_WORKER_SHUTDOWN_TIMEOUT_MS:-10000}"
+      LOG_LEVEL: "${INTERACTION_WORKER_LOG_LEVEL:-info}"
+    depends_on:
+      rabbitmq:
+        condition: service_healthy
+      repository:
+        condition: service_healthy
+    networks:
+      - backend_net
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8000/health"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+      start_period: 10s
+
   cleaning-service:
     build: ./services/cleaning-service
     restart: unless-stopped
