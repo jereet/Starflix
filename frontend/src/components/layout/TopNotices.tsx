@@ -16,7 +16,9 @@ const CLOSE_LABELS: Record<BlockableFeature, string> = {
 
 /**
  * Avisos superiores de la página. Solo informan: no habilitan ni muestran secciones.
- * El aviso de "disponible" reemplaza al de espera de la misma funcionalidad.
+ * El aviso de "disponible" reemplaza al de espera de la misma funcionalidad. Todo aviso de
+ * "disponible" ofrece "Recargar", salvo que haya dos a la vez: como una recarga habilita
+ * ambas funcionalidades, el botón aparece una sola vez, en el último aviso de la lista.
  */
 export const TopNotices: React.FC = () => {
   const { statuses, dismiss } = useNotifications()
@@ -24,6 +26,8 @@ export const TopNotices: React.FC = () => {
   const visible = FEATURE_ORDER.filter(
     (feature) => statuses[feature] === 'waiting' || statuses[feature] === 'available',
   )
+  // Recargar habilita todo a la vez: un solo botón, en el último aviso de "disponible" visible.
+  const reloadFeature = visible.filter((feature) => statuses[feature] === 'available').at(-1)
 
   return (
     <div role="status" aria-live="polite" aria-label="Avisos del sistema">
@@ -60,7 +64,7 @@ export const TopNotices: React.FC = () => {
 
                 {isAvailable && (
                   <div className="flex items-center gap-2 shrink-0">
-                    {feature === 'interactions' && (
+                    {feature === reloadFeature && (
                       <button
                         type="button"
                         onClick={reloadPage}

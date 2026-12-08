@@ -29,18 +29,28 @@ Piezas:
 | `context/NotificationsProvider.tsx` | Estado por funcionalidad (`idle` → `waiting` → `available` → `dismissed`), conexión SSE única y detector silencioso. |
 | `context/recoveryDetector.ts` | Reintentos en segundo plano respetando `Retry-After` (mínimo 1 s). |
 | `hooks/useReportLocked.ts` | Ante un error `423` de una query o mutation, registra el bloqueo y el *probe* de reintento. |
+| `hooks/useFeatureAvailabilityProbe.ts` | Sonda global que `AppShell` ejecuta al montar la app: detecta el `423` de cada funcionalidad sin depender de la página visitada. |
 | `components/layout/TopNotices.tsx` | Renderiza los avisos bajo el header (`role="status"`, `aria-live="polite"`). |
 
 Flujo:
 
-1. Una sección recibe `423` (rieles de recomendaciones/similares, `GET` o `POST` de interacciones) y llama a `useReportLocked(feature, error, probe)`.
+1. Una sección recibe `423` (rieles de recomendaciones/similares, `GET` o `POST` de interacciones) y llama a `useReportLocked(feature, error, probe)`, o la sonda global de §2.1 recibe `423` y llama directamente a `reportBlocked(feature, { probe, retryAfterSeconds })`.
 2. La funcionalidad pasa a `waiting`: se muestra el aviso de espera y `isBlocked(feature)` devuelve `true` hasta recargar la página. Las queries de esa funcionalidad se desactivan (`enabled: false`) y la sección queda oculta (rieles) o deshabilitada (reseña).
 3. Mientras haya alguna espera, el provider abre **una** conexión `EventSource` a `/api/events` y escucha `recommendations.available` e `interactions.available`.
 4. En paralelo, el detector silencioso ejecuta el *probe* (el mismo endpoint que dio `423`, con `fetch` directo y sin tocar el caché de React Query) cada `Retry-After` segundos.
-5. Lo primero que llegue (evento SSE o `2xx` del detector) pasa la funcionalidad a `available`: el aviso de disponible reemplaza al de espera, se detiene el detector y, si no quedan esperas, se cierra la conexión SSE. La sección **no** se renderiza: el usuario debe recargar (botón **Recargar** en el aviso de interacciones).
+5. Lo primero que llegue (evento SSE o `2xx` del detector) pasa la funcionalidad a `available`: el aviso de disponible reemplaza al de espera, se detiene el detector y, si no quedan esperas, se cierra la conexión SSE. La sección **no** se renderiza: el usuario debe recargar (botón **Recargar** en el aviso de disponible; si hay dos avisos de disponible, un único botón en el último).
 6. Cerrar el aviso de disponible lo pasa a `dismissed`; la sección sigue bloqueada hasta recargar.
 
 Los eventos SSE de funcionalidades que nunca estuvieron bloqueadas se ignoran, por lo que una carga inicial con todo en `200` no muestra avisos.
+
+### 2.1 Sonda global
+
+`AppShell` llama a `useFeatureAvailabilityProbe()`, que al montar la app hace una sola vez, en paralelo:
+
+- **Recomendaciones:** `fetchRecommendations(null)` → `GET /api/recommendations` sin `userId` (populares). `recommendation-service` responde `423` a cualquier recomendación mientras indexa (`require_ready_index`), con o sin usuario.
+- **Interacciones:** `fetchUserInteraction(PROBE_MOVIE_ID, PROBE_USER_ID)` → `GET /api/interactions?movieId=000000000000000000000000&userId=usr_0001`. El Gateway exige ObjectId de 24 hex y `usr_XXXX` (si no, `400`); `interaction-service` comprueba la habilitación antes de validar o consultar (`423`) y, ya habilitado, devuelve `200 {"review": null}` porque esa película no existe. Así la sonda no depende del dataset ni del usuario activo.
+
+Ante `423`, registra la espera con ese mismo *probe* para el detector silencioso. Un `2xx` o cualquier otro error (red, `4xx`, `5xx`) no hacen nada. Como el estado es uno por funcionalidad, si además una sección de la página recibe `423` no se duplica el aviso (el detector conserva un solo *probe* por funcionalidad). El `AbortController` de la sonda se cancela al desmontar el shell.
 
 ## 3. “Tu reseña”
 
@@ -62,6 +72,7 @@ Los eventos SSE de funcionalidades que nunca estuvieron bloqueadas se ignoran, p
 - Datos de prueba en `src/test/fixtures/` (películas, reseñas, auditoría y usuarios); se usan solo en tests.
 - `getFakeApi()` permite bloquear funcionalidades (`locked.recommendations`, `locked.interactions`), ajustar `retryAfter` e inspeccionar las solicitudes (`requestsTo(path, method)`).
 - `TestProviders` monta React Query, `NotificationsProvider` (con espera del detector de 25 ms) y `UserProvider`.
+- Los tests que montan `AppShell` disparan la sonda global; el backend simulado responde `200 {"review": null}` a la sonda de interacciones y `200` con populares a la de recomendaciones salvo que la funcionalidad esté bloqueada (`AppShell.test.tsx` cubre `423`, `200`, errores de red y la no duplicación de avisos).
 
 Comandos: `npm ci`, `npm run lint`, `npm test`, `npm run build`.
 

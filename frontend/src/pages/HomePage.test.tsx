@@ -203,6 +203,9 @@ describe('HomePage', () => {
     expect(
       screen.queryByText(/selección personalizada según tu historial/i),
     ).not.toBeInTheDocument()
+    // El hero usa siempre el rótulo neutro, haya o no usuario activo
+    expect((await screen.findAllByText('TU PRÓXIMA OBSESIÓN')).length).toBeGreaterThan(0)
+    expect(screen.queryByText('RECOMENDADO PARA VOS')).not.toBeInTheDocument()
 
     // usr_0001 already rated Blade Runner in the fixtures -> must be excluded from recommendations rail
     const rail = await screen.findByRole('region', {

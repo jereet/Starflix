@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { act, render, screen, waitFor } from '@testing-library/react'
+import { act, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { useEffect } from 'react'
 import { TopNotices } from './TopNotices'
@@ -115,6 +115,66 @@ describe('TopNotices', () => {
     )
     expect(screen.queryByText(AVAILABLE_INTERACTIONS)).not.toBeInTheDocument()
     expect(screen.queryByText(WAITING_INTERACTIONS)).not.toBeInTheDocument()
+  })
+
+  it('offers "Recargar" on the recommendations available notice too', async () => {
+    const user = userEvent.setup()
+    const reloadSpy = vi.spyOn(reloadModule, 'reloadPage').mockImplementation(() => {})
+
+    renderNotices(['recommendations'], () => Promise.resolve({ items: [] }))
+
+    expect(await screen.findByText(AVAILABLE_RECOMMENDATIONS)).toBeInTheDocument()
+    const notice = screen.getByTestId('notice-recommendations')
+
+    await user.click(within(notice).getByRole('button', { name: 'Recargar' }))
+    expect(reloadSpy).toHaveBeenCalledTimes(1)
+  })
+
+  it('shows a single "Recargar" button, on the last notice, when both features are available', async () => {
+    const user = userEvent.setup()
+    renderNotices(['recommendations', 'interactions'])
+
+    await waitFor(() => {
+      expect(FakeEventSource.open).toHaveLength(1)
+    })
+    const source = FakeEventSource.open[0]
+
+    // Solo recomendaciones disponible (interacciones en espera): el botón va en recomendaciones
+    act(() => {
+      source.emit('recommendations.available')
+    })
+    expect(
+      within(screen.getByTestId('notice-recommendations')).getByRole('button', {
+        name: 'Recargar',
+      }),
+    ).toBeInTheDocument()
+    expect(screen.getAllByRole('button', { name: 'Recargar' })).toHaveLength(1)
+
+    // Ambas disponibles: un único botón, en el último aviso visible
+    act(() => {
+      source.emit('interactions.available')
+    })
+    expect(screen.getAllByRole('button', { name: 'Recargar' })).toHaveLength(1)
+    expect(
+      within(screen.getByTestId('notice-interactions')).getByRole('button', {
+        name: 'Recargar',
+      }),
+    ).toBeInTheDocument()
+    expect(
+      within(screen.getByTestId('notice-recommendations')).queryByRole('button', {
+        name: 'Recargar',
+      }),
+    ).not.toBeInTheDocument()
+
+    // Al cerrar el último, el botón pasa al aviso que queda
+    await user.click(
+      screen.getByRole('button', { name: /cerrar aviso de interacciones disponibles/i }),
+    )
+    expect(
+      within(screen.getByTestId('notice-recommendations')).getByRole('button', {
+        name: 'Recargar',
+      }),
+    ).toBeInTheDocument()
   })
 
   it('ignores SSE events for features that were never blocked', async () => {

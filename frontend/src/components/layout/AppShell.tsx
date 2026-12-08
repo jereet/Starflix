@@ -4,9 +4,12 @@ import { Outlet, useLocation } from 'react-router-dom'
 import { Header } from './Header'
 import { TopNotices } from './TopNotices'
 import { Footer } from './Footer'
+import { useFeatureAvailabilityProbe } from '../../hooks/useFeatureAvailabilityProbe'
 
 export const AppShell: React.FC = () => {
   const { pathname, hash } = useLocation()
+  // Detecta esperas de recomendaciones e interacciones en cualquier página (incluida /movies).
+  useFeatureAvailabilityProbe()
 
   useEffect(() => {
     if (!hash && typeof window !== 'undefined' && typeof window.scrollTo === 'function') {

@@ -54,14 +54,11 @@ export const HomePage: React.FC = () => {
     return [...items].sort((a, b) => (b.imdb?.rating ?? 0) - (a.imdb?.rating ?? 0))
   }, [featuredQuery.data?.items])
 
-  const heroEyebrow = activeUser ? 'RECOMENDADO PARA VOS' : 'TU PRÓXIMA OBSESIÓN'
-
   return (
     <div className="flex-1 flex flex-col min-w-0">
       {/* Featured Movies Hero Carousel */}
       <HeroCarousel
         movies={featuredMovies}
-        eyebrow={heroEyebrow}
         isPending={featuredQuery.isPending}
         isError={featuredQuery.isError}
         errorMessage={

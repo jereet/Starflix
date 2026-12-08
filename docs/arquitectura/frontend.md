@@ -73,7 +73,7 @@ La paleta base consta de cuatro colores. No se agregan colores de marca; superfi
 
 ## 6. Composición de pantallas y estados
 
-- **Home `/`:** header, hero con backdrop, eyebrow (“TU PRÓXIMA OBSESIÓN” / “RECOMENDADO PARA VOS”), título display, metadatos disponibles, sinopsis 2–3 líneas, CTAs “Ver ficha” / “Ver reseñas”; riel “Recomendadas para vos” (se oculta si no hay datos); sección “Según tu estado de ánimo” con 4 tiles de género hacia `/movies?genre=...`; footer.
+- **Home `/`:** header, hero con backdrop, eyebrow neutro “TU PRÓXIMA OBSESIÓN” (igual con o sin usuario activo), título display, metadatos disponibles, sinopsis 2–3 líneas, CTAs “Ver ficha” / “Ver reseñas”; riel “Recomendadas para vos” (se oculta si no hay datos); sección “Según tu estado de ánimo” con 4 tiles de género hacia `/movies?genre=...`; footer.
 - **Exploración `/movies`:** título “Encontrá tu próxima favorita”, subtítulo, chips de género, grilla responsive y paginación accesible.
 - **Detalle `/movies/:id`:** backdrop con scrim, poster, metadatos, sinopsis corta y extendida, reparto y director; CTAs “Escribir reseña” y “Ver similares”; riel de similares, tarjeta “Tu reseña” (si el usuario activo ya votó), formulario de valoración/reseña y listado paginado de reseñas de la comunidad.
 - **Auditoría `/audit`:** tarjetas de métricas con números en acento, filtros por tipo y tabla antes/después + justificación LLM (tarjetas apiladas en mobile). El estado de la curación sale de `curationStatus` en `GET /api/audit/summary`; mientras sea `pending` o `running` la vista se refresca periódicamente y muestra métricas parciales.
@@ -84,7 +84,20 @@ La paleta base consta de cuatro colores. No se agregan colores de marca; superfi
 
 ## 7. Avisos superiores y funcionalidades bloqueadas (`423`)
 
-El frontend no consulta un estado global del sistema. Cada sección descubre si su funcionalidad está operativa por la respuesta de su propio endpoint; `recommendation-service` e `interaction-service` responden `423` (con `Retry-After`, por defecto 10 s) mientras no estén listos.
+El frontend no consulta un estado global del sistema. Descubre si cada funcionalidad está operativa por la respuesta de sus propios endpoints; `recommendation-service` e `interaction-service` responden `423` (con `Retry-After`, por defecto 10 s) mientras no estén listos.
+
+### Sonda global al cargar la app
+
+Para que los avisos de espera aparezcan en cualquier página (también en `/movies`, que no consume esos endpoints), el shell de la app hace una única sonda liviana al cargar:
+
+| Funcionalidad | Sonda | Resultado |
+|---|---|---|
+| Recomendaciones | `GET /api/recommendations` (sin `userId`: populares) | `423` mientras el índice se construye. |
+| Interacciones | `GET /api/interactions?movieId=000000000000000000000000&userId=usr_0001` | `423` mientras no estén habilitadas; ya habilitadas, `200 {"review": null}`. |
+
+- La sonda de interacciones usa identificadores fijos con formato válido para pasar la validación del Gateway (ObjectId de 24 hex y `usr_XXXX`); `interaction-service` responde `423` antes de validar o consultar datos, y la película inexistente no tiene reseñas, así que no depende del dataset.
+- Ante `423`, la funcionalidad pasa a espera exactamente igual que si una sección hubiera recibido ese `423` (mismo aviso, mismo bloqueo de secciones, detector silencioso con esa sonda y SSE). Un `2xx` o un error de red no hacen nada: cada sección sigue reaccionando a su propio endpoint.
+- Los avisos no se duplican: el estado es uno por funcionalidad, sin importar cuántas sondas o secciones reporten el `423`.
 
 ### Reglas de bloqueo (solo aviso, sin cambio de layout)
 
@@ -105,9 +118,10 @@ Los avisos se muestran debajo del header, en una región `role="status"` con `ar
 | Funcionalidad | Espera | Disponible |
 |---|---|---|
 | Recomendaciones | “Se está trabajando en las recomendaciones, recibirás una notificación cuando estén disponibles.” | “Recomendaciones disponibles: recargá la página para recibir recomendaciones de películas.” |
-| Interacciones | “Se está trabajando en la habilitación de las interacciones, recibirás una notificación cuando estén disponibles.” | “Interacciones disponibles: recargá la página para poder dejar reseñas y valoraciones en las películas” + botón **Recargar**. |
+| Interacciones | “Se está trabajando en la habilitación de las interacciones, recibirás una notificación cuando estén disponibles.” | “Interacciones disponibles: recargá la página para poder dejar reseñas y valoraciones en las películas” |
 
 - El aviso de disponible reemplaza al de espera de la misma funcionalidad y se puede cerrar; los de espera no se cierran.
+- Todo aviso de disponible ofrece el botón **Recargar**. Si las dos funcionalidades están disponibles a la vez, el botón aparece una sola vez, en el último aviso de la lista, porque una recarga habilita ambas.
 - Fuentes del aviso de disponible:
   1. **SSE `GET /api/events`** (`text/event-stream`): eventos `recommendations.available` e `interactions.available` con data `{"dataVersion": string|null}` y keep-alive `: ping`. La SPA abre una única conexión `EventSource` para toda la app mientras exista alguna espera activa.
   2. **Detector silencioso:** mientras haya una espera activa, se reintenta en segundo plano el endpoint que dio `423` respetando `Retry-After`. Cuando responde `2xx` se muestra el aviso de disponible, sin renderizar la sección ni modificar los datos que la pintan.
