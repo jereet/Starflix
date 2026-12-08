@@ -248,6 +248,32 @@ async def get_user_by_id(
     return map_user(doc)
 
 
+async def get_review_by_user_and_movie(
+    db_manager: DatabaseManager,
+    user_id: str,
+    movie_id: str,
+) -> Review | None:
+    """Obtiene la reseña de un usuario sobre una película; `None` si no existe.
+
+    Si el catálogo aún no fue curado y hay votos duplicados para el par
+    `(user_id, movie_id)`, devuelve el más reciente (por `date` y luego `_id`).
+    """
+    valid_user_id = require_valid_user_id(user_id, "userId")
+    movie_oid = parse_object_id(movie_id, "movieId")
+
+    try:
+        doc = await db_manager.reviews.find_one(
+            {"user_id": valid_user_id, "movie_id": movie_oid},
+            sort=[("date", -1), ("_id", -1)],
+        )
+    except PyMongoError as exc:
+        raise_mongo_error(exc)
+
+    if doc is None:
+        return None
+    return map_review(doc)
+
+
 async def upsert_review(
     db_manager: DatabaseManager,
     input_data: UpsertReviewInput,

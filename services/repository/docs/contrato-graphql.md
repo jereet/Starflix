@@ -57,6 +57,26 @@ query ValidateInteraction($movieId: ID!, $userId: ID!) {
 }
 ```
 
+### `interaction-service` (voto vigente de un usuario sobre una película)
+```graphql
+query UserReview($userId: ID!, $movieId: ID!) {
+  review(userId: $userId, movieId: $movieId) {
+    id
+    movieId
+    userId
+    userName
+    rating
+    comment
+    date
+    source
+  }
+}
+```
+
+`review` devuelve `null` si el usuario no tiene reseña para esa película. Si antes de la curación existen votos duplicados del par `(user_id, movie_id)`, devuelve el más reciente (por `date` y luego `_id`). Un `userId` fuera de `usr_0001..usr_2000` o un `movieId` que no es `ObjectId` responde `BAD_USER_INPUT`.
+
+`movie(id)` lee solo la colección `movies`: una película movida a `movies_quarantine` (por ejemplo, un duplicado) devuelve `null`.
+
 ### `interaction-worker` (persistencia idempotente por `(user_id, movie_id)`)
 ```graphql
 mutation PersistInteraction($input: UpsertReviewInput!) {
@@ -361,6 +381,7 @@ type Query {
   rawMoviesBatch(afterId: ID = null, limit: Int! = 1000, filter: ExtendedJSON = null): RawDocumentBatch!
   rawMovie(id: ID!): RawDocument
   reviewsByMovie(movieId: ID!, page: Int! = 1, limit: Int! = 5): ReviewPage!
+  review(userId: ID!, movieId: ID!): Review
   reviewsCursor(afterId: ID = null, limit: Int! = 2000, onlyRated: Boolean! = true): ReviewCursorBatch!
   rawReviewsBatch(afterId: ID = null, limit: Int! = 2000, filter: ExtendedJSON = null): RawDocumentBatch!
   users(q: String = null, limit: Int! = 50): UsersResult!

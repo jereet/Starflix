@@ -100,6 +100,19 @@ class ReviewUserQuery:
             user_id=str(id),
         )
 
+    @strawberry.field
+    async def review(
+        self,
+        info: strawberry.Info[GraphQLContext, Any],
+        user_id: strawberry.ID,
+        movie_id: strawberry.ID,
+    ) -> Review | None:
+        return await service.get_review_by_user_and_movie(
+            db_manager=get_db(info),
+            user_id=str(user_id),
+            movie_id=str(movie_id),
+        )
+
 
 @strawberry.type
 class ReviewUserMutation:
