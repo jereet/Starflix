@@ -49,7 +49,7 @@ Referencia:
 Frontend → API Gateway → Recommendation Service → [Modelos e índices precalculados] Repository → MongoDB(Movies/Reviews)
 
 Referencia:
-* En la página principal: "Recomendadas para vos" (personalizadas según el usuario activo).
+* En la página principal, con usuario activo: "Recomendados para vos" (personalizadas), "Aclamadas por Starflix" (populares) y hasta tres "Porque te gustó <Título>" (similares a películas que el usuario calificó con 4–5★; sus reseñas se leen vía Frontend → API Gateway → Catalog Service → Repository). El carrusel principal mezcla los tres motivos; sin usuario activo muestra solo populares al azar.
 
 ### RF-08. Recomendación de películas similares
 Frontend → API Gateway → Recommendation Service → [Modelos e índices precalculados] Repository → MongoDB(Movies/Reviews)

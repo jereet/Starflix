@@ -109,6 +109,6 @@ describe('AppShell — sonda global de disponibilidad', () => {
       expect(api.requestsTo('/api/recommendations').length).toBeGreaterThanOrEqual(2)
     })
     expect(screen.getAllByText(FEATURE_NOTICE_TEXTS.recommendations.waiting)).toHaveLength(1)
-    expect(screen.queryByRole('heading', { name: 'Recomendadas para vos' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('heading', { name: 'Aclamadas por Starflix' })).not.toBeInTheDocument()
   })
 })

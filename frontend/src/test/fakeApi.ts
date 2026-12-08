@@ -91,13 +91,13 @@ function queryMovies(search: URLSearchParams): PaginatedResponse<Movie> {
   return paginate(filtered, search.get('page'), search.get('limit'), 48)
 }
 
-function recommendationsFor(api: FakeApi, userId: string | null): Movie[] {
+function recommendationsFor(api: FakeApi, userId: string | null, limit: number): Movie[] {
   const rated = new Set(
     api.reviews.filter((review) => userId && review.userId === userId).map((r) => r.movieId),
   )
   return FIXTURE_MOVIES.filter((movie) => !rated.has(movie.id))
     .sort((a, b) => (b.imdb?.rating ?? 0) - (a.imdb?.rating ?? 0))
-    .slice(0, 12)
+    .slice(0, limit)
 }
 
 function similarTo(movie: Movie): Movie[] {
@@ -174,13 +174,34 @@ function route(api: FakeApi, method: string, path: string, search: URLSearchPara
     return json({ items: filtered.slice(0, 30), total: filtered.length })
   }
 
+  const userReviewsMatch = path.match(/^\/api\/users\/([^/]+)\/reviews$/)
+  if (method === 'GET' && userReviewsMatch) {
+    const userId = decodeURIComponent(userReviewsMatch[1])
+    const minRating = Number.parseInt(search.get('minRating') ?? '1', 10) || 1
+    const limit = Number.parseInt(search.get('limit') ?? '10', 10) || 10
+    const items = api.reviews
+      .filter((review) => review.userId === userId && (review.rating ?? 0) >= minRating)
+      .flatMap((review) => {
+        const movie = findMovie(review.movieId)
+        return movie ? [{ ...review, movieTitle: movie.title }] : []
+      })
+      .sort(
+        (a, b) =>
+          (b.rating ?? 0) - (a.rating ?? 0) ||
+          new Date(b.date).getTime() - new Date(a.date).getTime(),
+      )
+      .slice(0, limit)
+    return json({ items })
+  }
+
   if (method === 'GET' && path === '/api/recommendations') {
     if (api.locked.recommendations) {
       return errorResponse(423, 'RECOMMENDATIONS_INDEXING', 'Recomendaciones en preparación.', lockedHeaders)
     }
     const userId = search.get('userId')
+    const limit = Number.parseInt(search.get('limit') ?? '12', 10) || 12
     return json({
-      items: recommendationsFor(api, userId),
+      items: recommendationsFor(api, userId, limit),
       strategy: userId ? 'personalized' : 'popular',
       userId,
     })

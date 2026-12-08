@@ -14,7 +14,8 @@ Toda comunicación desde el frontend pasa por el `api-gateway` bajo el prefijo `
 | `GET /api/movies/{id}` | `GET /internal/movies/{id}` | `catalog-service` |
 | `GET /api/movies/{id}/reviews?page&limit` | `GET /internal/movies/{id}/reviews?page&limit` | `catalog-service` |
 | `GET /api/users?q` | `GET /internal/users?q` | `catalog-service` |
-| `GET /api/recommendations?userId` | `GET /internal/recommendations?userId` | `recommendation-service` |
+| `GET /api/users/{userId}/reviews?minRating&limit` | `GET /internal/users/{userId}/reviews?minRating&limit` | `catalog-service` |
+| `GET /api/recommendations?userId&limit` | `GET /internal/recommendations?userId&limit` | `recommendation-service` |
 | `GET /api/movies/{id}/similar` | `GET /internal/movies/{id}/similar` | `recommendation-service` |
 | `GET /api/interactions?movieId&userId` | `GET /internal/interactions?movieId&userId` | `interaction-service` |
 | `POST /api/interactions` | `POST /internal/interactions` | `interaction-service` |
@@ -83,6 +84,23 @@ Devuelve la reseña vigente del usuario sobre la película. Solo se valida el fo
 - `200 {"review": Review | null}`: `null` si el usuario todavía no reseñó la película. `Review` tiene la misma forma que los elementos de `GET /api/movies/{id}/reviews`.
 - `423 SYSTEM_NOT_READY` + `Retry-After: 10` mientras la curación no finalizó.
 - `400 BAD_USER_INPUT` ante `movieId` o `userId` malformados: el `api-gateway` los rechaza en el borde sin reenviar la solicitud. La API interna de `interaction-service` responde `400 INVALID_USER_ID` / `INVALID_MOVIE_ID` en el mismo caso.
+
+### Contrato de `GET /api/users/{userId}/reviews?minRating&limit`
+
+Reseñas de un usuario con calificación mínima, pensadas para los rieles “Porque te gustó…” de la home. `catalog-service` las lee de `Repository` (query `reviewsByUser`) y es agnóstico del estado del sistema: nunca responde `423`.
+
+| Parámetro | Regla | Default |
+|---|---|---|
+| `userId` (path) | `usr_0001`–`usr_2000` | — |
+| `minRating` | Entero entre 1 y 5; solo reseñas con `rating >= minRating` | `1` |
+| `limit` | Entero entre 1 y 100 | `10` |
+
+- `200 {"items": UserReview[]}`: `UserReview` tiene la misma forma que los elementos de `GET /api/movies/{id}/reviews` más `movieTitle` (string). Orden: `rating` descendente, luego fecha descendente. Se omiten reseñas cuya película ya no existe en el catálogo. Un usuario sin reseñas que cumplan el filtro devuelve `{"items": []}`.
+- `400 BAD_USER_INPUT` ante `userId`, `minRating` o `limit` inválidos (el `api-gateway` los rechaza en el borde).
+
+### Parámetro `limit` de `GET /api/recommendations`
+
+`limit` es opcional (entero 1..100 validado en el `api-gateway`); `recommendation-service` aplica su propio máximo (`max_limit`, 50 por defecto) y su default (12). La home pide `limit=30` populares para elegir al azar las 10 del carrusel.
 
 ### Contrato de `GET /api/events` (Server-Sent Events)
 

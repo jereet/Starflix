@@ -59,23 +59,31 @@ afterEach(() => {
 
 describe('WCAG / axe-core Accessibility Audit (T69)', () => {
   it('has zero axe violations on / (HomePage with Header, HeroCarousel, MovieRail, GenreTiles, Footer)', async () => {
+    window.localStorage.setItem(
+      ACTIVE_USER_STORAGE_KEY,
+      JSON.stringify({ id: 'usr_0001', displayName: 'Alice Smith' }),
+    )
     const { container } = renderFullApp('/')
 
+    expect(await screen.findByRole('group', { name: /^1 de 10:/ })).toBeInTheDocument()
     expect(
-      await screen.findByRole('heading', { level: 1, name: 'The Dark Knight' }),
+      await screen.findByRole('region', { name: /lista horizontal de recomendados para vos/i }),
     ).toBeInTheDocument()
     expect(
-      await screen.findByRole('region', { name: /lista horizontal de recomendadas para vos/i }),
+      await screen.findByRole('region', {
+        name: /lista horizontal de porque te gustó blade runner/i,
+      }),
     ).toBeInTheDocument()
 
     await runAxeAudit(container)
-  })
+    // La home completa (carrusel + 3 rieles) hace más lenta la auditoría bajo carga paralela.
+  }, 15_000)
 
   it('has zero axe violations on / with UserMenu dialog open', async () => {
     const user = userEvent.setup()
     const { container } = renderFullApp('/')
 
-    await screen.findByRole('heading', { level: 1, name: 'The Dark Knight' })
+    await screen.findByRole('group', { name: /^1 de 10:/ })
     await user.click(screen.getByRole('button', { name: /elegir identidad de usuario/i }))
     await screen.findByRole('option', { name: /usr_0001/i })
 
@@ -121,7 +129,7 @@ describe('WCAG / axe-core Accessibility Audit (T69)', () => {
     const user = userEvent.setup()
     renderFullApp('/')
 
-    await screen.findByRole('heading', { level: 1, name: 'The Dark Knight' })
+    await screen.findByRole('group', { name: /^1 de 10:/ })
 
     // 1. First Tab reaches the skip link "Saltar al contenido"
     await user.tab()

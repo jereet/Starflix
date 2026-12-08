@@ -25,8 +25,8 @@ Verifica la salud del contenedor para el `healthcheck` de Docker Compose (siempr
 
 ### `GET /internal/recommendations`
 - **Query params:**
-  - `userId` *(opcional)*: `usr_0001` a `usr_2000`. (`api-gateway` valida este rango en el borde y reenvía únicamente `userId`).
-  - `limit` *(opcional, uso interno)*: entero `1..50` (default `12`).
+  - `userId` *(opcional)*: `usr_0001` a `usr_2000`. (`api-gateway` valida este rango en el borde y reenvía `userId` y `limit`).
+  - `limit` *(opcional)*: entero `1..50` (default `12`). El `api-gateway` lo reenvía desde `GET /api/recommendations?limit`; la home pide 30 populares para sortear el carrusel.
 - **Respuestas:**
   - `200 OK`:
     ```json

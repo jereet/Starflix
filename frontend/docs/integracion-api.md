@@ -14,8 +14,8 @@ Cómo la SPA consume el `api-gateway`, cómo maneja las funcionalidades bloquead
 | Módulo | Endpoints |
 |---|---|
 | `api/catalog.ts` | `GET /movies`, `GET /movies/{id}`, `GET /movies/{id}/reviews` |
-| `api/users.ts` | `GET /users?q` |
-| `api/recommendations.ts` | `GET /recommendations?userId`, `GET /movies/{id}/similar` |
+| `api/users.ts` | `GET /users?q`, `GET /users/{userId}/reviews?minRating&limit` |
+| `api/recommendations.ts` | `GET /recommendations?userId&limit`, `GET /movies/{id}/similar` |
 | `api/interactions.ts` | `GET /interactions?movieId&userId`, `POST /interactions` |
 | `api/audit.ts` | `GET /audit/summary`, `GET /audit/entries` |
 
@@ -58,18 +58,35 @@ Ante `423`, registra la espera con ese mismo *probe* para el detector silencioso
 - Si hay reseña, muestra la tarjeta “Tu reseña” y precarga calificación y comentario una sola vez por película/usuario.
 - Tras el `202` del `POST`, actualiza esa clave con lo enviado (`setQueryData`), conserva los valores en el formulario y muestra “¡Listo! Tu reseña se envió correctamente.”. Invalida además el listado de reseñas de la película.
 
-## 4. Auditoría
+## 4. Home
+
+La lógica de armado del carrusel vive en `utils/homeCarousel.ts` (funciones puras con tests propios) y `pages/HomePage.tsx` orquesta las consultas.
+
+| Query (clave) | Endpoint | Cuándo |
+|---|---|---|
+| `['recommendations', 'popular', 30]` | `GET /recommendations?limit=30` | Siempre (carrusel y riel “Aclamadas por Starflix”). |
+| `['recommendations', userId]` | `GET /recommendations?userId` | Con usuario activo. |
+| `['user-reviews', userId, 4, 10]` | `GET /users/{userId}/reviews?minRating=4&limit=10` | Con usuario activo; se toman las 3 primeras películas distintas. |
+| `['movie-similar', movieId]` (×≤3) | `GET /movies/{id}/similar` | Una por película que gustó (comparte caché con la ficha). |
+| `['movies', 'home-fallback', seed]` | `GET /movies?page=1&limit=30` y una página al azar | Solo si no hay populares por `423` o error. |
+
+- **Aleatoriedad:** al montar la página se genera una semilla (`Math.random`) y todo sorteo usa un PRNG determinístico (`createSeededRandom`), así el orden es distinto en cada carga pero estable durante la vida de la página.
+- **Reparto con usuario activo (`HERO_MIX`):** 4 personalizadas, 3 “Porque te gustó…” (round-robin entre las películas que gustaron) y 3 aclamadas; se descartan duplicados por prioridad (personalizadas → porque te gustó → aclamadas), se completan faltantes con las otras fuentes en ese orden y se intercalan.
+- **`423`:** cualquier `423` de populares, personalizadas o similares se reporta con `useReportLocked` (probe: populares sin `userId`) y oculta todos los rieles de recomendaciones. El carrusel solo cambia a catálogo si todavía no tenía populares, así no cambia de contenido hasta recargar.
+
+## 5. Auditoría
 
 `/audit` usa `curationStatus` de `GET /api/audit/summary`. Mientras sea `pending` o `running`, refresca resumen y registros cada 2 s; al pasar a un estado final invalida los registros para mostrar el resultado completo.
 
-## 5. Nginx
+## 6. Nginx
 
 `nginx.conf` define `location = /api/events` antes de `location /api/`, con el mismo `resolver` y `$upstream_gateway`, y además `proxy_http_version 1.1`, `Connection ''`, `proxy_buffering off`, `proxy_cache off`, `gzip off`, `proxy_read_timeout 1h` y `chunked_transfer_encoding on` para que los eventos SSE lleguen sin demoras.
 
-## 6. Tests
+## 7. Tests
 
 - `src/test/setup.ts` instala antes de cada test un backend simulado (`src/test/fakeApi.ts`) que reemplaza `fetch` global con el contrato HTTP del gateway, y un `EventSource` falso (`FakeEventSource`, con `emit(evento, data)`).
 - Datos de prueba en `src/test/fixtures/` (películas, reseñas, auditoría y usuarios); se usan solo en tests.
+- El backend simulado respeta `limit` en `GET /api/recommendations` y responde `GET /api/users/{userId}/reviews` (filtra por `minRating`, ordena por calificación y fecha y agrega `movieTitle`).
 - `getFakeApi()` permite bloquear funcionalidades (`locked.recommendations`, `locked.interactions`), ajustar `retryAfter` e inspeccionar las solicitudes (`requestsTo(path, method)`).
 - `TestProviders` monta React Query, `NotificationsProvider` (con espera del detector de 25 ms) y `UserProvider`.
 - Los tests que montan `AppShell` disparan la sonda global; el backend simulado responde `200 {"review": null}` a la sonda de interacciones y `200` con populares a la de recomendaciones salvo que la funcionalidad esté bloqueada (`AppShell.test.tsx` cubre `423`, `200`, errores de red y la no duplicación de avisos).

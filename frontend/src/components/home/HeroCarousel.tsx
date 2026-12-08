@@ -11,14 +11,15 @@ import {
   Sparkles,
   Star,
 } from 'lucide-react'
-import type { Movie } from '../../types/catalog'
 import { getGenreLabel } from '../../constants/genres'
 import { getMoviePath } from '../../utils/slug'
 import { HeroSkeleton } from '../ui/Skeleton'
+import { heroSlideLabel, type HeroSlide } from '../../utils/homeCarousel'
 
 export interface HeroCarouselProps {
-  movies: Movie[]
-  eyebrow?: string
+  slides: HeroSlide[]
+  /** Etiqueta de los slides sin motivo (fallback de catálogo). */
+  neutralLabel?: string
   isPending: boolean
   isError: boolean
   errorMessage?: string
@@ -27,13 +28,9 @@ export interface HeroCarouselProps {
 
 const AUTOPLAY_INTERVAL_MS = 15_000
 
-function formatSlideNumber(num: number): string {
-  return String(num).padStart(2, '0')
-}
-
 export const HeroCarousel: React.FC<HeroCarouselProps> = ({
-  movies,
-  eyebrow = 'TU PRÓXIMA OBSESIÓN',
+  slides,
+  neutralLabel = 'Tu próxima obsesión',
   isPending,
   isError,
   errorMessage,
@@ -51,6 +48,7 @@ export const HeroCarousel: React.FC<HeroCarouselProps> = ({
   }
 
   const activeIndex = slideState.index
+  const movies = slides.map((slide) => slide.movie)
   const canAutoplay = !isPending && !isError && movies.length > 1
 
   useEffect(() => {
@@ -155,6 +153,7 @@ export const HeroCarousel: React.FC<HeroCarouselProps> = ({
 
   const safeIndex = activeIndex % movies.length
   const currentMovie = movies[safeIndex]
+  const slideLabel = heroSlideLabel(slides[safeIndex].reason) ?? neutralLabel
   const hasMultiple = movies.length > 1
   const moviePath = getMoviePath(currentMovie)
   const hasValidPoster = Boolean(
@@ -237,6 +236,9 @@ export const HeroCarousel: React.FC<HeroCarouselProps> = ({
       <div className="starflix-container relative z-10 flex-1 flex items-center py-10 md:py-16">
         <div
           key={`${currentMovie.id}-${safeIndex}`}
+          role="group"
+          aria-roledescription="slide"
+          aria-label={`${safeIndex + 1} de ${movies.length}: ${currentMovie.title}`}
           aria-live="off"
           aria-atomic="true"
           className={`w-full flex flex-col md:flex-row md:items-center md:justify-between gap-8 lg:gap-12 min-w-0 ${
@@ -245,11 +247,15 @@ export const HeroCarousel: React.FC<HeroCarouselProps> = ({
         >
           {/* Movie Info Column */}
           <div className="flex-1 min-w-0 max-w-2xl flex flex-col gap-5 md:gap-6">
-            <div className="flex items-center gap-2">
-              <span className="font-eyebrow px-3 py-1 rounded bg-starflix-accent/20 border border-starflix-accent/40 text-starflix-text inline-flex items-center gap-1.5">
-                <Sparkles className="w-3.5 h-3.5 text-starflix-accent" aria-hidden="true" />
-                {eyebrow}
-              </span>
+            <div className="flex items-center gap-2 min-w-0">
+              <p
+                data-testid="hero-slide-label"
+                title={slideLabel}
+                className="font-eyebrow px-3 py-1 rounded bg-starflix-accent/20 border border-starflix-accent/40 text-starflix-text inline-flex items-center gap-1.5 max-w-full min-w-0"
+              >
+                <Sparkles className="w-3.5 h-3.5 shrink-0 text-starflix-accent" aria-hidden="true" />
+                <span className="truncate">{slideLabel}</span>
+              </p>
             </div>
 
             <h1 className="font-display-title text-starflix-text break-words">
@@ -379,17 +385,7 @@ export const HeroCarousel: React.FC<HeroCarouselProps> = ({
             </div>
 
             <div className="flex items-center gap-3">
-              <span
-                className="font-metadata text-xs text-starflix-text tabular-nums"
-                aria-label={`Película ${safeIndex + 1} de ${movies.length}`}
-              >
-                {formatSlideNumber(safeIndex + 1)}{' '}
-                <span className="text-starflix-text-secondary">
-                  / {formatSlideNumber(movies.length)}
-                </span>
-              </span>
-
-              <div className="flex items-center gap-1.5" role="group" aria-label="Seleccionar película destacada">
+              <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="Seleccionar película destacada">
                 {movies.map((movie, index) => {
                   const isCurrent = index === safeIndex
                   return (

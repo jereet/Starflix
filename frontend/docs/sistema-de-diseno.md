@@ -19,7 +19,7 @@ Documento de referencia para construir y revisar pantallas de Starflix sin inven
 | `frontend/src/components/layout/Footer.tsx` | Footer compacto con marca y copyright. |
 | `frontend/src/components/ui/*.tsx` | Componentes base reutilizables: `Chip`, `SearchField`, `PosterCard`, `GenreTile`, `InfoCard`, `Pagination`, `Skeleton`, `EmptyState` y `ErrorState`. |
 | `frontend/src/components/movies/*.tsx` | `MovieRail` (riel horizontal con título, acción y estados), `MovieReviewsSection` y `ReviewForm`. |
-| `frontend/src/components/home/HeroCarousel.tsx` | Hero de la home con carrusel de destacadas del catálogo. |
+| `frontend/src/components/home/HeroCarousel.tsx` | Carrusel principal de la home (10 slides con etiqueta de motivo: recomendaciones, populares o catálogo como respaldo). |
 | `frontend/src/pages/*.tsx` | Composiciones de home, exploración, detalle, auditoría y 404. |
 | `docs/arquitectura/frontend.md` | Arquitectura visual de alto nivel (rutas, tokens, tipografía, layout, componentes y accesibilidad). |
 
@@ -195,6 +195,7 @@ Toda sección de página usa `.starflix-container`. El header y el footer tambi�
 - Padding vertical: `py-16 md:py-24`.
 - Fondo: `#1E1E1E` con scrim vertical y glow radial `rgba(115,46,225,0.22)`–`0.25`.
 - Orden: eyebrow → título display → fila de metadatos → sinopsis → CTAs.
+- Carrusel de la home: el eyebrow muestra el motivo del slide (“Recomendada para vos”, “Porque te gustó <Título>”, “Aclamada por Starflix” o el neutro “TU PRÓXIMA OBSESIÓN”), truncado en una línea con el texto completo en `title`. Controles abajo a la izquierda: anterior/siguiente e indicadores en barra; sin contador numérico.
 - Backdrop de detalle: `h-[360px] md:h-[460px]`, glow radial de acento al 25 % y borde inferior `#656565/30`.
 
 ### 5.6 Grillas
@@ -391,11 +392,11 @@ Con enlace “Ver todo →” a la derecha, el enlace es fantasma y se alinea al
 
 ### 7.13 Carousel (`components/home/HeroCarousel.tsx`)
 
-- Hero de la home con las películas destacadas del catálogo (primera página, ordenadas por rating IMDb).
-- Controles anterior/siguiente de 44 px, indicador numérico (“Película N de M”) y barras seleccionables.
+- Carrusel principal de la home con 10 slides (`slides: HeroSlide[]`, ver `utils/homeCarousel.ts`); la composición por usuario y el fallback de catálogo están en [frontend.md](../../docs/arquitectura/frontend.md) §6.
+- Controles anterior/siguiente de 44 px y barras seleccionables (`aria-current` en la activa); sin indicador numérico visible. Cada slide es un `group` con `aria-roledescription="slide"` y nombre “N de 10: Título”.
 - Navegación por teclado con flechas izquierda/derecha.
 - Avance automático cada 15 s; las barras muestran el progreso del intervalo y las transiciones se reducen con `prefers-reduced-motion`.
-- Eyebrow neutro “TU PRÓXIMA OBSESIÓN”, igual con o sin usuario activo.
+- Eyebrow con el motivo del slide (“Recomendada para vos”, “Porque te gustó <Título>”, “Aclamada por Starflix”) o el neutro “TU PRÓXIMA OBSESIÓN” para el respaldo de catálogo.
 - Estados: skeleton mientras carga, bienvenida de marca si no hay películas y error con “Reintentar”.
 - Controles en acento; el resto en tokens.
 
