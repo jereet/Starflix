@@ -52,7 +52,7 @@ Los endpoints de recomendaciones DEBEN responder en menos de 100 ms para el perc
 
 #### Escenario: Sistema aún inicializando
 - **CUANDO** el recomendador todavía no completó su indexación
-- **ENTONCES** responde de inmediato indicando que aún no está disponible (`423`)
+- **ENTONCES** responde de inmediato `423 RECOMMENDATIONS_INDEXING` con el header `Retry-After: 10`
 - **Y** no intenta calcular recomendaciones en ese momento
 
 ### Requerimiento: Persistencia para arranque en caliente
@@ -66,12 +66,20 @@ El motor DEBE persistir sus estructuras precalculadas en disco para reutilizarla
 
 ### Requerimiento: Indexación inicial tras la curación
 
-El motor DEBE construir su índice o modelo inicial cuando recibe el evento `catalog.cleaned` en RabbitMQ y publicar `recommendations.ready` al finalizar.
+El motor DEBE construir su índice o modelo inicial cuando recibe el evento `catalog.cleaned` en RabbitMQ (cola durable `catalog.cleaned`) y publicar `recommendations.ready` solo al activar un índice nuevo. NO DEBE publicarlo al cargar artefactos previos en arranque en caliente ni ante un `catalog.cleaned` con el mismo `dataVersion` del índice activo.
 
 #### Escenario: Señal de catálogo curado
 - **CUANDO** el motor recibe `catalog.cleaned` desde RabbitMQ
 - **ENTONCES** inicia la indexación o entrenamiento inicial con el dataset saneado (leído vía `Repository`)
-- **Y** al finalizar publica `recommendations.ready` en RabbitMQ
+- **Y** al activar el índice nuevo publica `recommendations.ready` en RabbitMQ
+
+#### Escenario: Arranque en caliente sin republicación
+- **CUANDO** el servicio carga un índice válido persistido en `recommendation_data`
+- **ENTONCES** queda operativo sin publicar `recommendations.ready`
+
+#### Escenario: `catalog.cleaned` repetido
+- **CUANDO** llega un `catalog.cleaned` con el mismo `dataVersion` del índice activo
+- **ENTONCES** conserva el índice vigente sin reconstruirlo ni publicar `recommendations.ready`
 
 ### Requerimiento: Disponibilidad condicionada
 
@@ -79,7 +87,7 @@ Las recomendaciones DEBEN permanecer deshabilitadas hasta que la curación del c
 
 #### Escenario: Consulta antes de estar listo
 - **CUANDO** el frontend solicita recomendaciones durante el arranque en frío
-- **ENTONCES** el sistema responde que la funcionalidad no está disponible todavía
+- **ENTONCES** el sistema responde `423 RECOMMENDATIONS_INDEXING` con `Retry-After: 10`
 - **Y** no devuelve resultados calculados sobre datos sucios
 
 ---

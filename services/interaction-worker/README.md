@@ -126,18 +126,18 @@ El backoff es exponencial por interacción: parte en `RETRY_INITIAL_MS`, duplica
 
 ## Configuración
 
-| Variable | Default | Uso |
-|---|---|---|
-| `PORT` | `8000` | Puerto HTTP interno para `/health`. |
-| `RABBITMQ_URL` | — | URL AMQP, por ejemplo `amqp://starflix:starflix@rabbitmq:5672/`. Obligatoria. |
-| `REPOSITORY_URL` | — | Base URL de `Repository`, por ejemplo `http://repository:8000`. Obligatoria. |
-| `REPOSITORY_TIMEOUT_MS` | `5000` | Timeout de cada llamada GraphQL. |
-| `CONCURRENCY` | `4` | Goroutines consumidoras (1–64). |
-| `PREFETCH` | `CONCURRENCY` | Mensajes no confirmados por canal (1–1000). |
-| `RETRY_INITIAL_MS` | `1000` | Backoff inicial ante fallas transitorias. |
-| `RETRY_MAX_MS` | `30000` | Backoff máximo. |
-| `SHUTDOWN_TIMEOUT_MS` | `10000` | Tiempo máximo de apagado ordenado del servidor HTTP. |
-| `LOG_LEVEL` | `info` | Nivel de logging: `debug`, `info`, `warn` o `error`. |
+| Variable | Default | Variable en `.env` | Uso |
+|---|---|---|---|
+| `PORT` | `8000` | — (el compose la fija en `8000`) | Puerto HTTP interno para `/health`. |
+| `RABBITMQ_URL` | — | `RABBITMQ_DEFAULT_USER`, `RABBITMQ_DEFAULT_PASS` (componen la URL) | URL AMQP, por ejemplo `amqp://starflix:starflix@rabbitmq:5672/`. Obligatoria. |
+| `REPOSITORY_URL` | — | — (fija en el compose) | Base URL de `Repository`, por ejemplo `http://repository:8000`. Obligatoria. |
+| `REPOSITORY_TIMEOUT_MS` | `5000` | `INTERACTION_WORKER_REPOSITORY_TIMEOUT_MS` | Timeout de cada llamada GraphQL. |
+| `CONCURRENCY` | `4` | `INTERACTION_WORKER_CONCURRENCY` | Goroutines consumidoras (1–64). |
+| `PREFETCH` | `CONCURRENCY` | `INTERACTION_WORKER_PREFETCH` | Mensajes no confirmados por canal (1–1000). |
+| `RETRY_INITIAL_MS` | `1000` | `INTERACTION_WORKER_RETRY_INITIAL_MS` | Backoff inicial ante fallas transitorias. |
+| `RETRY_MAX_MS` | `30000` | `INTERACTION_WORKER_RETRY_MAX_MS` | Backoff máximo. |
+| `SHUTDOWN_TIMEOUT_MS` | `10000` | `INTERACTION_WORKER_SHUTDOWN_TIMEOUT_MS` | Tiempo máximo de apagado ordenado del servidor HTTP. |
+| `LOG_LEVEL` | `info` | `INTERACTION_WORKER_LOG_LEVEL` | Nivel de logging: `debug`, `info`, `warn` o `error`. |
 
 Una configuración inválida impide el arranque. Una dependencia caída deja el Worker degradado y reintentando en segundo plano, sin finalizar el proceso.
 

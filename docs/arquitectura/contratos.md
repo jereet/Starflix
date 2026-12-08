@@ -82,7 +82,7 @@ Devuelve la reseña vigente del usuario sobre la película. Solo se valida el fo
 
 - `200 {"review": Review | null}`: `null` si el usuario todavía no reseñó la película. `Review` tiene la misma forma que los elementos de `GET /api/movies/{id}/reviews`.
 - `423 SYSTEM_NOT_READY` + `Retry-After: 10` mientras la curación no finalizó.
-- `400 INVALID_USER_ID` / `INVALID_MOVIE_ID` ante identificadores malformados.
+- `400 BAD_USER_INPUT` ante `movieId` o `userId` malformados: el `api-gateway` los rechaza en el borde sin reenviar la solicitud. La API interna de `interaction-service` responde `400 INVALID_USER_ID` / `INVALID_MOVIE_ID` en el mismo caso.
 
 ### Contrato de `GET /api/events` (Server-Sent Events)
 
@@ -181,7 +181,10 @@ Los consumidores que solo necesitan enterarse de un hito mientras están conecta
 
 ## 3. Semántica de Ingesta Asincrónica
 
-- `interaction-service` valida rango y formato de la valoración/reseña, valida contra `Repository` que el usuario (`user(id)`) y la película (`movie(id)`) existan; publica en RabbitMQ con *publisher confirms* y responde `202 Accepted` con el comprobante de la interacción encolada (`interactionId`, `status`, `movieId`, `userId`, `rating`, `comment`, `queuedAt`). Una identidad malformada o inexistente se rechaza con `400`.
+- `interaction-service` valida rango y formato de la valoración/reseña, valida contra `Repository` que el usuario (`user(id)`) y la película (`movie(id)`) existan; publica en RabbitMQ con *publisher confirms* y responde `202 Accepted` con el comprobante de la interacción encolada (`interactionId`, `status`, `movieId`, `userId`, `rating`, `comment`, `queuedAt`). Códigos de rechazo por `/api/interactions`:
+  - Formato inválido (`movie_id`, `user_id`, `rating` o `comment`): `400 BAD_USER_INPUT`, devuelto por el `api-gateway` en el borde sin llegar al servicio. La API interna aplica las mismas reglas con códigos propios (`INVALID_MOVIE_ID`, `INVALID_USER_ID`, `INVALID_RATING`, `INVALID_COMMENT`, `INVALID_BODY`).
+  - Usuario bien formado pero inexistente en `users`: `400 USER_NOT_FOUND`.
+  - Película inexistente o en cuarentena (`movies_quarantine`): `404 MOVIE_NOT_FOUND`.
 - Mientras el catálogo no esté curado, el `interaction-service` responde `423 SYSTEM_NOT_READY` con `Retry-After: 10`; el `api-gateway` solo retransmite esa respuesta.
 - `interaction-worker` consume con `ack` manual y persiste la reseña mediante `upsert` por `(user_id, movie_id)` a través de `Repository` (garantizando idempotencia ante reentregas).
 - Ante fallas transitorias, el Worker reintenta con backoff (`nack` con `requeue`) sin confirmar el mensaje. La cola `interactions` no usa *dead-letter exchange* ni cola de descarte.

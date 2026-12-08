@@ -69,12 +69,17 @@ La configuración de conexiones, credenciales y parámetros de los servicios DEB
 
 ### Requerimiento: Verificación de salud de los servicios
 
-Cada servicio DEBE exponer un mecanismo de verificación de salud que permita al compose conocer cuándo está listo para recibir tráfico.
+Cada servicio DEBE exponer un mecanismo de verificación de salud (`GET /health` + `healthcheck` del compose) que refleje la salud de su proceso y de sus dependencias de infraestructura. La disponibilidad funcional (curación o indexación en curso) NO se expresa en el healthcheck sino en las respuestas `423` con `Retry-After` de los servicios condicionados.
 
-#### Escenario: Servicio no listo
-- **CUANDO** un servicio aún no completó su inicialización
+#### Escenario: Proceso no saludable
+- **CUANDO** un servicio no puede atender solicitudes o perdió una dependencia de infraestructura crítica
 - **ENTONCES** su estado de salud se reporta como no saludable
-- **Y** el resto del sistema puede distinguir ese estado del de un servicio operativo
+- **Y** el compose puede distinguirlo de un servicio sano
+
+#### Escenario: Servicio sano con funcionalidad bloqueada
+- **CUANDO** un servicio sano todavía espera la curación o la indexación
+- **ENTONCES** su healthcheck se reporta saludable
+- **Y** sus endpoints condicionados responden `423` con `Retry-After`
 
 ---
 

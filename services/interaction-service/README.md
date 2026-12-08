@@ -15,15 +15,17 @@ Go 1.23 con `net/http` (sin framework HTTP) y `github.com/rabbitmq/amqp091-go` c
 
 ## Configuración
 
-| Variable | Default |
-|---|---|
-| `PORT` | `8000` |
-| `RABBITMQ_URL` | — (requerida) |
-| `REPOSITORY_URL` | — (requerida), por ejemplo `http://repository:8000` |
-| `REPOSITORY_TIMEOUT_MS` | `2000` |
-| `PUBLISH_CONFIRM_TIMEOUT_MS` | `3000` |
-| `SHUTDOWN_TIMEOUT_MS` | `10000` |
-| `LOG_LEVEL` | `info` |
+| Variable | Default | Variable en `.env` |
+|---|---|---|
+| `PORT` | `8000` | — (el compose la fija en `3003`) |
+| `RABBITMQ_URL` | — (requerida) | `RABBITMQ_DEFAULT_USER`, `RABBITMQ_DEFAULT_PASS` (componen la URL) |
+| `REPOSITORY_URL` | — (requerida), por ejemplo `http://repository:8000` | — (fija en el compose) |
+| `REPOSITORY_TIMEOUT_MS` | `2000` | `INTERACTION_REPOSITORY_TIMEOUT_MS` |
+| `PUBLISH_CONFIRM_TIMEOUT_MS` | `3000` | `INTERACTION_PUBLISH_CONFIRM_TIMEOUT_MS` |
+| `SHUTDOWN_TIMEOUT_MS` | `10000` | `INTERACTION_SHUTDOWN_TIMEOUT_MS` |
+| `LOG_LEVEL` | `info` | `INTERACTION_LOG_LEVEL` |
+
+El default de `PORT` (`8000`) aplica a la ejecución local; en `docker-compose.yml` el servicio escucha en `3003`.
 
 ## Desarrollo
 

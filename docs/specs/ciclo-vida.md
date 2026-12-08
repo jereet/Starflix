@@ -49,10 +49,10 @@ Al finalizar la curación, el Cleaning Service DEBE publicar el evento `catalog.
 
 ### Requerimiento: Evento de recomendador operativo
 
-Al finalizar su indexación inicial, el Recommendation Service DEBE publicar el evento `recommendations.ready` en RabbitMQ.
+Al activar un índice nuevo, el Recommendation Service DEBE publicar el evento `recommendations.ready` en RabbitMQ. No lo republica al cargar un índice previo en arranque en caliente ni ante un `catalog.cleaned` con el mismo `dataVersion`.
 
 #### Escenario: Publicación del evento de recomendaciones listas
-- **CUANDO** el recomendador completa la indexación inicial
+- **CUANDO** el recomendador construye y activa un índice nuevo
 - **ENTONCES** publica `recommendations.ready` en RabbitMQ
 - **Y** el API Gateway lo traduce en el evento SSE `recommendations.available` para que el frontend avise que hay recomendaciones disponibles
 
@@ -96,7 +96,7 @@ El frontend DEBE mantener siempre disponible la exploración del catálogo y la 
 
 ## Referencias
 
-- Ver [contratos.md](../arquitectura/contratos.md) para detalles sobre las colas `catalog.cleaned` y `recommendations.ready` y la habilitación progresiva.
+- Ver [contratos.md](../arquitectura/contratos.md) para detalles sobre la cola durable `catalog.cleaned`, el evento `recommendations.ready` (sin cola durable) y la habilitación progresiva.
 - Ver [curacion.md](curacion.md) para detalles sobre la idempotencia y el estado degradado de `Cleaning Service`.
 - Ver [recomendaciones.md](recomendaciones.md) para detalles sobre la indexación inicial y disponibilidad condicionada del recomendador.
 - Ver [deploy.md](deploy.md) para detalles sobre arranque en frío (`down -v`) y arranque en caliente (`down` / `up`).

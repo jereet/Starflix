@@ -61,21 +61,31 @@ El sistema DEBE evitar que un mismo usuario acumule votos duplicados sobre la mi
 
 ### Requerimiento: Validación de interacciones
 
-El sistema DEBE rechazar interacciones con calificaciones fuera del rango 1 a 5, usuarios inválidos o películas inexistentes, sin publicarlas en el exchange.
+El sistema DEBE rechazar interacciones con calificaciones fuera del rango 1 a 5, usuarios inválidos o películas inexistentes, sin publicarlas en el exchange. Por `/api/interactions`, el `api-gateway` valida el formato en el borde y responde `400 BAD_USER_INPUT` sin reenviar la solicitud; `interaction-service` valida además la existencia del usuario y de la película contra `Repository`.
 
 #### Escenario: Calificación inválida
-- **CUANDO** llega una interacción con calificación 0 o 6
-- **ENTONCES** el sistema responde `400 INVALID_RATING`
+- **CUANDO** llega a `POST /api/interactions` una interacción con calificación 0 o 6
+- **ENTONCES** el `api-gateway` responde `400 BAD_USER_INPUT`
 - **Y** no se publica ningún mensaje
 
-#### Escenario: Usuario inválido
-- **CUANDO** llega una interacción con un `user_id` malformado (`""`, `usr_1`, `usr_abcd`, `user_0001`) o inexistente en `Repository` (`usr_0000`, `usr_2001`)
-- **ENTONCES** el sistema responde `400` con el código `INVALID_USER_ID` (malformado) o `USER_NOT_FOUND` (bien formado pero inexistente)
+#### Escenario: Usuario con formato inválido
+- **CUANDO** llega a `POST /api/interactions` un `user_id` malformado o fuera de rango (`""`, `usr_1`, `usr_abcd`, `user_0001`, `usr_0000`, `usr_2001`)
+- **ENTONCES** el `api-gateway` responde `400 BAD_USER_INPUT`
 - **Y** no se publica ningún mensaje
 
-#### Escenario: Película inexistente
-- **CUANDO** llega una interacción para una película que no existe en `Repository`
-- **ENTONCES** el sistema responde `404 MOVIE_NOT_FOUND`
+#### Escenario: Usuario inexistente
+- **CUANDO** llega un `user_id` bien formado y dentro de `usr_0001`…`usr_2000` que no existe en la colección `users` de `Repository`
+- **ENTONCES** `interaction-service` responde `400 USER_NOT_FOUND`
+- **Y** no se publica ningún mensaje
+
+#### Escenario: Validación en la API interna
+- **CUANDO** se invoca directamente `POST /internal/interactions` con una calificación fuera de rango o un `user_id` malformado
+- **ENTONCES** `interaction-service` responde `400 INVALID_RATING` o `400 INVALID_USER_ID` según corresponda
+- **Y** no se publica ningún mensaje
+
+#### Escenario: Película inexistente o en cuarentena
+- **CUANDO** llega una interacción para una película que no existe en `movies` (incluidas las enviadas a `movies_quarantine` durante la curación)
+- **ENTONCES** `interaction-service` responde `404 MOVIE_NOT_FOUND`
 - **Y** no se publica ningún mensaje
 
 ### Requerimiento: Resiliencia ante fallas transitorias
@@ -119,6 +129,10 @@ El sistema DEBE permitir consultar la reseña vigente de un usuario sobre una pe
 #### Escenario: Consulta durante la curación
 - **CUANDO** la curación no finalizó
 - **ENTONCES** el sistema responde `423 SYSTEM_NOT_READY` con `Retry-After: 10`
+
+#### Escenario: Identificadores malformados
+- **CUANDO** `movieId` o `userId` no respetan el formato del contrato
+- **ENTONCES** el `api-gateway` responde `400 BAD_USER_INPUT` sin consultar a `interaction-service`
 
 ---
 

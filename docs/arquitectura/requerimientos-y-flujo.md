@@ -22,7 +22,7 @@ Referencia:
 * Visualización completa de la información técnica, sinopsis (plot / fullplot), reparto, director y listado navegable de las críticas y calificaciones históricas de la comunidad presentes en la base.
 
 ### RF-04. Identificación de usuarios
-Frontend → API Gateway → Recommendation Service → Repository → MongoDB (Reviews)
+Frontend → API Gateway → Catalog Service → Repository → MongoDB (Users, materializada desde Reviews)
 
 Referencia:
 * Un selector simple (dropdown o buscador) que permita elegir con qué usuario del catálogo (usr_0001 a usr_2000) se está interactuando. Esto permite:
@@ -30,13 +30,15 @@ Referencia:
   * Emitir nuevos votos en su nombre.
 
 ### RF-05. Emisión de valoraciones y reseñas
-Frontend → API Gateway → Interaction Service → RabbitMQ → Interaction Worker → Repository → MongoDB(Reviews)
+Frontend → API Gateway → Interaction Service → Repository (validación de usuario y película)  
+Interaction Service → RabbitMQ (cola `interactions`) → Interaction Worker → Repository → MongoDB(Reviews)  
+Frontend → API Gateway → Interaction Service → Repository → MongoDB(Reviews) (`GET /api/interactions`: reseña vigente del usuario)
 
 Referencia:
 * El usuario califica (escala de 1 a 5 estrellas) y escribe su reseña en una misma acción.
 
 ### RF-06. Gestión asincrónica de interacciones
-Frontend → API Gateway → Interaction Service → RabbitMQ  
+Frontend → API Gateway → Interaction Service → Repository (validación) → RabbitMQ (cola `interactions`)  
        → Interaction Worker → Repository → MongoDB(Reviews)
 
 Referencia:
@@ -67,7 +69,8 @@ Nota del enunciado:
 ---
 
 ### RF-09. Curación y normalización de datos
-Cleaning Service → [Reglas de Limpieza] Clean LLM → Repository MCP → Repository → MongoDB(reviews)
+Cleaning Service → [Reglas determinísticas] Repository → MongoDB(movies, reviews, movies_quarantine)  
+Cleaning Service → LLM → Repository MCP → Repository → MongoDB(reviews, movies)
 
 Referencia:
 * En un principio, los datos del dataset se encuentran con problemas, en el primer levantamiento del servidor deben curarse.
@@ -88,7 +91,7 @@ Reglas determinísticas y validación de integridad:
 ---
 
 ### RF-10. Resolución semántica mediante LLM
-Cleaning Service → Clean LLM → Repository MCP → Repository → MongoDB(reviews)
+Cleaning Service → LLM → Repository MCP → Repository → MongoDB(reviews)
 
 Referencia:
 * Esto es cuando por ejemplo hay un rating null pero se tiene una reseña de ese usuario. En tal caso el LLM debe inferir una puntuación de rating en base a la reseña.
@@ -97,7 +100,7 @@ Referencia:
 Cleaning Service → Repository → MongoDB (Audit Logs)
 
 Referencia:
-* Obtención de logs de auditoría generados por el Clean LLM durante el proceso de curación de datos.
+* Registro de auditoría de cada corrección determinística e inferencia del LLM realizada durante la curación de datos.
 
 ### RF-12. Visualización de auditoría
 Frontend → API Gateway → Cleaning Service → Repository → MongoDB (Audit Logs)
@@ -106,12 +109,15 @@ Referencia:
 * Una vista especializada que permita a los evaluadores inspeccionar el resumen macro de la curación y visualizar el detalle de los registros depurados o inferidos por el agente.
 
 ### RF-13. Gestión del estado de inicialización y RF-14. Disponibilidad progresiva de funcionalidades
-Cleaning Service → RabbitMQ (`catalog.cleaned`)  
-Recommendation Service → RabbitMQ (`recommendations.ready`)
+Cleaning Service → RabbitMQ (`catalog.cleaned`) → Recommendation Service (cola durable)  
+RabbitMQ (`catalog.cleaned`) → Interaction Service y API Gateway (colas temporales)  
+Recommendation Service → RabbitMQ (`recommendations.ready`, solo al activar un índice nuevo) → API Gateway (cola temporal)  
+API Gateway → Frontend (SSE en `GET /api/events`)
 
 Referencia:
 * RabbitMQ coordina la finalización del proceso de limpieza (`catalog.cleaned`) para que `Recommendation Service` genere las recomendaciones sobre el dataset curado.
-* Una vez finalizada la generación de recomendaciones, `Recommendation Service` publica `recommendations.ready` en RabbitMQ.
+* `Interaction Service` se habilita al recibir `catalog.cleaned` o, en arranque en caliente, al leer `systemState` con estado `done` en `Repository`.
+* Al activar un índice nuevo, `Recommendation Service` publica `recommendations.ready` en RabbitMQ (no lo republica en arranque en caliente).
 * `API Gateway` no almacena estado de negocio ni consulta a `Repository`: los microservicios condicionados devuelven `423` con `Retry-After` mientras no están operativos, y el Gateway escucha `catalog.cleaned` y `recommendations.ready` para avisar al frontend por SSE (`GET /api/events`) cuándo se habilitan esas funcionalidades.
 
 ---

@@ -166,15 +166,17 @@ Ver [contratos.md](../../../docs/arquitectura/contratos.md) para detalles sobre 
 
 ## 6. Configuración
 
-| Variable | Default | Uso |
-|---|---|---|
-| `PORT` | `8000` | Puerto HTTP interno. |
-| `RABBITMQ_URL` | — (requerida) | URL AMQP, por ejemplo `amqp://starflix:starflix@rabbitmq:5672/`. |
-| `REPOSITORY_URL` | — (requerida) | URL base de `Repository`, por ejemplo `http://repository:8000`; el cliente agrega `/internal/graphql`. |
-| `REPOSITORY_TIMEOUT_MS` | `2000` | Timeout de cada consulta a `Repository`. |
-| `PUBLISH_CONFIRM_TIMEOUT_MS` | `3000` | Timeout de espera del publisher confirm. |
-| `SHUTDOWN_TIMEOUT_MS` | `10000` | Tiempo máximo de apagado ordenado. |
-| `LOG_LEVEL` | `info` | `debug`, `info`, `warn` o `error`. |
+| Variable | Default | Variable en `.env` | Uso |
+|---|---|---|---|
+| `PORT` | `8000` | — (el compose la fija en `3003`) | Puerto HTTP interno. |
+| `RABBITMQ_URL` | — (requerida) | `RABBITMQ_DEFAULT_USER`, `RABBITMQ_DEFAULT_PASS` (componen la URL) | URL AMQP, por ejemplo `amqp://starflix:starflix@rabbitmq:5672/`. |
+| `REPOSITORY_URL` | — (requerida) | — (fija en el compose) | URL base de `Repository`, por ejemplo `http://repository:8000`; el cliente agrega `/internal/graphql`. |
+| `REPOSITORY_TIMEOUT_MS` | `2000` | `INTERACTION_REPOSITORY_TIMEOUT_MS` | Timeout de cada consulta a `Repository`. |
+| `PUBLISH_CONFIRM_TIMEOUT_MS` | `3000` | `INTERACTION_PUBLISH_CONFIRM_TIMEOUT_MS` | Timeout de espera del publisher confirm. |
+| `SHUTDOWN_TIMEOUT_MS` | `10000` | `INTERACTION_SHUTDOWN_TIMEOUT_MS` | Tiempo máximo de apagado ordenado. |
+| `LOG_LEVEL` | `info` | `INTERACTION_LOG_LEVEL` | `debug`, `info`, `warn` o `error`. |
+
+El default de `PORT` (`8000`) aplica a la ejecución local; en `docker-compose.yml` el servicio escucha en `3003`.
 
 Una configuración inválida impide el arranque. Una dependencia caída no detiene el servidor HTTP: las conexiones AMQP se reintentan en segundo plano y las fallas de `Repository` se informan con `503`.
 

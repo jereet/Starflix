@@ -40,7 +40,7 @@ services/recommendation-service/
 ## 3. Decisiones de stack tecnológico
 
 - **Python 3.12 (`python:3.12-slim`) + `NumPy` / `SciPy` / `scikit-learn`:** permite implementar álgebra lineal dispersa (`CSR`/`CSC`), vectorización TF-IDF y descomposición en valores singulares truncada (`TruncatedSVD`) íntegramente en CPU mediante ruedas binarias precompiladas sobre BLAS/LAPACK, sin requerir GPU, compiladores C/Cython en la imagen ni frameworks pesados de deep learning.
-- **Control de hilos BLAS en contenedores:** el `Dockerfile` fija `OMP_NUM_THREADS=2`, `OPENBLAS_NUM_THREADS=2` y `MKL_NUM_THREADS=2` para evitar contención excesiva de CPU frente a `mongodb`, `cleaning-service` y `ollama` durante el arranque del compose.
+- **Control de hilos BLAS en contenedores:** el `Dockerfile` fija `OMP_NUM_THREADS=2`, `OPENBLAS_NUM_THREADS=2` y `MKL_NUM_THREADS=2` para evitar contención excesiva de CPU frente a `mongodb`, `repository` y `cleaning-service` durante el arranque del compose.
 - **Ejecución no bloqueante del entrenamiento:** el coordinador delega la construcción del índice y su escritura en disco a un hilo de trabajo (`asyncio.to_thread`), manteniendo el *event loop* de FastAPI libre para responder `/health` (`200`) y solicitudes bloqueadas (`423`) con latencia sub-milisegundo mientras dura la indexación inicial.
 - **Modelo en memoria `RecommendationIndex`:** una vez construido o cargado desde disco, el índice es un `dataclass(frozen=True)` inmutable que retiene en RAM:
   - Tupla ordenada de `MovieSummary` lista para serializar sin consultar a `repository` en tiempo de lectura.

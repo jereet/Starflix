@@ -123,25 +123,27 @@ Los `423 RECOMMENDATIONS_INDEXING` se envían con el header `Retry-After: 10` (s
 
 ## 3. Variables de entorno
 
-| Variable | Default | Descripción |
-|---|---|---|
-| `HOST` | `0.0.0.0` | Interfaz HTTP de escucha |
-| `PORT` | `3002` | Puerto interno en `backend_net` |
-| `LOG_LEVEL` | `info` | Nivel de logging (`debug`, `info`, `warn`, `error`) |
-| `DATA_DIR` | `/data` | Ruta del volumen `recommendation_data` |
-| `REPOSITORY_URL` | `http://repository:8000` | URL base de `repository` |
-| `REPOSITORY_TIMEOUT_MS` | `15000` | Timeout HTTP por petición GraphQL |
-| `REPOSITORY_MOVIES_BATCH_SIZE` | `2000` | Tamaño de lote para `moviesCursor` (`≤ 5000`) |
-| `REPOSITORY_REVIEWS_BATCH_SIZE` | `4000` | Tamaño de lote para `reviewsCursor` (`≤ 5000`) |
-| `RABBITMQ_URL` | `amqp://starflix:starflix@rabbitmq:5672/` | URI AMQP del broker |
-| `RABBITMQ_EXCHANGE` | `starflix.events` | Exchange `topic` durable |
-| `RABBITMQ_RECONNECT_MS` | `3000` | Espera entre reintentos de conexión AMQP |
-| `DEFAULT_RECOMMENDATIONS_LIMIT` | `12` | Cantidad por defecto en `/internal/recommendations` |
-| `DEFAULT_SIMILAR_LIMIT` | `10` | Cantidad por defecto en `/internal/movies/{id}/similar` |
-| `MIN_USER_REVIEWS_FOR_PERSONALIZED` | `3` | Mínimo de votos válidos para activar estrategia personalizada |
-| `MMR_LAMBDA` | `0.85` | Balance relevancia vs. diversidad en post-ranking (`0..1`) |
-| `MAX_PER_DIRECTOR` | `2` | Tope suave por director principal en un mismo riel |
-| `MAX_PER_FRANCHISE` | `2` | Tope suave por franquicia/saga en un mismo riel |
+| Variable | Default | Variable en `.env` | Descripción |
+|---|---|---|---|
+| `HOST` | `0.0.0.0` | — (fija en el compose) | Interfaz HTTP de escucha |
+| `PORT` | `3002` | — (fija en el compose) | Puerto interno en `backend_net` |
+| `LOG_LEVEL` | `info` | `RECOMMENDATION_LOG_LEVEL` | Nivel de logging (`debug`, `info`, `warn`, `error`) |
+| `DATA_DIR` | `/data` | — (fija en el compose) | Ruta del volumen `recommendation_data` |
+| `REPOSITORY_URL` | `http://repository:8000` | — (fija en el compose) | URL base de `repository` |
+| `REPOSITORY_TIMEOUT_MS` | `15000` | `RECOMMENDATION_REPOSITORY_TIMEOUT_MS` | Timeout HTTP por petición GraphQL |
+| `REPOSITORY_MOVIES_BATCH_SIZE` | `2000` | — (no se expone en el compose) | Tamaño de lote para `moviesCursor` (`≤ 5000`) |
+| `REPOSITORY_REVIEWS_BATCH_SIZE` | `4000` | — (no se expone en el compose) | Tamaño de lote para `reviewsCursor` (`≤ 5000`) |
+| `RABBITMQ_URL` | `amqp://starflix:starflix@rabbitmq:5672/` | `RABBITMQ_DEFAULT_USER`, `RABBITMQ_DEFAULT_PASS` (componen la URL) | URI AMQP del broker |
+| `RABBITMQ_EXCHANGE` | `starflix.events` | `RABBITMQ_EXCHANGE` (compartida) | Exchange `topic` durable |
+| `RABBITMQ_RECONNECT_MS` | `3000` | `RABBITMQ_RECONNECT_MS` (compartida) | Espera entre reintentos de conexión AMQP |
+| `DEFAULT_RECOMMENDATIONS_LIMIT` | `12` | — (no se expone en el compose) | Cantidad por defecto en `/internal/recommendations` |
+| `DEFAULT_SIMILAR_LIMIT` | `10` | — (no se expone en el compose) | Cantidad por defecto en `/internal/movies/{id}/similar` |
+| `MIN_USER_REVIEWS_FOR_PERSONALIZED` | `3` | — (no se expone en el compose) | Mínimo de votos válidos para activar estrategia personalizada |
+| `MMR_LAMBDA` | `0.85` | — (no se expone en el compose) | Balance relevancia vs. diversidad en post-ranking (`0..1`) |
+| `MAX_PER_DIRECTOR` | `2` | — (no se expone en el compose) | Tope suave por director principal en un mismo riel |
+| `MAX_PER_FRANCHISE` | `2` | — (no se expone en el compose) | Tope suave por franquicia/saga en un mismo riel |
+
+Las variables sin equivalente en `.env` toman el valor fijado en `docker-compose.yml` o su default.
 
 ---
 
