@@ -11,8 +11,10 @@ from fastapi import FastAPI, Request, Response
 from app.api.chat import router as chat_router
 from app.api.health import HealthChecker
 from app.api.health import router as health_router
+from app.clients.repository_cache import TranslationCacheClient, build_cache_client
 from app.config import Settings, get_settings
 from app.errors import register_exception_handlers
+from app.llm import TranslationProvider, build_translation_provider
 from app.logging_config import configure_logging
 
 logger = logging.getLogger(__name__)
@@ -26,17 +28,33 @@ class AsyncCloseable(Protocol):
 
 def create_app(
     settings: Settings | None = None,
+    *,
+    cache_client: TranslationCacheClient | None = None,
+    translation_provider: TranslationProvider | None = None,
     repository_health_check: HealthChecker | None = None,
 ) -> FastAPI:
-    """Construye la aplicación FastAPI con configuración inyectable y cierre limpio."""
+    """Construye la aplicación FastAPI con configuración y dependencias inyectables."""
     resolved_settings = settings or get_settings()
     configure_logging(resolved_settings.log_level)
+
+    owns_cache_client = cache_client is None
+    resolved_cache_client = cache_client or build_cache_client(resolved_settings)
+
+    owns_provider = translation_provider is None
+    resolved_provider = translation_provider or build_translation_provider(resolved_settings)
 
     @asynccontextmanager
     async def lifespan(application: FastAPI) -> AsyncIterator[None]:
         application.state.settings = resolved_settings
+        application.state.cache_client = resolved_cache_client
+        application.state.translation_provider = resolved_provider
         application.state.repository_health_check = repository_health_check
-        application.state.closeables = []
+        closeables: list[AsyncCloseable] = []
+        if owns_cache_client:
+            closeables.append(resolved_cache_client)
+        if owns_provider:
+            closeables.append(resolved_provider)
+        application.state.closeables = closeables
         logger.info(
             "ai-service iniciado",
             extra={
@@ -44,15 +62,14 @@ def create_app(
                 "port": resolved_settings.port,
                 "repository_mode": resolved_settings.repository_mode,
                 "llm_provider": resolved_settings.llm_provider,
-                "llm_model": resolved_settings.ai_llm_model,
+                "llm_model": resolved_provider.model,
                 "supported_languages": list(resolved_settings.supported_languages),
             },
         )
         try:
             yield
         finally:
-            closeables: list[AsyncCloseable] = getattr(application.state, "closeables", [])
-            for resource in closeables:
+            for resource in getattr(application.state, "closeables", []):
                 try:
                     await resource.close()
                 except Exception:
@@ -68,6 +85,8 @@ def create_app(
         lifespan=lifespan,
     )
     application.state.settings = resolved_settings
+    application.state.cache_client = resolved_cache_client
+    application.state.translation_provider = resolved_provider
     application.state.repository_health_check = repository_health_check
 
     @application.middleware("http")
