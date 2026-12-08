@@ -69,12 +69,12 @@ El sistema DEBE rechazar interacciones con calificaciones fuera del rango 1 a 5,
 - **Y** no se publica ningún mensaje
 
 #### Escenario: Usuario inválido
-- **CUANDO** llega una interacción con un `user_id` malformado (`""`, `usr_1`, `usr_abcd`, `user_0001`) o fuera del conjunto `usr_0001`–`usr_2000` (`usr_0000`, `usr_2001`)
-- **ENTONCES** el sistema responde `400` con el código `INVALID_USER_ID` (malformado) o `USER_NOT_FOUND` (bien formado pero fuera del conjunto)
+- **CUANDO** llega una interacción con un `user_id` malformado (`""`, `usr_1`, `usr_abcd`, `user_0001`) o inexistente en `Repository` (`usr_0000`, `usr_2001`)
+- **ENTONCES** el sistema responde `400` con el código `INVALID_USER_ID` (malformado) o `USER_NOT_FOUND` (bien formado pero inexistente)
 - **Y** no se publica ningún mensaje
 
 #### Escenario: Película inexistente
-- **CUANDO** llega una interacción para una película que no existe en `catalog-service`
+- **CUANDO** llega una interacción para una película que no existe en `Repository`
 - **ENTONCES** el sistema responde `404 MOVIE_NOT_FOUND`
 - **Y** no se publica ningún mensaje
 
@@ -91,16 +91,34 @@ Si la persistencia falla por una causa transitoria, el Interaction Worker NO DEB
 
 Mientras el catálogo no esté saneado, el sistema DEBE rechazar o pausar la emisión de nuevas interacciones (`423`) e informar el motivo.
 
-El `interaction-service` detecta la curación en curso a partir de la marca que devuelve `catalog-service` en la consulta de la película y responde `423 SYSTEM_NOT_READY`; el `api-gateway` se limita a retransmitir esa respuesta al frontend.
+El `interaction-service` se habilita al recibir `catalog.cleaned` por una cola temporal exclusiva o, en arranque en caliente, al leer `systemState` en `Repository` con estado `done`. Mientras tanto responde `423 SYSTEM_NOT_READY` con `Retry-After: 10`; el `api-gateway` se limita a retransmitir esa respuesta al frontend.
 
 #### Escenario: Intento de voto durante el arranque en frío
 - **CUANDO** el usuario intenta enviar un voto antes de que la curación finalice
 - **ENTONCES** el `interaction-service` responde `423 SYSTEM_NOT_READY` y el Gateway la retransmite
-- **Y** el frontend muestra que la emisión de reseñas está temporalmente deshabilitada
+- **Y** el frontend deshabilita la sección de reseña y muestra un aviso de espera
 
 #### Escenario: Reanudación tras la curación
 - **CUANDO** el sistema confirma que el catálogo está curado
-- **ENTONCES** la emisión de nuevas interacciones se habilita automáticamente
+- **ENTONCES** el `interaction-service` acepta nuevas interacciones sin intervención manual
+- **Y** el frontend avisa que las interacciones están disponibles y las habilita al recargar la página
+
+### Requerimiento: Consulta de la reseña propia
+
+El sistema DEBE permitir consultar la reseña vigente de un usuario sobre una película (`GET /api/interactions?movieId&userId`) para mostrarla y precargar el formulario.
+
+#### Escenario: Usuario que ya votó
+- **CUANDO** el usuario activo abre la ficha de una película que ya reseñó
+- **ENTONCES** el sistema devuelve `200` con su reseña vigente
+- **Y** el frontend muestra la tarjeta "Tu reseña" y precarga el formulario
+
+#### Escenario: Usuario sin reseña
+- **CUANDO** el usuario activo no reseñó la película
+- **ENTONCES** el sistema devuelve `200 {"review": null}`
+
+#### Escenario: Consulta durante la curación
+- **CUANDO** la curación no finalizó
+- **ENTONCES** el sistema responde `423 SYSTEM_NOT_READY` con `Retry-After: 10`
 
 ---
 

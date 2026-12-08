@@ -5,34 +5,31 @@ import (
 	"errors"
 	"testing"
 	"time"
-
-	"github.com/jereet/Starflix/services/interaction-service/internal/movies"
 )
 
-type stubMovieChecker struct {
-	exists bool
-	err    error
-	calls  int
-	lastID string
+type stubRepository struct {
+	refs        References
+	refsErr     error
+	refsCalls   int
+	review      *Review
+	reviewErr   error
+	reviewCalls int
+	lastUserID  string
+	lastMovieID string
 }
 
-func (s *stubMovieChecker) Exists(_ context.Context, movieID string) (bool, error) {
-	s.calls++
-	s.lastID = movieID
-	return s.exists, s.err
+func (s *stubRepository) CheckReferences(_ context.Context, userID, movieID string) (References, error) {
+	s.refsCalls++
+	s.lastUserID = userID
+	s.lastMovieID = movieID
+	return s.refs, s.refsErr
 }
 
-type stubUserDirectory struct {
-	exists bool
-	err    error
-	calls  int
-	lastID string
-}
-
-func (s *stubUserDirectory) Exists(_ context.Context, userID string) (bool, error) {
-	s.calls++
-	s.lastID = userID
-	return s.exists, s.err
+func (s *stubRepository) FindReview(_ context.Context, userID, movieID string) (*Review, error) {
+	s.reviewCalls++
+	s.lastUserID = userID
+	s.lastMovieID = movieID
+	return s.review, s.reviewErr
 }
 
 type stubPublisher struct {
@@ -45,15 +42,18 @@ func (s *stubPublisher) Publish(_ context.Context, event Event) error {
 	return s.err
 }
 
+func existingRefs() References {
+	return References{UserExists: true, MovieExists: true}
+}
+
 func TestSubmitSuccess(t *testing.T) {
-	movieChecker := &stubMovieChecker{exists: true}
-	userDirectory := &stubUserDirectory{exists: true}
+	repo := &stubRepository{refs: existingRefs()}
 	publisher := &stubPublisher{}
 	now := time.Date(2026, 12, 3, 12, 34, 56, 789000000, time.UTC)
 
 	service := NewService(
-		movieChecker,
-		userDirectory,
+		repo,
+		repo,
 		publisher,
 		WithClock(func() time.Time { return now }),
 		WithIDGenerator(func() (string, error) { return "int_test", nil }),
@@ -82,11 +82,8 @@ func TestSubmitSuccess(t *testing.T) {
 		t.Errorf("result input = %+v", result.Input)
 	}
 
-	if movieChecker.calls != 1 || movieChecker.lastID != "507f1f77bcf86cd799439011" {
-		t.Errorf("movie checker calls = %d, lastID = %q", movieChecker.calls, movieChecker.lastID)
-	}
-	if userDirectory.calls != 1 || userDirectory.lastID != "usr_0001" {
-		t.Errorf("user directory calls = %d, lastID = %q", userDirectory.calls, userDirectory.lastID)
+	if repo.refsCalls != 1 || repo.lastUserID != "usr_0001" || repo.lastMovieID != "507f1f77bcf86cd799439011" {
+		t.Errorf("reference calls = %d, user = %q, movie = %q", repo.refsCalls, repo.lastUserID, repo.lastMovieID)
 	}
 	if len(publisher.events) != 1 {
 		t.Fatalf("published events = %d, want 1", len(publisher.events))
@@ -102,11 +99,10 @@ func TestSubmitSuccess(t *testing.T) {
 }
 
 func TestSubmitValidationError(t *testing.T) {
-	movieChecker := &stubMovieChecker{exists: true}
-	userDirectory := &stubUserDirectory{exists: true}
+	repo := &stubRepository{refs: existingRefs()}
 	publisher := &stubPublisher{}
 
-	service := NewService(movieChecker, userDirectory, publisher)
+	service := NewService(repo, repo, publisher)
 	_, err := service.Submit(context.Background(), Input{
 		UserID:  "invalid",
 		MovieID: "507f1f77bcf86cd799439011",
@@ -120,97 +116,47 @@ func TestSubmitValidationError(t *testing.T) {
 	if validationErr.Code != CodeInvalidUserID {
 		t.Errorf("code = %q, want %q", validationErr.Code, CodeInvalidUserID)
 	}
-	if movieChecker.calls != 0 || userDirectory.calls != 0 || len(publisher.events) != 0 {
+	if repo.refsCalls != 0 || len(publisher.events) != 0 {
 		t.Fatal("dependencies were called for an invalid input")
 	}
 }
 
-func TestSubmitUserNotFound(t *testing.T) {
-	movieChecker := &stubMovieChecker{exists: true}
-	userDirectory := &stubUserDirectory{exists: false}
-	publisher := &stubPublisher{}
-
-	service := NewService(movieChecker, userDirectory, publisher)
-	_, err := service.Submit(context.Background(), validInput())
-
-	if !errors.Is(err, ErrUserNotFound) {
-		t.Fatalf("Submit() error = %v, want ErrUserNotFound", err)
+func TestSubmitReferenceOutcomes(t *testing.T) {
+	tests := []struct {
+		name    string
+		refs    References
+		refsErr error
+		wantErr error
+	}{
+		{name: "user not found", refs: References{UserExists: false, MovieExists: true}, wantErr: ErrUserNotFound},
+		{name: "user and movie not found", refs: References{}, wantErr: ErrUserNotFound},
+		{name: "movie not found", refs: References{UserExists: true, MovieExists: false}, wantErr: ErrMovieNotFound},
+		{name: "repository error", refsErr: errors.New("timeout"), wantErr: ErrRepositoryUnavailable},
 	}
-	if movieChecker.calls != 0 || len(publisher.events) != 0 {
-		t.Fatal("movie checker or publisher was called for a missing user")
-	}
-}
 
-func TestSubmitUserDirectoryError(t *testing.T) {
-	movieChecker := &stubMovieChecker{exists: true}
-	userDirectory := &stubUserDirectory{err: errors.New("boom")}
-	publisher := &stubPublisher{}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			repo := &stubRepository{refs: test.refs, refsErr: test.refsErr}
+			publisher := &stubPublisher{}
 
-	service := NewService(movieChecker, userDirectory, publisher)
-	_, err := service.Submit(context.Background(), validInput())
+			service := NewService(repo, repo, publisher)
+			_, err := service.Submit(context.Background(), validInput())
 
-	if !errors.Is(err, ErrCatalogUnavailable) {
-		t.Fatalf("Submit() error = %v, want ErrCatalogUnavailable", err)
-	}
-	if movieChecker.calls != 0 || len(publisher.events) != 0 {
-		t.Fatal("movie checker or publisher was called after a user directory error")
-	}
-}
-
-func TestSubmitMovieNotFound(t *testing.T) {
-	movieChecker := &stubMovieChecker{exists: false}
-	userDirectory := &stubUserDirectory{exists: true}
-	publisher := &stubPublisher{}
-
-	service := NewService(movieChecker, userDirectory, publisher)
-	_, err := service.Submit(context.Background(), validInput())
-
-	if !errors.Is(err, ErrMovieNotFound) {
-		t.Fatalf("Submit() error = %v, want ErrMovieNotFound", err)
-	}
-	if len(publisher.events) != 0 {
-		t.Fatal("publisher was called for a missing movie")
-	}
-}
-
-func TestSubmitMovieCheckerError(t *testing.T) {
-	movieChecker := &stubMovieChecker{err: errors.New("timeout")}
-	userDirectory := &stubUserDirectory{exists: true}
-	publisher := &stubPublisher{}
-
-	service := NewService(movieChecker, userDirectory, publisher)
-	_, err := service.Submit(context.Background(), validInput())
-
-	if !errors.Is(err, ErrCatalogUnavailable) {
-		t.Fatalf("Submit() error = %v, want ErrCatalogUnavailable", err)
-	}
-	if len(publisher.events) != 0 {
-		t.Fatal("publisher was called after a catalog error")
-	}
-}
-
-func TestSubmitCatalogNotReady(t *testing.T) {
-	movieChecker := &stubMovieChecker{err: movies.ErrNotReady}
-	userDirectory := &stubUserDirectory{exists: true}
-	publisher := &stubPublisher{}
-
-	service := NewService(movieChecker, userDirectory, publisher)
-	_, err := service.Submit(context.Background(), validInput())
-
-	if !errors.Is(err, ErrSystemNotReady) {
-		t.Fatalf("Submit() error = %v, want ErrSystemNotReady", err)
-	}
-	if len(publisher.events) != 0 {
-		t.Fatal("publisher was called while the catalog was not ready")
+			if !errors.Is(err, test.wantErr) {
+				t.Fatalf("Submit() error = %v, want %v", err, test.wantErr)
+			}
+			if len(publisher.events) != 0 {
+				t.Fatal("publisher was called")
+			}
+		})
 	}
 }
 
 func TestSubmitPublisherError(t *testing.T) {
-	movieChecker := &stubMovieChecker{exists: true}
-	userDirectory := &stubUserDirectory{exists: true}
+	repo := &stubRepository{refs: existingRefs()}
 	publisher := &stubPublisher{err: errors.New("queue down")}
 
-	service := NewService(movieChecker, userDirectory, publisher)
+	service := NewService(repo, repo, publisher)
 	_, err := service.Submit(context.Background(), validInput())
 
 	if !errors.Is(err, ErrQueueUnavailable) {
@@ -222,13 +168,12 @@ func TestSubmitPublisherError(t *testing.T) {
 }
 
 func TestSubmitIDGeneratorError(t *testing.T) {
-	movieChecker := &stubMovieChecker{exists: true}
-	userDirectory := &stubUserDirectory{exists: true}
+	repo := &stubRepository{refs: existingRefs()}
 	publisher := &stubPublisher{}
 
 	service := NewService(
-		movieChecker,
-		userDirectory,
+		repo,
+		repo,
 		publisher,
 		WithIDGenerator(func() (string, error) { return "", errors.New("no random") }),
 	)
@@ -240,6 +185,76 @@ func TestSubmitIDGeneratorError(t *testing.T) {
 	}
 	if len(publisher.events) != 0 {
 		t.Fatal("publisher was called after an ID generation error")
+	}
+}
+
+func TestGetReviewFound(t *testing.T) {
+	rating := 5
+	repo := &stubRepository{review: &Review{ID: "r1", MovieID: "507f1f77bcf86cd799439011", UserID: "usr_0001", Rating: &rating}}
+	service := NewService(repo, repo, &stubPublisher{})
+
+	review, err := service.GetReview(context.Background(), "usr_0001", "507f1f77bcf86cd799439011")
+	if err != nil {
+		t.Fatalf("GetReview() error = %v", err)
+	}
+	if review == nil || review.ID != "r1" || *review.Rating != 5 {
+		t.Fatalf("review = %+v", review)
+	}
+	if repo.reviewCalls != 1 || repo.lastUserID != "usr_0001" || repo.lastMovieID != "507f1f77bcf86cd799439011" {
+		t.Errorf("review calls = %d, user = %q, movie = %q", repo.reviewCalls, repo.lastUserID, repo.lastMovieID)
+	}
+	if repo.refsCalls != 0 {
+		t.Error("GetReview must not check movie or user existence")
+	}
+}
+
+func TestGetReviewMissing(t *testing.T) {
+	repo := &stubRepository{}
+	service := NewService(repo, repo, &stubPublisher{})
+
+	review, err := service.GetReview(context.Background(), "usr_0001", "507f1f77bcf86cd799439011")
+	if err != nil || review != nil {
+		t.Fatalf("GetReview() = %+v, %v; want nil, nil", review, err)
+	}
+}
+
+func TestGetReviewValidationAndErrors(t *testing.T) {
+	tests := []struct {
+		name      string
+		userID    string
+		movieID   string
+		reviewErr error
+		wantCode  string
+		wantErr   error
+	}{
+		{name: "invalid user", userID: "user_1", movieID: "507f1f77bcf86cd799439011", wantCode: CodeInvalidUserID},
+		{name: "missing user", userID: "", movieID: "507f1f77bcf86cd799439011", wantCode: CodeInvalidUserID},
+		{name: "user below range", userID: "usr_0000", movieID: "507f1f77bcf86cd799439011", wantCode: CodeInvalidUserID},
+		{name: "user above range", userID: "usr_2001", movieID: "507f1f77bcf86cd799439011", wantCode: CodeInvalidUserID},
+		{name: "invalid movie", userID: "usr_0001", movieID: "abc", wantCode: CodeInvalidMovieID},
+		{name: "repository error", userID: "usr_0001", movieID: "507f1f77bcf86cd799439011", reviewErr: errors.New("down"), wantErr: ErrRepositoryUnavailable},
+	}
+
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			repo := &stubRepository{reviewErr: test.reviewErr}
+			service := NewService(repo, repo, &stubPublisher{})
+
+			_, err := service.GetReview(context.Background(), test.userID, test.movieID)
+			if test.wantCode != "" {
+				var validationErr *ValidationError
+				if !errors.As(err, &validationErr) || validationErr.Code != test.wantCode {
+					t.Fatalf("GetReview() error = %v, want code %s", err, test.wantCode)
+				}
+				if repo.reviewCalls != 0 {
+					t.Error("repository called for invalid identifiers")
+				}
+				return
+			}
+			if !errors.Is(err, test.wantErr) {
+				t.Fatalf("GetReview() error = %v, want %v", err, test.wantErr)
+			}
+		})
 	}
 }
 

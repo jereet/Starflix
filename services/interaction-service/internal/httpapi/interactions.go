@@ -19,7 +19,16 @@ type interactionResponse struct {
 	QueuedAt      string `json:"queuedAt"`
 }
 
+func (s *Server) ready() bool {
+	return s.readiness != nil && s.readiness.Ready()
+}
+
 func (s *Server) handleInteraction(w http.ResponseWriter, r *http.Request) {
+	if !s.ready() {
+		writeSystemNotReady(w)
+		return
+	}
+
 	input, apiErr := decodeInteractionRequest(w, r)
 	if apiErr != nil {
 		writeAPIError(w, apiErr)
@@ -60,10 +69,12 @@ func (s *Server) writeServiceError(w http.ResponseWriter, r *http.Request, err e
 		writeError(w, http.StatusBadRequest, "USER_NOT_FOUND", "user not found")
 	case errors.Is(err, interaction.ErrMovieNotFound):
 		writeError(w, http.StatusNotFound, "MOVIE_NOT_FOUND", "movie not found")
-	case errors.Is(err, interaction.ErrSystemNotReady):
-		writeError(w, http.StatusLocked, "SYSTEM_NOT_READY", "catalog not ready")
-	case errors.Is(err, interaction.ErrCatalogUnavailable):
-		writeError(w, http.StatusServiceUnavailable, "CATALOG_UNAVAILABLE", "catalog service unavailable")
+	case errors.Is(err, interaction.ErrRepositoryUnavailable):
+		s.log.Warn("repository unavailable",
+			"error", err.Error(),
+			"request_id", requestIDFromContext(r.Context()),
+		)
+		writeError(w, http.StatusServiceUnavailable, "REPOSITORY_UNAVAILABLE", "repository unavailable")
 	case errors.Is(err, interaction.ErrQueueUnavailable):
 		writeError(w, http.StatusServiceUnavailable, "QUEUE_UNAVAILABLE", "interaction could not be queued")
 	default:

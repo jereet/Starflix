@@ -12,9 +12,8 @@ const (
 
 // Domain errors returned by the service.
 var (
-	ErrUserNotFound       = errors.New("user not found")
-	ErrMovieNotFound      = errors.New("movie not found")
-	ErrSystemNotReady     = errors.New("system not ready")
-	ErrCatalogUnavailable = errors.New("catalog unavailable")
-	ErrQueueUnavailable   = errors.New("queue unavailable")
+	ErrUserNotFound          = errors.New("user not found")
+	ErrMovieNotFound         = errors.New("movie not found")
+	ErrRepositoryUnavailable = errors.New("repository unavailable")
+	ErrQueueUnavailable      = errors.New("queue unavailable")
 )

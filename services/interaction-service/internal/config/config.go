@@ -12,7 +12,7 @@ import (
 
 const (
 	defaultPort                  = 8000
-	defaultCatalogTimeout        = 2 * time.Second
+	defaultRepositoryTimeout     = 2 * time.Second
 	defaultPublishConfirmTimeout = 3 * time.Second
 	defaultShutdownTimeout       = 10 * time.Second
 )
@@ -21,8 +21,8 @@ const (
 type Config struct {
 	Port                  int
 	RabbitMQURL           string
-	CatalogServiceURL     string
-	CatalogTimeout        time.Duration
+	RepositoryURL         string
+	RepositoryTimeout     time.Duration
 	PublishConfirmTimeout time.Duration
 	ShutdownTimeout       time.Duration
 	LogLevel              slog.Level
@@ -32,7 +32,7 @@ type Config struct {
 func Load() (Config, error) {
 	cfg := Config{
 		Port:                  defaultPort,
-		CatalogTimeout:        defaultCatalogTimeout,
+		RepositoryTimeout:     defaultRepositoryTimeout,
 		PublishConfirmTimeout: defaultPublishConfirmTimeout,
 		ShutdownTimeout:       defaultShutdownTimeout,
 		LogLevel:              slog.LevelInfo,
@@ -54,15 +54,15 @@ func Load() (Config, error) {
 		return Config{}, err
 	}
 
-	cfg.CatalogServiceURL = strings.TrimRight(strings.TrimSpace(os.Getenv("CATALOG_SERVICE_URL")), "/")
-	if cfg.CatalogServiceURL == "" {
-		return Config{}, fmt.Errorf("CATALOG_SERVICE_URL is required")
+	cfg.RepositoryURL = strings.TrimRight(strings.TrimSpace(os.Getenv("REPOSITORY_URL")), "/")
+	if cfg.RepositoryURL == "" {
+		return Config{}, fmt.Errorf("REPOSITORY_URL is required")
 	}
-	if err := validateHTTPURL("CATALOG_SERVICE_URL", cfg.CatalogServiceURL); err != nil {
+	if err := validateHTTPURL("REPOSITORY_URL", cfg.RepositoryURL); err != nil {
 		return Config{}, err
 	}
 
-	if cfg.CatalogTimeout, err = envMilliseconds("CATALOG_TIMEOUT_MS", cfg.CatalogTimeout); err != nil {
+	if cfg.RepositoryTimeout, err = envMilliseconds("REPOSITORY_TIMEOUT_MS", cfg.RepositoryTimeout); err != nil {
 		return Config{}, err
 	}
 	if cfg.PublishConfirmTimeout, err = envMilliseconds("PUBLISH_CONFIRM_TIMEOUT_MS", cfg.PublishConfirmTimeout); err != nil {

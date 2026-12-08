@@ -2,19 +2,26 @@ package interaction
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"time"
 
 	"github.com/google/uuid"
-
-	"github.com/jereet/Starflix/services/interaction-service/internal/movies"
-	"github.com/jereet/Starflix/services/interaction-service/internal/users"
 )
 
 // Publisher queues a validated interaction event.
 type Publisher interface {
 	Publish(ctx context.Context, event Event) error
+}
+
+// References reports whether the user and the movie of an interaction exist.
+type References struct {
+	UserExists  bool
+	MovieExists bool
+}
+
+// ReferenceChecker verifies the existence of the user and the movie in Repository.
+type ReferenceChecker interface {
+	CheckReferences(ctx context.Context, userID, movieID string) (References, error)
 }
 
 // Result is the successful submission response.
@@ -26,11 +33,11 @@ type Result struct {
 
 // Service orchestrates validation, existence checks and publication.
 type Service struct {
-	movies    movies.Checker
-	users     users.Directory
-	publisher Publisher
-	now       func() time.Time
-	newID     func() (string, error)
+	references ReferenceChecker
+	reviews    ReviewFinder
+	publisher  Publisher
+	now        func() time.Time
+	newID      func() (string, error)
 }
 
 // Option customizes optional service dependencies.
@@ -51,13 +58,13 @@ func WithIDGenerator(newID func() (string, error)) Option {
 }
 
 // NewService wires the interaction use case.
-func NewService(movieChecker movies.Checker, userDirectory users.Directory, publisher Publisher, opts ...Option) *Service {
+func NewService(references ReferenceChecker, reviews ReviewFinder, publisher Publisher, opts ...Option) *Service {
 	service := &Service{
-		movies:    movieChecker,
-		users:     userDirectory,
-		publisher: publisher,
-		now:       time.Now,
-		newID:     newInteractionID,
+		references: references,
+		reviews:    reviews,
+		publisher:  publisher,
+		now:        time.Now,
+		newID:      newInteractionID,
 	}
 	for _, opt := range opts {
 		opt(service)
@@ -71,22 +78,14 @@ func (s *Service) Submit(ctx context.Context, input Input) (Result, error) {
 		return Result{}, validationErr
 	}
 
-	userExists, err := s.users.Exists(ctx, input.UserID)
+	refs, err := s.references.CheckReferences(ctx, input.UserID, input.MovieID)
 	if err != nil {
-		return Result{}, fmt.Errorf("%w: user directory: %v", ErrCatalogUnavailable, err)
+		return Result{}, fmt.Errorf("%w: reference check: %v", ErrRepositoryUnavailable, err)
 	}
-	if !userExists {
+	if !refs.UserExists {
 		return Result{}, ErrUserNotFound
 	}
-
-	movieExists, err := s.movies.Exists(ctx, input.MovieID)
-	if errors.Is(err, movies.ErrNotReady) {
-		return Result{}, ErrSystemNotReady
-	}
-	if err != nil {
-		return Result{}, fmt.Errorf("%w: movie catalog: %v", ErrCatalogUnavailable, err)
-	}
-	if !movieExists {
+	if !refs.MovieExists {
 		return Result{}, ErrMovieNotFound
 	}
 
