@@ -180,11 +180,10 @@ services:
       RABBITMQ_URL: "amqp://${RABBITMQ_DEFAULT_USER:-starflix}:${RABBITMQ_DEFAULT_PASS:-starflix}@rabbitmq:5672/"
       RABBITMQ_EXCHANGE: "${RABBITMQ_EXCHANGE:-starflix.events}"
       RABBITMQ_RECONNECT_MS: "${RABBITMQ_RECONNECT_MS:-3000}"
-      OLLAMA_URL: "http://ollama:11434"
-      LLM_MODEL: "${CLEANING_LLM_MODEL:-qwen2.5:1.5b}"
-      LLM_READY_TIMEOUT_S: "${CLEANING_LLM_READY_TIMEOUT_S:-600}"
-      LLM_BATCH_SIZE: "${CLEANING_LLM_BATCH_SIZE:-5}"
-      LLM_CONCURRENCY: "${CLEANING_LLM_CONCURRENCY:-4}"
+      GEMINI_API_KEY: "${GEMINI_API_KEY:-}"
+      LLM_MODEL: "${CLEANING_LLM_MODEL:-gemma-4-26b-a4b-it}"
+      LLM_BATCH_SIZE: "${CLEANING_LLM_BATCH_SIZE:-25}"
+      LLM_CONCURRENCY: "${CLEANING_LLM_CONCURRENCY:-2}"
       DEGRADED_RETRY_INTERVAL_S: "${CLEANING_DEGRADED_RETRY_INTERVAL_S:-45}"
     depends_on:
       repository:
@@ -199,20 +198,6 @@ services:
       timeout: 5s
       retries: 5
       start_period: 15s
-
-  ollama:
-    image: ollama/ollama:0.6.8
-    restart: unless-stopped
-    volumes:
-      - ollama_models:/root/.ollama
-    networks:
-      - backend_net
-    healthcheck:
-      test: ["CMD", "ollama", "list"]
-      interval: 10s
-      timeout: 5s
-      retries: 5
-      start_period: 10s
 
 networks:
   frontend_net:
@@ -229,5 +214,3 @@ volumes:
     name: rabbitmq_data
   recommendation_data:
     name: recommendation_data
-  ollama_models:
-    name: ollama_models
