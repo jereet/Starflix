@@ -94,6 +94,28 @@ func TestRecommendationRoutes(t *testing.T) {
 		}
 	})
 
+	t.Run("GET /api/recommendations reenvía limit y rechaza limit inválido", func(t *testing.T) {
+		req := httptest.NewRequest(http.MethodGet, "/api/recommendations?limit=30", nil)
+		rec := httptest.NewRecorder()
+		router.ServeHTTP(rec, req)
+		if rec.Code != http.StatusOK || gotQuery.Get("limit") != "30" {
+			t.Fatalf("status = %d query=%v, esperaba 200 con limit=30", rec.Code, gotQuery)
+		}
+
+		before := hits.Load()
+		for _, target := range []string{"/api/recommendations?limit=0", "/api/recommendations?limit=abc", "/api/recommendations?limit=101"} {
+			req := httptest.NewRequest(http.MethodGet, target, nil)
+			rec := httptest.NewRecorder()
+			router.ServeHTTP(rec, req)
+			if rec.Code != http.StatusBadRequest {
+				t.Errorf("%s: status = %d, esperaba 400", target, rec.Code)
+			}
+		}
+		if hits.Load() != before {
+			t.Errorf("upstream recibió llamadas ante limit inválido")
+		}
+	})
+
 	t.Run("GET /api/recommendations rechaza userId inválido en el borde sin llamar upstream", func(t *testing.T) {
 		before := hits.Load()
 		for _, target := range []string{

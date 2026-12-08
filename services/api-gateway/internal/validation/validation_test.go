@@ -119,6 +119,26 @@ func TestValidatePagination(t *testing.T) {
 	}
 }
 
+func TestValidateMinRating(t *testing.T) {
+	for raw, wantErr := range map[string]bool{
+		"":            false,
+		"minRating=1": false,
+		"minRating=5": false,
+		"minRating=0": true,
+		"minRating=6": true,
+		"minRating=":  true,
+		"minRating=x": true,
+	} {
+		q, _ := url.ParseQuery(raw)
+		err := ValidateMinRating(q)
+		if wantErr {
+			assertValidationError(t, err)
+		} else if err != nil {
+			t.Fatalf("no esperaba error para %q, obtuvo: %v", raw, err)
+		}
+	}
+}
+
 func TestValidateAuditType(t *testing.T) {
 	validTypes := []string{
 		"",

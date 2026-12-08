@@ -14,7 +14,8 @@ Punto único de entrada HTTP del frontend hacia el backend de **Starflix** (puer
 | `GET` | `/api/movies/{id}` | `GET /internal/movies/{id}` | `catalog-service` | `id` ObjectId (24 hex) |
 | `GET` | `/api/movies/{id}/reviews` | `GET /internal/movies/{id}/reviews` | `catalog-service` | `id` ObjectId, `page >= 1`, `limit 1..100` |
 | `GET` | `/api/users` | `GET /internal/users` | `catalog-service` | `limit 1..100` |
-| `GET` | `/api/recommendations` | `GET /internal/recommendations` | `recommendation-service` | `userId` opcional; si está presente, `usr_0001`–`usr_2000` |
+| `GET` | `/api/users/{userId}/reviews` | `GET /internal/users/{userId}/reviews` | `catalog-service` | `userId` `usr_0001`–`usr_2000`, `minRating 1..5`, `limit 1..100` |
+| `GET` | `/api/recommendations` | `GET /internal/recommendations` | `recommendation-service` | `userId` opcional; si está presente, `usr_0001`–`usr_2000`; `limit 1..100` (el servicio aplica su propio máximo, 50 por defecto) |
 | `GET` | `/api/movies/{id}/similar` | `GET /internal/movies/{id}/similar` | `recommendation-service` | `id` ObjectId (24 hex) |
 | `GET` | `/api/interactions` | `GET /internal/interactions?movieId&userId` | `interaction-service` | `movieId` obligatorio ObjectId (24 hex), `userId` obligatorio en `usr_0001`–`usr_2000` |
 | `POST` | `/api/interactions` | `POST /internal/interactions` | `interaction-service` | JSON válido (`movie_id`, `user_id` en `usr_0001`–`usr_2000`, `rating` entero `1..5`, `comment` ≤ 2000 chars) |

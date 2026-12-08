@@ -111,6 +111,19 @@ func ValidatePagination(query url.Values, opts PaginationOptions) error {
 	return nil
 }
 
+// ValidateMinRating valida minRating (entero 1..5) cuando está presente en la query string.
+func ValidateMinRating(query url.Values) error {
+	if !query.Has("minRating") {
+		return nil
+	}
+	raw := strings.TrimSpace(query.Get("minRating"))
+	val, err := strconv.Atoi(raw)
+	if err != nil || val < MinRating || val > MaxRating {
+		return newErr(fmt.Sprintf("El parámetro 'minRating' debe ser un número entero entre %d y %d.", MinRating, MaxRating))
+	}
+	return nil
+}
+
 // ValidateAuditType verifica que el filtro de anomalía de auditoría pertenezca al enum permitido.
 func ValidateAuditType(raw string) error {
 	trimmed := strings.TrimSpace(raw)

@@ -225,6 +225,44 @@ func TestCatalogUsersRouteAndUpstreamDown(t *testing.T) {
 		}
 	})
 
+	t.Run("GET /api/users/{userId}/reviews reenvía minRating y limit", func(t *testing.T) {
+		req := httptest.NewRequest(http.MethodGet, "/api/users/usr_0007/reviews?minRating=4&limit=3&ignored=1", nil)
+		rec := httptest.NewRecorder()
+		router.ServeHTTP(rec, req)
+
+		if rec.Code != http.StatusOK {
+			t.Fatalf("status = %d, esperaba 200", rec.Code)
+		}
+		if gotPath != "/internal/users/usr_0007/reviews" ||
+			gotQuery.Get("minRating") != "4" || gotQuery.Get("limit") != "3" || gotQuery.Has("ignored") {
+			t.Errorf("upstream recibió path=%q query=%v", gotPath, gotQuery)
+		}
+	})
+
+	t.Run("GET /api/users/{userId}/reviews inválido responde 400 sin llamar upstream", func(t *testing.T) {
+		before := hits.Load()
+		for _, target := range []string{
+			"/api/users/usr_0000/reviews",
+			"/api/users/usr_2001/reviews",
+			"/api/users/admin/reviews",
+			"/api/users/usr_0001/reviews?minRating=0",
+			"/api/users/usr_0001/reviews?minRating=6",
+			"/api/users/usr_0001/reviews?minRating=x",
+			"/api/users/usr_0001/reviews?limit=0",
+			"/api/users/usr_0001/reviews?limit=101",
+		} {
+			req := httptest.NewRequest(http.MethodGet, target, nil)
+			rec := httptest.NewRecorder()
+			router.ServeHTTP(rec, req)
+			if rec.Code != http.StatusBadRequest {
+				t.Errorf("%s: status = %d, esperaba 400", target, rec.Code)
+			}
+		}
+		if hits.Load() != before {
+			t.Errorf("upstream recibió %d llamadas ante parámetros inválidos", hits.Load()-before)
+		}
+	})
+
 	upstream.Close()
 
 	t.Run("catalog-service caído responde 503 UPSTREAM_UNAVAILABLE", func(t *testing.T) {
