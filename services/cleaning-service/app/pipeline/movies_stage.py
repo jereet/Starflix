@@ -1,4 +1,4 @@
-"""Fases determinísticas de `movies`: normalización (fase 1)."""
+"""Fases determinísticas de `movies`: normalización (fase 1) y deduplicación (fase 2)."""
 
 import logging
 from collections import Counter
@@ -8,7 +8,13 @@ from typing import Any
 from app.clients.repository_graphql import RepositoryGraphQLClient
 from app.config import Settings
 from app.pipeline.audit import audit_entry, write_in_chunks
-from app.pipeline.movies_rules import MovieEvaluation, evaluate_movie
+from app.pipeline.movies_rules import (
+    MovieEvaluation,
+    duplicate_key,
+    evaluate_movie,
+    movie_id_of,
+    pick_canonical,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -19,6 +25,12 @@ class NormalizationResult:
     patched: int = 0
     fixes_by_type: Counter = field(default_factory=Counter)
     deferred: dict[str, list[str]] = field(default_factory=dict)
+
+
+@dataclass
+class DeduplicationResult:
+    groups: int = 0
+    quarantined: int = 0
 
 
 class MoviesStage:
@@ -93,3 +105,68 @@ class MoviesStage:
         await write_in_chunks(self._repo, entries, self._write_size)
         await self._repo.bulk_curate_movies(patches)
         result.patched += len(patches)
+
+    async def deduplicate(self, run_id: str) -> DeduplicationResult:
+        """Fase 2: conserva una película canónica por `(título, año)` y pone el resto en cuarentena."""
+        groups: dict[tuple[str, Any], list[dict[str, Any]]] = {}
+        after_id: str | None = None
+        while True:
+            batch = await self._repo.raw_movies_batch(after_id, self._read_size)
+            for raw in batch.items:
+                key = duplicate_key(raw)
+                if key is not None:
+                    groups.setdefault(key, []).append(raw)
+            if not batch.has_more or batch.next_cursor is None:
+                break
+            after_id = batch.next_cursor
+
+        result = DeduplicationResult()
+        entries: list[dict[str, Any]] = []
+        items: list[dict[str, Any]] = []
+        for group in groups.values():
+            if len(group) < 2:
+                continue
+            result.groups += 1
+            canonical = pick_canonical(group)
+            canonical_id = movie_id_of(canonical)
+            for raw in group:
+                duplicate_id = movie_id_of(raw)
+                if duplicate_id == canonical_id:
+                    continue
+                reason = (
+                    f"Duplicado por título y año de la película {canonical_id}; "
+                    "se conservó la versión con más información."
+                )
+                items.append(
+                    {
+                        "id": duplicate_id,
+                        "reason": reason,
+                        "canonicalMovieId": canonical_id,
+                        "runId": run_id,
+                    }
+                )
+                entries.append(
+                    audit_entry(
+                        run_id=run_id,
+                        anomaly_type="duplicate_movie",
+                        collection="movies",
+                        document_id=duplicate_id,
+                        field="_id",
+                        before={"title": raw.get("title"), "year": raw.get("year")},
+                        after={"canonicalMovieId": canonical_id},
+                        reason=reason,
+                        status="quarantined",
+                        label=canonical.get("title"),
+                    )
+                )
+
+        await write_in_chunks(self._repo, entries, self._write_size)
+        for start in range(0, len(items), self._write_size):
+            res = await self._repo.quarantine_movies(items[start : start + self._write_size])
+            result.quarantined += int(res.get("quarantinedCount") or 0)
+        logger.info(
+            "Fase 2 completada: %d grupos duplicados, %d películas en cuarentena",
+            result.groups,
+            result.quarantined,
+        )
+        return result

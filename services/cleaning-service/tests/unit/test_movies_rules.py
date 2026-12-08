@@ -1,6 +1,8 @@
 import pytest
 
 from app.pipeline.movies_rules import (
+    duplicate_key,
+    pick_canonical,
     evaluate_movie,
     extract_date_year,
     normalize_genres,
@@ -158,3 +160,25 @@ def test_documento_limpio_no_genera_parche():
     evaluation = evaluate_movie(raw)
     assert evaluation.to_patch() is None
     assert evaluation.deferred == []
+
+
+def test_canonica_prioriza_completitud_votos_e_id():
+    pobre = {"_id": {"$oid": "0" * 23 + "1"}, "title": "Heat", "year": 1995}
+    completa = {
+        "_id": {"$oid": "0" * 23 + "2"},
+        "title": "heat ",
+        "year": 1995,
+        "plot": "x",
+        "fullplot": "y",
+        "imdb": {"votes": 10},
+    }
+    igual_mas_votos = {**completa, "_id": {"$oid": "0" * 23 + "3"}, "imdb": {"votes": 99}}
+    assert pick_canonical([pobre, completa])["_id"]["$oid"].endswith("2")
+    assert pick_canonical([completa, igual_mas_votos])["_id"]["$oid"].endswith("3")
+    empate = {**completa, "_id": {"$oid": "0" * 23 + "4"}}
+    assert pick_canonical([empate, completa])["_id"]["$oid"].endswith("2")
+
+
+def test_clave_de_duplicado_normaliza_titulo():
+    assert duplicate_key({"title": "  The  Matrix ", "year": 1999}) == ("the matrix", 1999)
+    assert duplicate_key({"title": "", "year": 1999}) is None

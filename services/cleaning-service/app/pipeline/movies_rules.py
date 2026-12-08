@@ -331,3 +331,61 @@ def evaluate_movie(raw: dict[str, Any]) -> MovieEvaluation:
         elif outcome.action == "defer":
             evaluation.deferred.append(field_name)
     return evaluation
+
+
+# --- duplicados ---
+
+_COMPLETENESS_FIELDS: tuple[str, ...] = (
+    "plot",
+    "fullplot",
+    "poster",
+    "released",
+    "directors",
+    "cast",
+    "writers",
+    "genres",
+    "runtime",
+    "year",
+    "languages",
+    "countries",
+    "rated",
+    "metacritic",
+    "tomatoes",
+)
+
+
+def _has_value(value: Any) -> bool:
+    if value is None:
+        return False
+    if isinstance(value, (str, list, dict)):
+        return len(value) > 0
+    return True
+
+
+def duplicate_key(raw: dict[str, Any]) -> tuple[str, Any] | None:
+    """Clave `(título normalizado, año)`, la misma que usa el diagnóstico de repository."""
+    title_key = normalize_title_key(raw.get("title"))
+    if not title_key:
+        return None
+    year = raw.get("year")
+    return (title_key, year if is_strict_int(year) or year is None else str(year))
+
+
+def completeness_score(raw: dict[str, Any]) -> tuple[int, int]:
+    """Puntaje para elegir la versión canónica: campos presentes y votos de IMDb."""
+    present = sum(1 for name in _COMPLETENESS_FIELDS if _has_value(raw.get(name)))
+    imdb = raw.get("imdb") if isinstance(raw.get("imdb"), dict) else {}
+    votes = imdb.get("votes")
+    return present, votes if is_strict_int(votes) else 0
+
+
+def pick_canonical(group: list[dict[str, Any]]) -> dict[str, Any]:
+    """Mayor completitud, luego más votos y, ante empate, el `_id` menor."""
+    return min(
+        group,
+        key=lambda raw: (
+            -completeness_score(raw)[0],
+            -completeness_score(raw)[1],
+            movie_id_of(raw),
+        ),
+    )

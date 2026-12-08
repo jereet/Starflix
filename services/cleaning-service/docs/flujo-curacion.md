@@ -17,6 +17,15 @@ Fases del pipeline de `cleaning-service`, reglas exactas por anomalía y su mape
 
 Los valores ausentes o `null` del dataset no se modifican: no son datos corruptos y la curación no inventa información. Cada cambio genera una entrada de auditoría con `before`, `after` y el motivo; `documentLabel` es el título normalizado.
 
+## Fase 2. Deduplicación de `movies`
+
+Con los títulos y años ya normalizados, se agrupan las películas por `(título normalizado, año)`: `trim`, espacios colapsados y minúsculas. Es la misma clave que usa el diagnóstico de `repository`. En el dataset semilla hay 647 grupos con 691 copias redundantes.
+
+- **Canónica:** la versión con más campos informativos presentes (`plot`, `fullplot`, `poster`, `released`, créditos, `genres`, `runtime`, `year`, `languages`, `countries`, `rated`, `metacritic`, `tomatoes`). Si empatan, la de más votos en IMDb; si siguen empatadas, la de `_id` menor. La regla es determinística, así que dos corridas eligen siempre la misma.
+- **Copias:** van a `movies_quarantine` con `quarantineMovies` (motivo, `canonicalMovieId` y `runId`) y se eliminan de `movies`.
+- **Auditoría:** `duplicate_movie`, `field: _id`, `status: quarantined`, con el título y el año de la copia en `before` y la película canónica en `after`.
+- **Reseñas de las copias:** quedan sin película y se eliminan en la fase 3 como `orphan_review` (D2).
+
 ---
 
 ## Referencias

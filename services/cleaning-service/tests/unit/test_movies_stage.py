@@ -57,3 +57,24 @@ async def test_segunda_corrida_es_idempotente():
     second = await _stage(repo).normalize("run_1")
     assert second.patched == 0
     assert repo.audits == audits_before
+
+
+async def test_deduplica_por_titulo_y_anio_con_cuarentena_auditada():
+    repo = FakeRepository(
+        movies=[
+            _movie(1, title="Heat", year=1995),
+            _movie(2, title="heat", year=1995, fullplot="completa", plot="p"),
+            _movie(3, title="Heat", year=1986),
+            _movie(4, title="Other", year=1995),
+        ]
+    )
+    result = await _stage(repo).deduplicate("run_1")
+
+    assert (result.groups, result.quarantined) == (1, 1)
+    assert oid(1) in repo.quarantine and oid(2) in repo.movies
+    assert repo.quarantine[oid(1)]["_quarantine"]["canonicalMovieId"] == oid(2)
+    audit = repo.audits_of("duplicate_movie")[0]
+    assert (audit["documentId"], audit["status"]) == (oid(1), "quarantined")
+
+    again = await _stage(repo).deduplicate("run_1")
+    assert again.groups == 0
