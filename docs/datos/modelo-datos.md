@@ -37,7 +37,7 @@ No existen en el dataset semilla; las crea o mantiene la aplicación a través d
 |---|---|---|
 | `users` *(opcional/derivada)* | `_id` (`usr_0001`…`usr_2000`), `displayName` (`user_name`), `email` (`user_email`) | El dataset **no incluye** colección `users`; las identidades vienen desnormalizadas en `reviews`. `Repository` la materializa de forma perezosa e idempotente desde `reviews` filtrando estrictamente `usr_0001`…`usr_2000` (y permite refrescarla tras la curación) para acelerar `GET /api/users`. |
 | `audit_logs` | `runId`, `anomalyType`, `collection`, `documentId`, `documentLabel`, `field`, `before`, `after`, `reason`, `llm {model, justification, confidence, sourceComment}`, `status`, `createdAt` | Trazabilidad de correcciones e inferencias de curación (consultable en `/audit`). |
-| `system_state` | `_id: "global"`, `curation {status, startedAt, finishedAt, metrics}`, `recommendations {status, indexedAt, version}`, `dataVersion`, `updatedAt` | Persistencia del estado de curación e indexación. |
+| `system_state` | `_id: "global"`, `curation {status, startedAt, finishedAt, metrics}`, `dataVersion`, `updatedAt` | Persistencia del estado de curación de `cleaning-service` (detección de arranque en caliente y resumen de `/audit`). |
 | `translations` | `_id` (`hash(texto + idioma + modelo)`), `sourceHash`, `language`, `translated`, `model`, `createdAt` | Caché de traducciones generadas por `ai-service`. |
 | `movies_quarantine` | Documento original de `movies` descartado | Resguardo de películas duplicadas o irrecuperables para auditoría. |
 

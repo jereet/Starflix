@@ -29,14 +29,6 @@ class CurationStatus(str, Enum):
 
 
 @strawberry.enum
-class RecommendationsStatus(str, Enum):
-    pending = "pending"
-    indexing = "indexing"
-    ready = "ready"
-    degraded = "degraded"
-
-
-@strawberry.enum
 class AuditEntryStatus(str, Enum):
     fixed = "fixed"
     quarantined = "quarantined"
@@ -60,16 +52,8 @@ class SystemCurationState:
 
 
 @strawberry.type
-class SystemRecommendationsState:
-    status: RecommendationsStatus
-    indexed_at: str | None = None
-    version: str | None = None
-
-
-@strawberry.type
 class SystemState:
     curation: SystemCurationState
-    recommendations: SystemRecommendationsState
     data_version: str | None = None
     updated_at: str | None = None
 
@@ -81,13 +65,6 @@ class UpdateCurationStateInput:
     finished_at: str | None = strawberry.UNSET
     metrics: ExtendedJSON | None = strawberry.UNSET
     data_version: str | None = strawberry.UNSET
-
-
-@strawberry.input
-class UpdateRecommendationsStateInput:
-    status: RecommendationsStatus
-    indexed_at: str | None = strawberry.UNSET
-    version: str | None = strawberry.UNSET
 
 
 @strawberry.type

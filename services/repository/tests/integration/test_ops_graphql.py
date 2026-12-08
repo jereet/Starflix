@@ -20,7 +20,7 @@ async def _gql(
     return response.json()
 
 
-async def test_system_state_default_and_isolated_updates(
+async def test_system_state_default_and_curation_updates(
     graphql_client: AsyncClient,
 ) -> None:
     query_state = """
@@ -32,11 +32,6 @@ async def test_system_state_default_and_isolated_updates(
           finishedAt
           metrics
         }
-        recommendations {
-          status
-          indexedAt
-          version
-        }
         dataVersion
         updatedAt
       }
@@ -46,7 +41,6 @@ async def test_system_state_default_and_isolated_updates(
     assert "errors" not in res_default
     state = res_default["data"]["systemState"]
     assert state["curation"]["status"] == "pending"
-    assert state["recommendations"]["status"] == "pending"
     assert state["dataVersion"] is None
     assert state["updatedAt"] is None
 
@@ -59,75 +53,48 @@ async def test_system_state_default_and_isolated_updates(
           finishedAt
           metrics
         }
-        recommendations {
-          status
-          indexedAt
-          version
-        }
         dataVersion
         updatedAt
       }
     }
     """
-    res_curation = await _gql(
+    res_running = await _gql(
+        graphql_client,
+        mut_curation,
+        {
+            "input": {
+                "status": "running",
+                "startedAt": "2026-06-01T10:00:00Z",
+                "dataVersion": "curated-20260601",
+            }
+        },
+    )
+    assert "errors" not in res_running
+    running_state = res_running["data"]["updateCurationState"]
+    assert running_state["curation"]["status"] == "running"
+    assert running_state["curation"]["startedAt"] == "2026-06-01T10:00:00Z"
+    assert running_state["curation"]["finishedAt"] is None
+    assert running_state["dataVersion"] == "curated-20260601"
+
+    res_done = await _gql(
         graphql_client,
         mut_curation,
         {
             "input": {
                 "status": "done",
-                "startedAt": "2026-06-01T10:00:00Z",
                 "finishedAt": "2026-06-01T10:05:00Z",
                 "metrics": {"fixed": 42},
-                "dataVersion": "curated-20260601",
             }
         },
     )
-    assert "errors" not in res_curation
-    curation_state = res_curation["data"]["updateCurationState"]
-    assert curation_state["curation"]["status"] == "done"
-    assert curation_state["curation"]["metrics"] == {"fixed": 42}
-    assert curation_state["recommendations"]["status"] == "pending"
-    assert curation_state["dataVersion"] == "curated-20260601"
-
-    mut_recs = """
-    mutation UpdateRecs($input: UpdateRecommendationsStateInput!) {
-      updateRecommendationsState(input: $input) {
-        curation {
-          status
-          startedAt
-          finishedAt
-          metrics
-        }
-        recommendations {
-          status
-          indexedAt
-          version
-        }
-        dataVersion
-        updatedAt
-      }
-    }
-    """
-    res_recs = await _gql(
-        graphql_client,
-        mut_recs,
-        {
-            "input": {
-                "status": "ready",
-                "indexedAt": "2026-06-01T10:10:00Z",
-                "version": "rec-v2",
-            }
-        },
-    )
-    assert "errors" not in res_recs
-    recs_state = res_recs["data"]["updateRecommendationsState"]
-    assert recs_state["recommendations"]["status"] == "ready"
-    assert recs_state["recommendations"]["indexedAt"] == "2026-06-01T10:10:00Z"
-    assert recs_state["recommendations"]["version"] == "rec-v2"
-    # No pisa el subdocumento curation ni dataVersion
-    assert recs_state["curation"]["status"] == "done"
-    assert recs_state["curation"]["metrics"] == {"fixed": 42}
-    assert recs_state["dataVersion"] == "curated-20260601"
+    assert "errors" not in res_done
+    done_state = res_done["data"]["updateCurationState"]
+    assert done_state["curation"]["status"] == "done"
+    # No pisa startedAt ni dataVersion omitidos
+    assert done_state["curation"]["startedAt"] == "2026-06-01T10:00:00Z"
+    assert done_state["curation"]["finishedAt"] == "2026-06-01T10:05:00Z"
+    assert done_state["curation"]["metrics"] == {"fixed": 42}
+    assert done_state["dataVersion"] == "curated-20260601"
 
 
 async def test_audit_logs_idempotency_summary_and_entries(

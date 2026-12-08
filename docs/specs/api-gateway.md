@@ -51,16 +51,16 @@ El API Gateway DEBE validar la forma y los rangos de los datos de entrada antes 
 
 ### Requerimiento: Intermediación de estado y notificaciones de habilitación
 
-El API Gateway NO DEBE consultar a `Repository` ni mantener estado de negocio autoritativo. DEBE trasladar al frontend las respuestas parciales o bloqueos (`423`) que devuelvan los microservicios y escuchar `catalog.cleaned` y `recommendations.ready` en RabbitMQ para avisar al frontend cuándo se habilitan esas funcionalidades por primera vez.
+El API Gateway NO DEBE consultar a `Repository` ni persistir estado de negocio en base de datos. DEBE reenviar sin alteración las respuestas de los microservicios (incluidos los bloqueos `423` de servicios condicionados) y mantener en memoria `GET /api/system/status` escuchando `catalog.cleaned` y `recommendations.ready` en RabbitMQ e inicializándose al arrancar contra el estado HTTP de `cleaning-service` y `recommendation-service`.
 
 #### Escenario: Consulta durante el arranque en frío
-- **CUANDO** un microservicio todavía no completó la curación o la indexación de recomendaciones
-- **ENTONCES** el microservicio devuelve una respuesta parcial (o `423`) indicando explícitamente esa condición
-- **Y** el Gateway la reenvía al frontend sin consultar a `Repository`
+- **CUANDO** la curación o la indexación de recomendaciones aún están en curso
+- **ENTONCES** `catalog-service` responde con los datos vigentes del catálogo, mientras `interaction-service` o `recommendation-service` responden `423` según corresponda
+- **Y** el Gateway traslada esas respuestas al frontend sin consultar a `Repository`
 
 #### Escenario: Aviso de habilitación vía RabbitMQ
 - **CUANDO** el Gateway recibe `catalog.cleaned` o `recommendations.ready` desde RabbitMQ
-- **ENTONCES** expone esa novedad en `GET /api/system/status`
+- **ENTONCES** actualiza su estado en memoria y expone esa novedad en `GET /api/system/status`
 - **Y** el frontend puede refrescar o habilitar los controles correspondientes
 
 ### Requerimiento: Manejo de fallas de servicios internos

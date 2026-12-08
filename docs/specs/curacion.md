@@ -107,22 +107,22 @@ El agente DEBE resolver las colisiones de votos de un mismo usuario sobre una mi
 
 ### Requerimiento: Inferencia semántica de calificaciones con LLM
 
-El agente DEBE usar un modelo de lenguaje (con acceso controlado mediante `Repository MCP` cuando corresponda) para inferir una calificación entera de 1 a 5 en reseñas cuyo rating es nulo pero cuyo comentario contiene una opinión evaluable.
+El agente DEBE usar un modelo de lenguaje (con acceso controlado mediante `Repository MCP` cuando corresponda) para inferir una calificación entera de 1 a 5 en reseñas sobrevivientes cuyo rating es nulo, eliminando aquellas que no puedan asociarse a una calificación válida.
 
 #### Escenario: Reseña con rating nulo y texto evaluable
-- **CUANDO** una reseña tiene `rating: null` y un comentario con contenido de opinión
+- **CUANDO** una reseña tiene `rating: null` y un comentario con contenido de opinión evaluable
 - **ENTONCES** el agente envía el texto al LLM
-- **Y** registra la calificación entera inferida en la reseña
+- **Y** registra la calificación entera inferida (1 a 5) en la reseña
 - **Y** guarda la justificación emitida por el modelo en la auditoría
 
-#### Escenario: Reseña nula sin contenido evaluable
-- **CUANDO** una reseña tiene `rating: null` y un comentario vacío o sin opinión
+#### Escenario: Reseña con rating nulo sin opinión evaluable
+- **CUANDO** una reseña sobreviviente tiene `rating: null` y su comentario no permite inferir una calificación
 - **ENTONCES** el agente no inventa una calificación
-- **Y** la marca para revisión o la descarta según la regla de spam
+- **Y** elimina la reseña y registra la baja en la auditoría
 
 ### Requerimiento: Validación de la inferencia del LLM
 
-El agente DEBE validar la respuesta del LLM antes de persistirla, aceptando solo calificaciones enteras dentro del rango 1 a 5.
+El agente DEBE validar la respuesta del LLM antes de persistirla, aceptando únicamente calificaciones enteras dentro del rango 1 a 5.
 
 #### Escenario: Respuesta válida del LLM
 - **CUANDO** el LLM devuelve una calificación entera entre 1 y 5
@@ -130,50 +130,49 @@ El agente DEBE validar la respuesta del LLM antes de persistirla, aceptando solo
 
 #### Escenario: Respuesta inválida del LLM
 - **CUANDO** el LLM devuelve un valor fuera de rango, no entero o no interpretable
-- **ENTONCES** el agente rechaza el resultado y reintenta o deja la reseña sin calificación
-- **Y** registra el intento fallido en la auditoría
+- **ENTONCES** el agente rechaza el resultado y reintenta la inferencia hasta el límite configurado
+- **Y** si agotados los reintentos no obtiene una calificación entera válida entre 1 y 5, elimina la reseña y registra la eliminación en la auditoría
 
-### Requerimiento: Degradación ante fallas del LLM
+### Requerimiento: Estado degradado ante indisponibilidad del LLM
 
-Si el proveedor de LLM no está disponible, el agente DEBE continuar con las reglas determinísticas y dejar pendientes las inferencias semánticas sin corromper datos.
+El agente ejecuta primero las etapas de saneamiento determinístico idempotente mientras el estado de curación es `running`. Si al alcanzar la etapa de inferencia semántica el proveedor de LLM no está disponible tras agotar los reintentos de conexión, el agente NO DEBE marcar la curación como `done` ni publicar `catalog.cleaned`, y DEBE pasar el estado de curación a `degraded`.
 
-#### Escenario: LLM no disponible
-- **CUANDO** el agente no puede comunicarse con el LLM
-- **ENTONCES** completa el saneamiento determinístico
-- **Y** deja las reseñas pendientes de inferencia identificadas para un intento posterior
-- **Y** informa el estado degradado en la auditoría
+#### Escenario: LLM no disponible tras el saneamiento determinístico
+- **CUANDO** el agente completó las etapas determinísticas idempotentes y no logra comunicarse con el proveedor de LLM tras los reintentos configurados
+- **ENTONCES** detiene la transición a `done` sin publicar `catalog.cleaned`
+- **Y** registra el estado de curación como `degraded`, manteniendo las recomendaciones y nuevas interacciones deshabilitadas hasta que la etapa del LLM pueda completarse
 
 ### Requerimiento: Registro de auditoría de cada corrección
 
-El agente DEBE registrar cada anomalía detectada y cada corrección aplicada con tipo de anomalía, colección, identificador del registro, valor original, valor corregido, motivo y resultado del LLM cuando corresponda.
+El agente DEBE registrar cada anomalía detectada y cada corrección o baja aplicada con tipo de anomalía, colección, identificador del registro, valor original, valor resultante, motivo y resultado del LLM cuando corresponda.
 
 #### Escenario: Corrección determinística auditada
-- **CUANDO** el agente corrige una anomalía
+- **CUANDO** el agente corrige o depura una anomalía
 - **ENTONCES** crea un registro de auditoría con el antes y el después
-- **Y** incluye el motivo de la corrección
+- **Y** incluye el motivo de la decisión
 
 #### Escenario: Inferencia auditada
 - **CUANDO** el agente infiere una calificación con el LLM
 - **ENTONCES** el registro de auditoría incluye la calificación inferida y la justificación del modelo
 
-### Requerimiento: Idempotencia, reanudación y notificación
+### Requerimiento: Idempotencia entre arranques y notificación
 
-El agente DEBE detectar que el catálogo ya fue saneado, NO DEBE repetir el proceso pesado de limpieza en arranques posteriores, y DEBE publicar `catalog.cleaned` en RabbitMQ al finalizar.
+El agente DEBE detectar que el catálogo ya alcanzó el estado saneado (`done`), NO DEBE repetir el proceso pesado de limpieza en arranques posteriores sobre datos ya curados, y DEBE publicar `catalog.cleaned` en RabbitMQ al finalizar exitosamente la curación.
 
 #### Escenario: Arranque sobre datos ya curados
-- **CUANDO** el agente inicia y el catálogo ya está marcado como saneado
+- **CUANDO** el agente inicia y el catálogo ya está marcado como saneado (`done`)
 - **ENTONCES** omite la limpieza completa
 - **Y** confirma el estado curado para permitir el arranque rápido del resto del sistema
 
-#### Escenario: Interrupción durante la limpieza
-- **CUANDO** el agente se interrumpe antes de finalizar
-- **ENTONCES** al reiniciar retoma el trabajo pendiente sin volver a corregir lo ya corregido
+#### Escenario: Reinicio tras curación incompleta
+- **CUANDO** el agente inicia y la curación previa no alcanzó el estado `done` (por interrupción o estado `degraded`)
+- **ENTONCES** ejecuta nuevamente el proceso de curación de forma idempotente hasta completarlo y publicar `catalog.cleaned`
 
 ---
 
 ## Referencias
 
 - Ver [dataset.md](../datos/dataset.md) para detalles sobre los conteos y tipos exactos de anomalías en el dataset semilla.
-- Ver [modelo-datos.md](../datos/modelo-datos.md) para detalles sobre `movies_quarantine`, `audit_logs` y los campos de curación.
+- Ver [modelo-datos.md](../datos/modelo-datos.md) para detalles sobre `movies_quarantine`, `audit_logs` y las colecciones operativas.
 - Ver [componentes.md](../arquitectura/componentes.md) para detalles sobre el rol de `Cleaning Service` y `Repository MCP`.
 - Ver [auditoria.md](auditoria.md) para detalles sobre la visualización de los resultados de curación en `/audit`.

@@ -13,9 +13,7 @@ from app.domains.ops.types import (
     AuditEntryStatus,
     AuditLogInput,
     CurationStatus,
-    RecommendationsStatus,
     UpdateCurationStateInput,
-    UpdateRecommendationsStateInput,
 )
 
 
@@ -53,12 +51,6 @@ def test_audit_anomaly_type_has_11_lowercase_values() -> None:
 
 def test_status_and_collection_enums_are_lowercase() -> None:
     assert [m.value for m in CurationStatus] == ["pending", "running", "done", "degraded"]
-    assert [m.value for m in RecommendationsStatus] == [
-        "pending",
-        "indexing",
-        "ready",
-        "degraded",
-    ]
     assert [m.value for m in AuditEntryStatus] == [
         "fixed",
         "quarantined",
@@ -122,14 +114,11 @@ async def test_get_system_state_defaults_when_missing() -> None:
     assert state.curation.started_at is None
     assert state.curation.finished_at is None
     assert state.curation.metrics is None
-    assert state.recommendations.status == RecommendationsStatus.pending
-    assert state.recommendations.indexed_at is None
-    assert state.recommendations.version is None
     assert state.data_version is None
     assert state.updated_at is None
 
 
-async def test_update_curation_state_uses_dot_notation_and_preserves_recommendations() -> None:
+async def test_update_curation_state_uses_dot_notation_and_preserves_unset_fields() -> None:
     db = _mock_db()
     now = datetime(2026, 5, 1, 12, 0, 0, tzinfo=timezone.utc)
     db.system_state.find_one_and_update = AsyncMock(
@@ -140,11 +129,6 @@ async def test_update_curation_state_uses_dot_notation_and_preserves_recommendat
                 "startedAt": now,
                 "finishedAt": None,
                 "metrics": {"processed": 100},
-            },
-            "recommendations": {
-                "status": "pending",
-                "indexedAt": None,
-                "version": None,
             },
             "dataVersion": "v1",
             "updatedAt": now,
@@ -164,7 +148,6 @@ async def test_update_curation_state_uses_dot_notation_and_preserves_recommendat
     assert result.curation.status == CurationStatus.running
     assert result.curation.started_at == "2026-05-01T12:00:00Z"
     assert result.curation.metrics == {"processed": 100}
-    assert result.recommendations.status == RecommendationsStatus.pending
     assert result.data_version == "v1"
 
     call_args = db.system_state.find_one_and_update.await_args
@@ -172,52 +155,9 @@ async def test_update_curation_state_uses_dot_notation_and_preserves_recommendat
     update_doc = call_args.args[1]
     assert "curation.status" in update_doc["$set"]
     assert "curation.finishedAt" not in update_doc["$set"]
-    assert "recommendations" in update_doc["$setOnInsert"]
-    assert all(not k.startswith("recommendations.") for k in update_doc["$set"])
+    assert "$setOnInsert" not in update_doc
     assert call_args.kwargs["upsert"] is True
     assert call_args.kwargs["return_document"] == ReturnDocument.AFTER
-
-
-async def test_update_recommendations_state_uses_dot_notation_and_preserves_curation() -> None:
-    db = _mock_db()
-    now = datetime(2026, 5, 1, 13, 0, 0, tzinfo=timezone.utc)
-    db.system_state.find_one_and_update = AsyncMock(
-        return_value={
-            "_id": "global",
-            "curation": {
-                "status": "done",
-                "startedAt": now,
-                "finishedAt": now,
-                "metrics": None,
-            },
-            "recommendations": {
-                "status": "ready",
-                "indexedAt": now,
-                "version": "als-2026",
-            },
-            "dataVersion": "v1",
-            "updatedAt": now,
-        }
-    )
-
-    result = await service.update_recommendations_state(
-        db,
-        UpdateRecommendationsStateInput(
-            status=RecommendationsStatus.ready,
-            indexed_at="2026-05-01T13:00:00Z",
-            version="als-2026",
-        ),
-    )
-
-    assert result.recommendations.status == RecommendationsStatus.ready
-    assert result.recommendations.version == "als-2026"
-    assert result.curation.status == CurationStatus.done
-
-    call_args = db.system_state.find_one_and_update.await_args
-    update_doc = call_args.args[1]
-    assert "recommendations.status" in update_doc["$set"]
-    assert "curation" in update_doc["$setOnInsert"]
-    assert all(not k.startswith("curation.") for k in update_doc["$set"])
 
 
 async def test_ensure_post_curation_indexes_raises_conflict_on_duplicate_key() -> None:
