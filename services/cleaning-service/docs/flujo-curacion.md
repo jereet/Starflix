@@ -42,6 +42,17 @@ Cien por ciento determinística (D1), con funciones puras en `app/pipeline/revie
 
 Las correcciones 5 a 7 de una misma reseña se aplican en un único parche (`bulkCurateReviews`), con una entrada de auditoría por campo.
 
+## Fase 4. Consolidación de votos duplicados
+
+Sobre las reseñas que sobrevivieron a la fase 3, se agrupan por `(user_id, movie_id)`. En el dataset semilla hay 458 pares con dos votos cada uno. Por cada grupo se conserva un único voto con esta regla determinística, en orden:
+
+1. Rating válido `1..5` antes que uno nulo (pendiente de inferencia).
+2. Fecha más reciente.
+3. Comentario más largo.
+4. `_id` mayor.
+
+Los demás votos se eliminan con `duplicate_vote`, `field: user_id,movie_id`, `status: removed`. Cada entrada guarda el rating, la fecha y el comentario descartados, el voto conservado (`after.keptReviewId`) y cuántos votos se consolidaron. Esta fase habilita el índice único `reviews(user_id, movie_id)` de la fase 6.
+
 ---
 
 ## Referencias

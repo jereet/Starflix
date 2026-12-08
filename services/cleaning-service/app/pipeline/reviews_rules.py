@@ -207,3 +207,23 @@ def evaluate_review(raw: dict[str, Any], movie_ids: set[str], now: datetime) -> 
         )
         evaluation.rating_after = rating_outcome.after
     return evaluation
+
+
+# --- votos duplicados ---
+
+def _date_sort_key(raw: Any) -> str:
+    if isinstance(raw, dict) and isinstance(raw.get("$date"), str):
+        return raw["$date"]
+    return ""
+
+
+def pick_surviving_vote(group: list[dict[str, Any]]) -> dict[str, Any]:
+    """Regla determinística: rating válido sobre nulo → fecha más reciente →
+    comentario más largo → `_id` mayor."""
+    def key(raw: dict[str, Any]) -> tuple[int, str, int, str]:
+        rating = raw.get("rating")
+        has_rating = int(isinstance(rating, int) and not isinstance(rating, bool) and 1 <= rating <= 5)
+        comment = raw.get("comment") if isinstance(raw.get("comment"), str) else ""
+        return has_rating, _date_sort_key(raw.get("date")), len(comment.strip()), _oid(raw.get("_id"))
+
+    return max(group, key=key)

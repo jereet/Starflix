@@ -8,6 +8,7 @@ from app.pipeline.reviews_rules import (
     is_valid_user_id,
     normalize_review_date,
     normalize_review_rating,
+    pick_surviving_vote,
 )
 
 NOW = datetime(2026, 12, 8, 12, 0, tzinfo=timezone.utc)
@@ -122,3 +123,21 @@ def test_rating_fuera_de_rango_queda_nulo_para_el_llm():
     assert evaluation.rating_after is None
     change = evaluation.changes[0]
     assert (change.field, change.before, change.after) == ("rating", 999, None)
+
+
+def test_voto_superviviente_prioriza_rating_fecha_comentario_e_id():
+    con_rating = _review(rating=3, date={"$date": "2023-01-01T00:00:00Z"})
+    nulo_reciente = {**_review(rating=None, date={"$date": "2024-06-01T00:00:00Z"}), "_id": {"$oid": "c" * 24}}
+    assert pick_surviving_vote([con_rating, nulo_reciente]) is con_rating
+
+    viejo = _review(date={"$date": "2023-01-01T00:00:00Z"})
+    nuevo = {**_review(date={"$date": "2024-01-01T00:00:00Z"}), "_id": {"$oid": "1" * 24}}
+    assert pick_surviving_vote([viejo, nuevo]) is nuevo
+
+    corto = {**_review(comment="ok"), "_id": {"$oid": "f" * 24}}
+    largo = _review(comment="A much longer and detailed comment")
+    assert pick_surviving_vote([corto, largo]) is largo
+
+    a = {**_review(), "_id": {"$oid": "1" * 24}}
+    b = {**_review(), "_id": {"$oid": "2" * 24}}
+    assert pick_surviving_vote([a, b]) is b

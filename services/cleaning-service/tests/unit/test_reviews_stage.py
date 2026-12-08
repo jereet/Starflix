@@ -64,3 +64,21 @@ async def test_segunda_corrida_no_encuentra_nada():
     await _stage(repo).sanitize("run_1", NOW)
     again = await _stage(repo).sanitize("run_1", NOW)
     assert (again.removed, again.patched) == (0, 0)
+
+
+async def test_consolida_votos_duplicados_por_usuario_y_pelicula():
+    repo = FakeRepository(
+        movies=[_movie()],
+        reviews=[
+            _review(1, rating=None, date={"$date": "2024-05-01T00:00:00Z"}),
+            {**_review(1, rating=5), "_id": {"$oid": oid(201)}},
+            _review(2),
+        ],
+    )
+    result = await _stage(repo).consolidate_votes("run_1")
+    assert (result.groups, result.removed) == (1, 1)
+    assert set(repo.reviews) == {oid(201), oid(102)}
+    audit = repo.audits_of("duplicate_vote")[0]
+    assert audit["documentId"] == oid(101)
+    assert audit["after"] == {"keptReviewId": oid(201)}
+    assert "2 votos" in audit["reason"]
