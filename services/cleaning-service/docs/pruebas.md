@@ -33,7 +33,17 @@ docker compose exec -e CLEANING_IT_REPOSITORY_URL=http://repository:8000 \
 
 ## Prueba de punta a punta
 
-La curación completa se verificó con `docker compose` sobre el dataset semilla, usando volúmenes nuevos. Las fases determinísticas 1 a 4 tardan alrededor de 25 s. La descarga del modelo corre en paralelo y termina antes. El resultado se inspecciona en `GET /internal/audit/summary` y en los logs del servicio, que informan los totales de cada fase.
+Arranque en frío completo con `docker compose` sobre el dataset semilla, con volúmenes nuevos y `gemma-4-26b-a4b-it` en el plan gratuito de la API de Gemini. Medido sobre la máquina de referencia, un Ryzen 5 5500U:
+
+| Tramo | Duración | Resultado |
+|---|---|---|
+| MongoDB (carga del dataset) + `repository` | ~46 s | — |
+| Fases 1 a 4 (determinísticas) | ~23 s | 2.454 películas corregidas. 712 en cuarentena (667 grupos). 4.169 reseñas eliminadas y 2.509 corregidas. 404 votos consolidados. |
+| Fase 5a | ~1 s | Sin años ambiguos: la fecha de estreno resolvió todos. |
+| Fase 5b | ~14 min | 2.054 reseñas, 831 textos únicos, 35 llamadas, 40 reintentos por `503` recuperados. |
+| **Total hasta `catalog.cleaned`** | **~15 min** | `system_state` en `done`, evento publicado en la cola durable y `/health` en `done`. |
+
+También se verificó la reanudación idempotente: un reinicio a mitad de la fase 5b retoma con el mismo `runId` y las fases 1 a 4 terminan sin cambios en ~20 s.
 
 ---
 
