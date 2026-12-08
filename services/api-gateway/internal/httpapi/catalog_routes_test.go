@@ -29,7 +29,7 @@ func newCatalogTestRouter(t *testing.T, catalogURL string) http.Handler {
 	return NewRouter(RouterDeps{
 		Logger:         log,
 		Proxy:          proxyClient,
-		RabbitMQStatus: func() string { return "mock" },
+		RabbitMQStatus: func() string { return "connected" },
 	})
 }
 
@@ -44,16 +44,14 @@ func TestCatalogMoviesListRoute(t *testing.T) {
 		gotQuery = r.URL.Query()
 
 		w.Header().Set("Content-Type", "application/json; charset=utf-8")
-		w.Header().Set("X-Catalog-Partial", "true")
-		w.Header().Set("X-Curation-Status", "running")
 		w.WriteHeader(http.StatusOK)
-		_, _ = w.Write([]byte(`{"items":[{"id":"64f000000000000000000001","title":"Blade Runner"}],"page":2,"limit":48,"total":1,"totalPages":1,"hasNextPage":false,"hasPrevPage":true,"partial":true,"curationStatus":"running"}`))
+		_, _ = w.Write([]byte(`{"items":[{"id":"64f000000000000000000001","title":"Blade Runner"}],"page":2,"limit":48,"total":1,"totalPages":1,"hasNextPage":false,"hasPrevPage":true}`))
 	}))
 	defer upstream.Close()
 
 	router := newCatalogTestRouter(t, upstream.URL)
 
-	t.Run("reenvía query params y headers de respuesta parcial", func(t *testing.T) {
+	t.Run("reenvía query params del contrato", func(t *testing.T) {
 		req := httptest.NewRequest(http.MethodGet, "/api/movies?page=2&limit=48&q=blade&genre=Drama&genre=Sci-Fi&ignored=1", nil)
 		rec := httptest.NewRecorder()
 		router.ServeHTTP(rec, req)
@@ -72,10 +70,6 @@ func TestCatalogMoviesListRoute(t *testing.T) {
 		}
 		if gotQuery.Has("ignored") {
 			t.Errorf("no debería reenviar parámetros fuera de contrato: %v", gotQuery)
-		}
-		if rec.Header().Get("X-Catalog-Partial") != "true" || rec.Header().Get("X-Curation-Status") != "running" {
-			t.Errorf("headers parciales no propagados: partial=%q curation=%q",
-				rec.Header().Get("X-Catalog-Partial"), rec.Header().Get("X-Curation-Status"))
 		}
 	})
 
@@ -114,15 +108,11 @@ func TestCatalogMovieDetailAndReviewsRoutes(t *testing.T) {
 
 		switch r.URL.Path {
 		case "/internal/movies/" + validID:
-			w.Header().Set("X-Catalog-Partial", "false")
-			w.Header().Set("X-Curation-Status", "done")
 			w.WriteHeader(http.StatusOK)
-			_, _ = w.Write([]byte(`{"id":"` + validID + `","title":"Blade Runner","partial":false,"curationStatus":"done"}`))
+			_, _ = w.Write([]byte(`{"id":"` + validID + `","title":"Blade Runner"}`))
 		case "/internal/movies/" + validID + "/reviews":
-			w.Header().Set("X-Catalog-Partial", "false")
-			w.Header().Set("X-Curation-Status", "done")
 			w.WriteHeader(http.StatusOK)
-			_, _ = w.Write([]byte(`{"items":[],"page":1,"limit":5,"total":0,"totalPages":0,"hasNextPage":false,"hasPrevPage":false,"partial":false,"curationStatus":"done"}`))
+			_, _ = w.Write([]byte(`{"items":[],"page":1,"limit":5,"total":0,"totalPages":0,"hasNextPage":false,"hasPrevPage":false}`))
 		default:
 			w.WriteHeader(http.StatusNotFound)
 			_, _ = w.Write([]byte(`{"error":{"code":"MOVIE_NOT_FOUND","message":"La película solicitada no existe."}}`))
@@ -139,9 +129,6 @@ func TestCatalogMovieDetailAndReviewsRoutes(t *testing.T) {
 
 		if rec.Code != http.StatusOK {
 			t.Fatalf("status = %d, esperaba 200", rec.Code)
-		}
-		if rec.Header().Get("X-Curation-Status") != "done" {
-			t.Errorf("X-Curation-Status = %q, esperaba done", rec.Header().Get("X-Curation-Status"))
 		}
 	})
 

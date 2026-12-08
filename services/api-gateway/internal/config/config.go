@@ -23,15 +23,9 @@ const (
 	defaultAIServiceURL             = "http://ai-service:3005"
 	defaultUpstreamTimeoutMs        = 5000
 	defaultAIUpstreamTimeoutMs      = 30000
-	defaultRabbitMQMode             = "amqp"
 	defaultRabbitMQURL              = "amqp://starflix:starflix@rabbitmq:5672/"
 	defaultRabbitMQExchange         = "starflix.events"
 	defaultRabbitMQReconnectMs      = 3000
-)
-
-const (
-	RabbitMQModeAMQP = "amqp"
-	RabbitMQModeMock = "mock"
 )
 
 // ServerConfig agrupa los parámetros de red, logging y apagado del servidor HTTP.
@@ -58,9 +52,8 @@ type UpstreamsConfig struct {
 	AITimeout         time.Duration
 }
 
-// RabbitMQConfig agrupa la configuración del consumidor de eventos en RabbitMQ.
+// RabbitMQConfig agrupa la configuración del suscriptor de eventos en RabbitMQ.
 type RabbitMQConfig struct {
-	Mode           string
 	URL            string
 	Exchange       string
 	ReconnectDelay time.Duration
@@ -96,15 +89,12 @@ func LoadFromLookup(lookup func(string) (string, bool)) (Config, error) {
 	defaultTimeout := positiveDurationMsOrDefault(lookup, "DEFAULT_UPSTREAM_TIMEOUT_MS", defaultUpstreamTimeoutMs, &errs)
 	aiTimeout := positiveDurationMsOrDefault(lookup, "AI_UPSTREAM_TIMEOUT_MS", defaultAIUpstreamTimeoutMs, &errs)
 
-	rabbitMode := enumOrDefault(lookup, "RABBITMQ_MODE", defaultRabbitMQMode, []string{RabbitMQModeAMQP, RabbitMQModeMock}, &errs)
 	rabbitExchange := stringOrDefault(lookup, "RABBITMQ_EXCHANGE", defaultRabbitMQExchange)
 	rabbitReconnect := positiveDurationMsOrDefault(lookup, "RABBITMQ_RECONNECT_MS", defaultRabbitMQReconnectMs, &errs)
 
 	rabbitURL := stringOrDefault(lookup, "RABBITMQ_URL", defaultRabbitMQURL)
-	if rabbitMode == RabbitMQModeAMQP {
-		if err := validateAMQPURL("RABBITMQ_URL", rabbitURL); err != nil {
-			errs = append(errs, err)
-		}
+	if err := validateAMQPURL("RABBITMQ_URL", rabbitURL); err != nil {
+		errs = append(errs, err)
 	}
 
 	if len(errs) > 0 {
@@ -128,7 +118,6 @@ func LoadFromLookup(lookup func(string) (string, bool)) (Config, error) {
 			AITimeout:         aiTimeout,
 		},
 		RabbitMQ: RabbitMQConfig{
-			Mode:           rabbitMode,
 			URL:            rabbitURL,
 			Exchange:       rabbitExchange,
 			ReconnectDelay: rabbitReconnect,

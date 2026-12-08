@@ -27,7 +27,7 @@ func decodeErrorBody(t *testing.T, body []byte) (string, string) {
 	return env.Error.Code, env.Error.Message
 }
 
-func TestForwardPassthroughHeadersQueryAndObserver(t *testing.T) {
+func TestForwardPassthroughHeadersAndQuery(t *testing.T) {
 	var receivedPath string
 	var receivedGenres []string
 	var receivedReqID string
@@ -40,18 +40,15 @@ func TestForwardPassthroughHeadersQueryAndObserver(t *testing.T) {
 		receivedAccept = r.Header.Get("Accept")
 
 		w.Header().Set("Content-Type", "application/json; charset=utf-8")
+		w.Header().Set("Cache-Control", "no-store")
 		w.Header().Set("X-Catalog-Partial", "true")
 		w.Header().Set("X-Curation-Status", "running")
 		w.Header().Set("X-Powered-By", "secret-internal-framework")
 		w.Header().Set("Server", "internal-node")
 		w.WriteHeader(http.StatusOK)
-		_, _ = w.Write([]byte(`{"items":[],"partial":true,"curationStatus":"running"}`))
+		_, _ = w.Write([]byte(`{"items":[]}`))
 	}))
 	defer upstream.Close()
-
-	var observedService Service
-	var observedStatus int
-	var observedCuration string
 
 	client := NewClient(ClientOptions{
 		Upstreams: config.UpstreamsConfig{
@@ -60,11 +57,6 @@ func TestForwardPassthroughHeadersQueryAndObserver(t *testing.T) {
 			AITimeout:      5 * time.Second,
 		},
 		Logger: logger.New("debug", &bytes.Buffer{}),
-		Observer: func(service Service, statusCode int, headers http.Header) {
-			observedService = service
-			observedStatus = statusCode
-			observedCuration = headers.Get("X-Curation-Status")
-		},
 	})
 
 	req := httptest.NewRequest(http.MethodGet, "/api/movies?genre=Drama&genre=Sci-Fi&page=2", nil)
@@ -91,19 +83,16 @@ func TestForwardPassthroughHeadersQueryAndObserver(t *testing.T) {
 	if receivedAccept != "application/json" {
 		t.Errorf("upstream Accept = %q, esperaba application/json", receivedAccept)
 	}
-	if rec.Header().Get("X-Catalog-Partial") != "true" {
-		t.Errorf("X-Catalog-Partial = %q, esperaba true", rec.Header().Get("X-Catalog-Partial"))
+	if rec.Header().Get("Cache-Control") != "no-store" {
+		t.Errorf("Cache-Control = %q, esperaba no-store", rec.Header().Get("Cache-Control"))
 	}
-	if rec.Header().Get("X-Curation-Status") != "running" {
-		t.Errorf("X-Curation-Status = %q, esperaba running", rec.Header().Get("X-Curation-Status"))
+	if rec.Header().Get("X-Catalog-Partial") != "" || rec.Header().Get("X-Curation-Status") != "" {
+		t.Errorf("headers de estado de curación no deberían reenviarse: X-Catalog-Partial=%q X-Curation-Status=%q",
+			rec.Header().Get("X-Catalog-Partial"), rec.Header().Get("X-Curation-Status"))
 	}
 	if rec.Header().Get("X-Powered-By") != "" || rec.Header().Get("Server") != "" {
 		t.Errorf("headers internos filtrados al cliente: X-Powered-By=%q Server=%q",
 			rec.Header().Get("X-Powered-By"), rec.Header().Get("Server"))
-	}
-	if observedService != ServiceCatalog || observedStatus != http.StatusOK || observedCuration != "running" {
-		t.Errorf("observer recibió (%q, %d, %q), esperaba (%q, 200, running)",
-			observedService, observedStatus, observedCuration, ServiceCatalog)
 	}
 }
 
@@ -203,6 +192,48 @@ func TestForwardPreservesDomainErrorStatuses(t *testing.T) {
 			gotCode, gotMsg := decodeErrorBody(t, rec.Body.Bytes())
 			if gotCode != tc.code || gotMsg != tc.msg {
 				t.Errorf("error = (%q, %q), esperaba (%q, %q)", gotCode, gotMsg, tc.code, tc.msg)
+			}
+		})
+	}
+}
+
+func TestForwardPropagatesRetryAfterOn423(t *testing.T) {
+	services := []struct {
+		service Service
+		path    string
+	}{
+		{service: ServiceRecommendation, path: "/internal/recommendations"},
+		{service: ServiceInteraction, path: "/internal/interactions"},
+	}
+
+	for _, svc := range services {
+		t.Run(string(svc.service), func(t *testing.T) {
+			upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+				w.Header().Set("Content-Type", "application/json")
+				w.Header().Set("Retry-After", "10")
+				w.WriteHeader(http.StatusLocked)
+				_, _ = w.Write([]byte(`{"error":{"code":"SYSTEM_NOT_READY","message":"Todavía no disponible."}}`))
+			}))
+			defer upstream.Close()
+
+			client := NewClient(ClientOptions{
+				Upstreams: config.UpstreamsConfig{
+					RecommendationURL: upstream.URL,
+					InteractionURL:    upstream.URL,
+					DefaultTimeout:    2 * time.Second,
+					AITimeout:         5 * time.Second,
+				},
+			})
+
+			req := httptest.NewRequest(http.MethodGet, "/api/x", nil)
+			rec := httptest.NewRecorder()
+			client.Forward(rec, req, ForwardOptions{Service: svc.service, Path: svc.path})
+
+			if rec.Code != http.StatusLocked {
+				t.Fatalf("status = %d, esperaba 423", rec.Code)
+			}
+			if got := rec.Header().Get("Retry-After"); got != "10" {
+				t.Errorf("Retry-After = %q, esperaba 10", got)
 			}
 		})
 	}

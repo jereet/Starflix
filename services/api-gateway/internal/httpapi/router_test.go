@@ -18,11 +18,6 @@ func TestHealthEndpoint(t *testing.T) {
 		wantRabbitMQ string
 	}{
 		{
-			name:         "modo mock",
-			statusFn:     func() string { return "mock" },
-			wantRabbitMQ: "mock",
-		},
-		{
 			name:         "conectado a rabbitmq",
 			statusFn:     func() string { return "connected" },
 			wantRabbitMQ: "connected",
@@ -76,7 +71,7 @@ func TestRequestIDPropagationAndSanitization(t *testing.T) {
 	var logBuf bytes.Buffer
 	r := NewRouter(RouterDeps{
 		Logger:         logger.New("debug", &logBuf),
-		RabbitMQStatus: func() string { return "mock" },
+		RabbitMQStatus: func() string { return "connected" },
 	})
 
 	var capturedCtxID string
@@ -117,7 +112,7 @@ func TestNotFoundReturnsUniformJSON(t *testing.T) {
 	var logBuf bytes.Buffer
 	r := NewRouter(RouterDeps{
 		Logger:         logger.New("info", &logBuf),
-		RabbitMQStatus: func() string { return "mock" },
+		RabbitMQStatus: func() string { return "connected" },
 	})
 
 	req := httptest.NewRequest(http.MethodGet, "/api/no-existe", nil)
@@ -147,7 +142,7 @@ func TestMethodNotAllowedReturnsUniformJSON(t *testing.T) {
 	var logBuf bytes.Buffer
 	r := NewRouter(RouterDeps{
 		Logger:         logger.New("info", &logBuf),
-		RabbitMQStatus: func() string { return "mock" },
+		RabbitMQStatus: func() string { return "connected" },
 	})
 
 	req := httptest.NewRequest(http.MethodPost, "/health", nil)
@@ -171,7 +166,7 @@ func TestRecovererReturnsUniformInternalErrorWithoutLeakingDetails(t *testing.T)
 	var logBuf bytes.Buffer
 	r := NewRouter(RouterDeps{
 		Logger:         logger.New("info", &logBuf),
-		RabbitMQStatus: func() string { return "mock" },
+		RabbitMQStatus: func() string { return "connected" },
 	})
 
 	r.Get("/api/boom", func(http.ResponseWriter, *http.Request) {

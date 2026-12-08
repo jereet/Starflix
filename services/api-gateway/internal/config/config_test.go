@@ -59,8 +59,8 @@ func TestLoadFromLookupDefaults(t *testing.T) {
 	if cfg.Upstreams.AITimeout != 30*time.Second {
 		t.Errorf("AITimeout = %v, esperaba %v", cfg.Upstreams.AITimeout, 30*time.Second)
 	}
-	if cfg.RabbitMQ.Mode != RabbitMQModeAMQP {
-		t.Errorf("RabbitMQ.Mode = %q, esperaba %q", cfg.RabbitMQ.Mode, RabbitMQModeAMQP)
+	if cfg.RabbitMQ.URL != "amqp://starflix:starflix@rabbitmq:5672/" {
+		t.Errorf("RabbitMQ.URL = %q, esperaba el default", cfg.RabbitMQ.URL)
 	}
 	if cfg.RabbitMQ.Exchange != "starflix.events" {
 		t.Errorf("RabbitMQ.Exchange = %q, esperaba %q", cfg.RabbitMQ.Exchange, "starflix.events")
@@ -83,8 +83,7 @@ func TestLoadFromLookupOverrides(t *testing.T) {
 		"AI_SERVICE_URL":              "http://localhost:4005",
 		"DEFAULT_UPSTREAM_TIMEOUT_MS": "1500",
 		"AI_UPSTREAM_TIMEOUT_MS":      "45000",
-		"RABBITMQ_MODE":               "MOCK",
-		"RABBITMQ_URL":                "not-validated-in-mock-mode",
+		"RABBITMQ_URL":                "amqps://user:pass@broker:5671/vhost",
 		"RABBITMQ_EXCHANGE":           "custom.events",
 		"RABBITMQ_RECONNECT_MS":       "1000",
 	}
@@ -115,8 +114,8 @@ func TestLoadFromLookupOverrides(t *testing.T) {
 	if cfg.Upstreams.AITimeout != 45*time.Second {
 		t.Errorf("AITimeout = %v, esperaba %v", cfg.Upstreams.AITimeout, 45*time.Second)
 	}
-	if cfg.RabbitMQ.Mode != RabbitMQModeMock {
-		t.Errorf("RabbitMQ.Mode = %q, esperaba %q", cfg.RabbitMQ.Mode, RabbitMQModeMock)
+	if cfg.RabbitMQ.URL != "amqps://user:pass@broker:5671/vhost" {
+		t.Errorf("RabbitMQ.URL = %q, esperaba override", cfg.RabbitMQ.URL)
 	}
 	if cfg.RabbitMQ.Exchange != "custom.events" {
 		t.Errorf("RabbitMQ.Exchange = %q, esperaba %q", cfg.RabbitMQ.Exchange, "custom.events")
@@ -178,13 +177,8 @@ func TestLoadFromLookupValidationErrors(t *testing.T) {
 			wantErrContain: "AI_SERVICE_URL",
 		},
 		{
-			name:           "rabbitmq mode desconocido",
-			env:            map[string]string{"RABBITMQ_MODE": "kafka"},
-			wantErrContain: "RABBITMQ_MODE",
-		},
-		{
-			name:           "rabbitmq URL inválida en modo amqp",
-			env:            map[string]string{"RABBITMQ_MODE": "amqp", "RABBITMQ_URL": "http://rabbitmq:5672"},
+			name:           "rabbitmq URL con esquema no AMQP",
+			env:            map[string]string{"RABBITMQ_URL": "http://rabbitmq:5672"},
 			wantErrContain: "RABBITMQ_URL",
 		},
 		{
@@ -211,7 +205,7 @@ func TestLoadFromLookupAggregatesMultipleErrors(t *testing.T) {
 	env := map[string]string{
 		"PORT":                "99999",
 		"CATALOG_SERVICE_URL": "invalida",
-		"RABBITMQ_MODE":       "otro",
+		"RABBITMQ_URL":        "kafka://broker",
 	}
 
 	_, err := LoadFromLookup(mapLookup(env))
@@ -219,7 +213,7 @@ func TestLoadFromLookupAggregatesMultipleErrors(t *testing.T) {
 		t.Fatal("esperaba múltiples errores agregados, obtuvo nil")
 	}
 
-	for _, expected := range []string{"PORT", "CATALOG_SERVICE_URL", "RABBITMQ_MODE"} {
+	for _, expected := range []string{"PORT", "CATALOG_SERVICE_URL", "RABBITMQ_URL"} {
 		if !strings.Contains(err.Error(), expected) {
 			t.Errorf("error agregado %q debería mencionar %q", err.Error(), expected)
 		}
@@ -228,7 +222,7 @@ func TestLoadFromLookupAggregatesMultipleErrors(t *testing.T) {
 
 func TestLoadUsesProcessEnvironment(t *testing.T) {
 	t.Setenv("PORT", "8123")
-	t.Setenv("RABBITMQ_MODE", "mock")
+	t.Setenv("RABBITMQ_EXCHANGE", "env.events")
 
 	cfg, err := Load()
 	if err != nil {
@@ -237,7 +231,7 @@ func TestLoadUsesProcessEnvironment(t *testing.T) {
 	if cfg.Server.Port != 8123 {
 		t.Errorf("Port = %d, esperaba 8123", cfg.Server.Port)
 	}
-	if cfg.RabbitMQ.Mode != RabbitMQModeMock {
-		t.Errorf("RabbitMQ.Mode = %q, esperaba %q", cfg.RabbitMQ.Mode, RabbitMQModeMock)
+	if cfg.RabbitMQ.Exchange != "env.events" {
+		t.Errorf("RabbitMQ.Exchange = %q, esperaba env.events", cfg.RabbitMQ.Exchange)
 	}
 }

@@ -51,7 +51,7 @@ El API Gateway DEBE validar la forma y los rangos de los datos de entrada antes 
 
 ### Requerimiento: Intermediación de estado y notificaciones de habilitación
 
-El API Gateway NO DEBE consultar a `Repository` ni persistir estado de negocio en base de datos. DEBE reenviar sin alteración las respuestas de los microservicios (incluidos los bloqueos `423` de servicios condicionados) y mantener en memoria `GET /api/system/status` escuchando `catalog.cleaned` y `recommendations.ready` en RabbitMQ e inicializándose al arrancar contra el estado HTTP de `cleaning-service` y `recommendation-service`.
+El API Gateway NO DEBE consultar a `Repository` ni mantener estado de negocio. DEBE reenviar sin alteración las respuestas de los microservicios (incluidos los bloqueos `423` y su header `Retry-After`) y DEBE traducir los eventos `catalog.cleaned` y `recommendations.ready` de RabbitMQ en avisos SSE por `GET /api/events`, escuchándolos con colas temporales exclusivas.
 
 #### Escenario: Consulta durante el arranque en frío
 - **CUANDO** la curación o la indexación de recomendaciones aún están en curso
@@ -60,8 +60,8 @@ El API Gateway NO DEBE consultar a `Repository` ni persistir estado de negocio e
 
 #### Escenario: Aviso de habilitación vía RabbitMQ
 - **CUANDO** el Gateway recibe `catalog.cleaned` o `recommendations.ready` desde RabbitMQ
-- **ENTONCES** actualiza su estado en memoria y expone esa novedad en `GET /api/system/status`
-- **Y** el frontend puede refrescar o habilitar los controles correspondientes
+- **ENTONCES** emite a todos los navegadores conectados a `GET /api/events` el evento SSE `interactions.available` o `recommendations.available`, respectivamente
+- **Y** el frontend muestra un aviso para recargar la página
 
 ### Requerimiento: Manejo de fallas de servicios internos
 

@@ -112,7 +112,7 @@ Recommendation Service → RabbitMQ (`recommendations.ready`)
 Referencia:
 * RabbitMQ coordina la finalización del proceso de limpieza (`catalog.cleaned`) para que `Recommendation Service` genere las recomendaciones sobre el dataset curado.
 * Una vez finalizada la generación de recomendaciones, `Recommendation Service` publica `recommendations.ready` en RabbitMQ.
-* `API Gateway` no almacena estado de negocio ni consulta a `Repository`: los microservicios devuelven respuestas parciales (o `423`) mientras no están operativos, y el Gateway escucha `catalog.cleaned` y `recommendations.ready` para notificar al frontend cuándo se habilitan esas funcionalidades por primera vez.
+* `API Gateway` no almacena estado de negocio ni consulta a `Repository`: los microservicios condicionados devuelven `423` con `Retry-After` mientras no están operativos, y el Gateway escucha `catalog.cleaned` y `recommendations.ready` para avisar al frontend por SSE (`GET /api/events`) cuándo se habilitan esas funcionalidades.
 
 ---
 
