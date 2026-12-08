@@ -57,7 +57,7 @@ func (c *CatalogChecker) Exists(ctx context.Context, movieID string) (bool, erro
 	}
 	defer resp.Body.Close()
 
-	if strings.EqualFold(resp.Header.Get(CurationStatusHeader), CurationStatusPending) {
+	if status := strings.TrimSpace(resp.Header.Get(CurationStatusHeader)); status != "" && !strings.EqualFold(status, "done") {
 		return false, ErrNotReady
 	}
 
