@@ -4,19 +4,28 @@ from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, Request, Response
 
+from app.api.audit import build_audit_router
 from app.api.health import build_health_router
+from app.clients.repository_graphql import RepositoryGraphQLClient
 from app.config import Settings, get_settings
 from app.errors import register_exception_handlers
 from app.logging_config import configure_logging
 
 
-def create_app(settings: Settings | None = None) -> FastAPI:
+def create_app(
+    settings: Settings | None = None,
+    repository: RepositoryGraphQLClient | None = None,
+) -> FastAPI:
     cfg = settings or get_settings()
     configure_logging(cfg.log_level)
+    repo = repository or RepositoryGraphQLClient(cfg)
 
     @asynccontextmanager
     async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
-        yield
+        try:
+            yield
+        finally:
+            await repo.close()
 
     application = FastAPI(
         title="Starflix Cleaning Service",
@@ -36,6 +45,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         return response
 
     application.include_router(build_health_router())
+    application.include_router(build_audit_router(repo))
     return application
 
 
