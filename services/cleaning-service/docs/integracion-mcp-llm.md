@@ -8,7 +8,7 @@ Cómo combina `cleaning-service` el LLM local con `Repository MCP` en las etapas
 |---|---|---|
 | Barridos y correcciones determinísticas, cuarentena, índices, `materializeUsers`, `system_state`, lecturas de `/audit` | GraphQL | Volumen alto, lotes de hasta 5.000 y lógica determinística. |
 | Diagnóstico inicial y final (`get_curation_snapshot`) | MCP | Contadores de violaciones del contrato, registrados en los logs y en `system_state.curation.metrics`. |
-| Casos residuales de `movies` (fase 5a) | MCP + LLM | `get_anomalous_movies_batch` → LLM → `apply_movie_curation_decisions`. |
+| Años de `movies` con varios candidatos (fase 5a) | MCP + LLM | `get_anomalous_movies_batch` → LLM → `apply_movie_curation_decisions`. |
 | Ratings nulos de `reviews` (fase 5b) | MCP + LLM | `get_unrated_reviews_batch` → LLM → `apply_review_inferences`. |
 
 **Frontera de seguridad:** el LLM nunca recibe herramientas ni acceso directo a MCP.
@@ -16,18 +16,12 @@ Cómo combina `cleaning-service` el LLM local con `Repository MCP` en las etapas
 - Las herramientas de `repository` vuelven a validar cada valor (rangos, existencia y que no se pise un rating válido) y escriben la auditoría con el `before` real y la justificación del modelo.
 - La creación de índices y el estado de la curación quedan fuera del alcance de MCP.
 
-## Fase 5a. Casos residuales de `movies`
+## Fase 5a. Años de `movies` con varios candidatos
 
-1. Se recorre `get_anomalous_movies_batch(focus="field_violations")` y se toman **solo** dos tipos de caso:
-   - `year` en texto con más de un año candidato válido (por ejemplo, `"2006è2007"`), que las reglas no pudieron desambiguar con `released`;
-   - `imdb.rating` numérico fuera de `0..10`.
-
-   Las demás violaciones que reporta MCP (por ejemplo, `year: null`) no son datos corruptos y se ignoran.
-2. Los casos se agrupan por campo y se envían en micro-lotes de `LLM_BATCH_SIZE` como líneas numeradas, con la longitud exacta del lote forzada por el JSON Schema (D12):
-   - **`imdb_rating`:** el modelo **decide** si el valor es un error de escala con la etiqueta `escala 0-100` o `irrecuperable`. El **reescalado lo calcula el código** (`x / 10`, redondeado a un decimal y validado en `0..10`). En las pruebas, el modelo de 1.5b calculaba mal la división (por ejemplo, `53 → 10.0`), por eso no se le delega la aritmética.
-   - **`year`:** el modelo devuelve la posición del candidato más plausible, o `null`. El código valida que la posición exista.
-3. Cualquier etiqueta inválida, o un lote sin respuesta interpretable, se registra como `null` (no disponible) con una justificación explícita. Así la curación nunca deja un valor fuera de contrato.
-4. `apply_movie_curation_decisions` aplica las correcciones y audita como `invalid_year` o `invalid_imdb_rating` (`status: fixed`), con el modelo y la justificación en `llm`. La justificación se arma con la decisión del modelo, por ejemplo: «El modelo interpretó 84 como un rating en escala 0-100; se reescaló a 8.4».
+1. Se recorre `get_anomalous_movies_batch(focus="field_violations")` y se toman **solo** los `year` en texto con más de un año candidato válido (por ejemplo, `"2006è2007"`), que las reglas no pudieron desambiguar con `released`. Las demás violaciones que reporta MCP (por ejemplo, `year: null`) no son datos corruptos y se ignoran. Los ratings de IMDb fuera de rango ya los resolvió la fase 1 con una regla determinística (D3).
+2. Los casos van en micro-lotes de `LLM_BATCH_SIZE` como líneas numeradas con el título, el valor crudo y los candidatos. El modelo devuelve `{positions: [...]}`: la posición del año más plausible, o `null`, con la longitud exacta del lote forzada por el JSON Schema (D12).
+3. El código valida que la posición exista entre los candidatos. Cualquier respuesta inválida, o un lote sin respuesta interpretable, se registra como `null` (no disponible) con una justificación explícita.
+4. `apply_movie_curation_decisions` aplica las correcciones y audita como `invalid_year` (`status: fixed`), con el modelo y la justificación en `llm` (por ejemplo, «El modelo eligió 2006 entre los años candidatos [2006, 2007]»).
 
 ```mermaid
 sequenceDiagram
@@ -36,10 +30,10 @@ sequenceDiagram
     participant L as Ollama
     C->>M: get_anomalous_movies_batch(after_id)
     M-->>C: items {id, title, raw_fields}
-    C->>C: filtrar años ambiguos e IMDb fuera de 0..10
+    C->>C: filtrar años con varios candidatos
     C->>L: micro-lote + JSON Schema
-    L-->>C: etiquetas o posiciones (longitud exacta)
-    C->>C: calcular el valor final y validarlo (o null)
+    L-->>C: posiciones del año elegido (longitud exacta)
+    C->>C: validar la posición (o null)
     C->>M: apply_movie_curation_decisions(run_id, model, fixes)
     M-->>C: applied_fixes, rejected
 ```

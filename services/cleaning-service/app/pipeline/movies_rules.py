@@ -231,13 +231,20 @@ def normalize_genres(raw: Any) -> FieldOutcome:
 
 # --- imdb ---
 
+def _imdb_out_of_range(value: float) -> FieldOutcome:
+    """Fuera de 0..10: `(10, 100]` es la misma nota en escala 0-100; el resto es irrecuperable."""
+    if 10 < value <= 100:
+        return _set(round(value / 10, 1), "Rating de IMDb en escala 0-100; se reescaló a 0-10.")
+    return _set(None, "Rating de IMDb negativo o mayor a 100; se marca como no disponible.")
+
+
 def normalize_imdb_rating(raw: Any) -> FieldOutcome:
     if raw is None:
         return OK
     if is_number(raw):
         if IMDB_RATING_MIN <= float(raw) <= IMDB_RATING_MAX:
             return OK
-        return FieldOutcome("defer", reason="Rating de IMDb fuera del rango 0–10.")
+        return _imdb_out_of_range(float(raw))
     if isinstance(raw, str):
         text = raw.strip()
         if not text:
@@ -246,7 +253,7 @@ def normalize_imdb_rating(raw: Any) -> FieldOutcome:
             value = float(text)
             if IMDB_RATING_MIN <= value <= IMDB_RATING_MAX:
                 return _set(value, "Rating de IMDb almacenado como texto numérico.")
-            return FieldOutcome("defer", reason="Rating de IMDb textual fuera del rango 0–10.")
+            return _imdb_out_of_range(value)
     return _set(None, "Rating de IMDb no interpretable; se marca como no disponible.")
 
 

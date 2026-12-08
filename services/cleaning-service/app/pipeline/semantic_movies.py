@@ -1,7 +1,8 @@
-"""Fase 5a: casos residuales de `movies` resueltos con LLM vía Repository MCP.
+"""Fase 5a: años de `movies` con varios candidatos, resueltos con LLM vía Repository MCP.
 
-Llegan acá solo los valores que las reglas no pudieron resolver con certeza:
-ratings de IMDb fuera de `0..10` y años con más de un candidato (D1 y D3).
+Llegan acá solo los años que las reglas no pudieron desambiguar con la fecha de
+estreno (D1). Los ratings de IMDb fuera de rango se resuelven con una regla
+determinística en la fase 1 (D3).
 """
 
 import logging
@@ -12,26 +13,12 @@ from typing import Any
 from app.clients.repository_mcp import McpSession
 from app.config import Settings
 from app.llm.base import LLMProvider, LLMResponseError
-from app.llm.prompts import (
-    IMDB_SYSTEM,
-    YEARS_SYSTEM,
-    imdb_schema,
-    render_imdb,
-    render_years,
-    years_schema,
-)
-from app.pipeline.movies_rules import (
-    IMDB_RATING_MAX,
-    IMDB_RATING_MIN,
-    MOVIE_YEAR_MAX,
-    MOVIE_YEAR_MIN,
-    is_number,
-)
+from app.llm.prompts import YEARS_SYSTEM, render_years, years_schema
+from app.pipeline.movies_rules import MOVIE_YEAR_MAX, MOVIE_YEAR_MIN
 
 logger = logging.getLogger(__name__)
 
 _YEAR_TOKEN_RE = re.compile(r"(?<!\d)(\d{4})(?!\d)")
-_NUMERIC_RE = re.compile(r"^-?\d+(?:\.\d+)?$")
 
 
 @dataclass(frozen=True)
@@ -39,7 +26,7 @@ class MovieTask:
     key: str
     movie_id: str
     title: str
-    field: str  # "year" | "imdb_rating"
+    field: str  # siempre "year"
     raw: Any
     candidates: tuple[int, ...] = ()
 
@@ -71,37 +58,7 @@ def tasks_from_item(item: dict[str, Any]) -> list[MovieTask]:
         if len(candidates) > 1:
             tasks.append(MovieTask(f"{movie_id}:year", movie_id, title, "year", year, candidates))
 
-    imdb = raw.get("imdb") if isinstance(raw.get("imdb"), dict) else {}
-    rating = imdb.get("rating")
-    numeric: float | None = None
-    if is_number(rating):
-        numeric = float(rating)
-    elif isinstance(rating, str) and _NUMERIC_RE.match(rating.strip()):
-        numeric = float(rating.strip())
-    if numeric is not None and not (IMDB_RATING_MIN <= numeric <= IMDB_RATING_MAX):
-        tasks.append(MovieTask(f"{movie_id}:imdb_rating", movie_id, title, "imdb_rating", rating))
     return tasks
-
-
-def _numeric(raw: Any) -> float | None:
-    if is_number(raw):
-        return float(raw)
-    if isinstance(raw, str) and _NUMERIC_RE.match(raw.strip()):
-        return float(raw.strip())
-    return None
-
-
-def decide_imdb(task: MovieTask, label: Any) -> tuple[Any, str] | None:
-    """El LLM decide si es un error de escala; el reescalado `x/10` lo calcula el código."""
-    if label == "irrecuperable":
-        return None, f"El modelo consideró {task.raw!r} irrecuperable como rating; se marca como no disponible."
-    if label != "escala 0-100":
-        return None  # etiqueta fuera del enum: se trata como respuesta inválida
-    value = _numeric(task.raw)
-    rescaled = round(value / 10, 1) if value is not None else None
-    if rescaled is None or not (IMDB_RATING_MIN <= rescaled <= IMDB_RATING_MAX):
-        return None, f"El modelo lo interpretó como escala 0-100, pero {task.raw!r} no entra en 0-10 al reescalarlo; se marca como no disponible."
-    return rescaled, f"El modelo interpretó {task.raw!r} como un rating en escala 0-100; se reescaló a {rescaled}."
 
 
 def decide_year(task: MovieTask, position: Any) -> tuple[Any, str]:
@@ -131,8 +88,6 @@ class SemanticMoviesStage:
     async def run(self, session: McpSession, run_id: str) -> SemanticMoviesResult:
         tasks = await self.collect_tasks(session)
         result = SemanticMoviesResult(tasks=len(tasks))
-        # Lotes homogéneos por campo: cada uno usa su propio prompt y esquema.
-        tasks.sort(key=lambda task: task.field)
         fixes: list[dict[str, Any]] = []
         for start in range(0, len(tasks), self._batch):
             chunk = tasks[start : start + self._batch]
@@ -162,7 +117,7 @@ class SemanticMoviesStage:
             )
             result.rejected.extend(applied.get("rejected") or [])
         logger.info(
-            "Fase 5a completada: %d casos, %d resueltos por el LLM, %d marcados no disponibles",
+            "Fase 5a completada: %d años ambiguos, %d resueltos por el LLM, %d marcados no disponibles",
             result.tasks,
             result.resolved_by_llm,
             result.fallback_null,
@@ -170,20 +125,10 @@ class SemanticMoviesStage:
         return result
 
     async def _decide(self, chunk: list[MovieTask]) -> dict[str, tuple[Any, str]]:
-        out: dict[str, tuple[Any, str]] = {}
-        imdb = [t for t in chunk if t.field == "imdb_rating"]
-        years = [t for t in chunk if t.field == "year"]
-        if imdb:
-            labels = await self._ask(IMDB_SYSTEM, render_imdb(_items(imdb)), imdb_schema(len(imdb)), "labels", len(imdb))
-            for task, label in zip(imdb, labels or []):
-                decision = decide_imdb(task, label)
-                if decision is not None:
-                    out[task.key] = decision
-        if years:
-            positions = await self._ask(YEARS_SYSTEM, render_years(_items(years)), years_schema(len(years)), "positions", len(years))
-            for task, position in zip(years, positions or []):
-                out[task.key] = decide_year(task, position)
-        return out
+        positions = await self._ask(
+            YEARS_SYSTEM, render_years(_items(chunk)), years_schema(len(chunk)), "positions", len(chunk)
+        )
+        return {task.key: decide_year(task, position) for task, position in zip(chunk, positions or [])}
 
     async def _ask(self, system: str, user: str, schema: dict[str, Any], key: str, count: int) -> list[Any] | None:
         try:

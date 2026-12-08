@@ -15,7 +15,7 @@ Registro tipo ADR de las decisiones que definen el comportamiento del servicio. 
   - GraphQL para todo lo determinístico, la cuarentena, los índices, `materializeUsers`, `system_state` y las lecturas de auditoría.
   - MCP + LLM en tres puntos:
     1. `get_curation_snapshot()` al inicio y al cierre, como diagnóstico registrado en los logs y en las métricas de `system_state`.
-    2. Casos residuales de `movies` (rating de IMDb fuera de `0..10` y años con más de un candidato), con `get_anomalous_movies_batch` → `apply_movie_curation_decisions`.
+    2. Años de `movies` con más de un candidato, con `get_anomalous_movies_batch` → `apply_movie_curation_decisions`.
     3. Reseñas con `rating: null`, con `get_unrated_reviews_batch` → `apply_review_inferences`.
 - **Consecuencias:** las etapas determinísticas son rápidas e idempotentes. El LLM solo ve lo que las reglas no pueden resolver con certeza. Se descartó C por lento, costoso en contexto y poco determinista sobre 81.000 documentos.
 
@@ -35,8 +35,11 @@ Registro tipo ADR de las decisiones que definen el comportamiento del servicio. 
   - **Usuarios inválidos:** las reseñas con `user_id` fuera de `usr_0001..usr_2000` se eliminan, auditadas como `spam_review` con `field: "user_id"`.
     - `""` y `"usr_0000"` son *placeholders* anónimos: todas esas reseñas traen `user_name: "Anonymous"` y `user_email: ""`.
     - Conservarlos agruparía votos de personas distintas bajo un perfil ficticio y generaría colisiones falsas en el índice único `(user_id, movie_id)`.
-  - **Rating de IMDb (`movies.imdb.rating`):** los valores fuera de `0..10` van a la etapa MCP de `movies`. El LLM decide, con los metadatos de la película, si es una confusión de escala recuperable (por ejemplo, `84` → `8.4`) o un valor irrecuperable (→ `null`).
-- **Consecuencias:** el lote del LLM crece de ~900 a ~2.100 reseñas, compensado por la caché por comentario (D6).
+  - **Rating de IMDb (`movies.imdb.rating`):** se resuelve con una **regla determinística**: valores en `(10, 100]` son la misma nota en escala 0-100 y se dividen por 10 (`84` → `8.4`); negativos o mayores a 100 pasan a `null`.
+    - **Decisión original:** delegarlo al LLM. Se cambió después de medir con `qwen2.5:1.5b`: el modelo calculaba mal el reescalado (`53` → `10.0`) y, aun limitado a clasificar "escala 0-100" o "irrecuperable", acertaba de forma casi aleatoria (`84` y `60` como irrecuperables, `14.5` como escala 0-100).
+    - **Sin texto de apoyo:** a diferencia de las reseñas, `imdb.rating` es un agregado externo sin texto asociado que el modelo pueda interpretar.
+    - **Dónde sigue el LLM:** en los ratings fuera de rango de `reviews`, donde el comentario sí permite inferir la nota (por ejemplo, `92` con "es un asco" → 1 estrella).
+- **Consecuencias:** el lote del LLM crece de ~900 a ~2.100 reseñas, compensado por la caché por comentario (D6). La etapa semántica de `movies` queda reducida a los años con varios candidatos.
 
 ## D4. Fechas de reseñas
 
@@ -102,7 +105,7 @@ Cada archivo de `docs/` se crea o amplía en el mismo commit que la funcionalida
   - **Arreglo de etiquetas en lotes de 5:** 19 s cada 20 ítems, con alineación correcta.
 - **Decisión:** el modelo devuelve un arreglo de longitud exacta, forzada por el JSON Schema, en lotes de 5 (`LLM_BATCH_SIZE`).
   - **Reseñas:** una etiqueta de un enum en español por ítem. `muy positiva` → 5, `positiva` → 4, `mixta` → 3, `negativa` → 2, `muy negativa` → 1, `sin opinión` → baja de la reseña.
-  - **Películas:** un valor numérico o `null` por ítem.
+  - **Películas:** la posición del año candidato elegido, o `null`, por ítem.
   - **Justificación de `/audit`:** se arma a partir de esa clasificación del modelo (por ejemplo, «El modelo clasificó la opinión como "positiva", equivalente a 4 estrellas»). La confianza queda en `null`.
 - **Consecuencias:** las ~850 reseñas únicas se resuelven en ~170 llamadas, alrededor de 13 minutos en la máquina de referencia. La justificación es menos rica que un texto libre, pero sigue siendo la decisión emitida por el modelo y es trazable. Con GPU o un proveedor en la nube se podría volver a la justificación libre sin cambiar el resto del pipeline.
 

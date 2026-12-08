@@ -14,7 +14,7 @@ flowchart TD
     F4 --> Q{"¿Ollama y el modelo listos? (hasta 600 s)"}
     Q -->|"no"| DG["status = degraded, sin catalog.cleaned, reintento cada 45 s"]
     DG --> Q
-    Q -->|"sí"| F5a["Fase 5a MCP + LLM: casos residuales de movies"]
+    Q -->|"sí"| F5a["Fase 5a MCP + LLM: años ambiguos de movies"]
     F5a --> F5b["Fase 5b MCP + LLM: reseñas con rating null"]
     F5b --> F6["Fase 6: índices, materializeUsers, snapshot final, done, catalog.cleaned"]
 ```
@@ -31,7 +31,7 @@ Las fases 1 a 4 son determinísticas e idempotentes y se completan siempre antes
 | `year` | Texto numérico → entero. Texto con caracteres espurios → único año válido extraído (`"2015è"` → `2015`, `"circa 1999"` → `1999`). Varios candidatos → el que coincide con el año de `released`; si ninguno coincide, se **delega al LLM**. Numérico fuera de rango → año de `released`, o valor absoluto si queda en rango (`-2015` → `2015`), o `null`. | `invalid_year` | `fixed` |
 | `runtime` | Texto numérico o con unidad → minutos (`"120 min"` → `120`, `"2h 4m"` → `124`). Negativo con valor absoluto válido → valor absoluto. Fuera de rango o no interpretable → `null`. | `invalid_runtime` | `fixed` |
 | `genres` | Cadena delimitada por `,` `/` `\|` `;` → lista; se eliminan espacios y repetidos. | `invalid_genres` | `fixed` |
-| `imdb.rating` | Texto numérico en rango → número. Vacío → `null`. Fuera de `0..10` → se **delega al LLM** (D3). | `invalid_imdb_rating` | `fixed` |
+| `imdb.rating` | Texto numérico en rango → número. Vacío → `null`. Fuera de `0..10`: en `(10, 100]` se divide por 10 (escala 0-100, `84` → `8.4`); negativo o mayor a 100 → `null` (D3). | `invalid_imdb_rating` | `fixed` |
 | `imdb.votes` | Texto con separador de miles → entero (`"1,208"` → `1208`). Vacío o negativo → `null`. | `invalid_imdb_rating` (`field: imdb.votes`) | `fixed` |
 
 Los valores ausentes o `null` del dataset no se modifican: no son datos corruptos y la curación no inventa información. Cada cambio genera una entrada de auditoría con `before`, `after` y el motivo; `documentLabel` es el título normalizado.

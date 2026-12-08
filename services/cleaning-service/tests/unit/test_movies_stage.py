@@ -40,13 +40,13 @@ async def test_normaliza_y_audita_todas_las_paginas():
     assert repo.movies[oid(3)]["title"] == "Heat"
     assert repo.movies[oid(4)]["runtime"] == 124
     assert repo.movies[oid(5)]["imdb"]["votes"] == 1208
-    assert repo.movies[oid(5)]["imdb"]["rating"] == 84
-    assert result.deferred == {oid(5): ["imdb.rating"]}
+    assert repo.movies[oid(5)]["imdb"]["rating"] == 8.4
+    assert result.deferred == {}
 
     year_audit = repo.audits_of("invalid_year")[0]
     assert (year_audit["before"], year_audit["after"], year_audit["status"]) == ("1994", 1994, "fixed")
     assert repo.audits_of("title_whitespace")[0]["documentLabel"] == "Heat"
-    assert result.fixes_by_type["invalid_imdb_rating"] == 1
+    assert result.fixes_by_type["invalid_imdb_rating"] == 2
 
 
 async def test_segunda_corrida_es_idempotente():

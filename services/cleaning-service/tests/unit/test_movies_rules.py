@@ -103,9 +103,11 @@ def test_rating_imdb():
     out = normalize_imdb_rating("7.2")
     assert (out.action, out.after) == ("set", 7.2)
     assert normalize_imdb_rating("").after is None
-    assert normalize_imdb_rating(84).action == "defer"
-    assert normalize_imdb_rating(-1).action == "defer"
-    assert normalize_imdb_rating("60").action == "defer"
+    assert normalize_imdb_rating(84).after == 8.4
+    assert normalize_imdb_rating("60").after == 6.0
+    assert normalize_imdb_rating(14.5).after == 1.4
+    assert normalize_imdb_rating(-1).after is None
+    assert normalize_imdb_rating(450).after is None
 
 
 def test_votos_imdb():
@@ -134,14 +136,14 @@ def test_evaluacion_completa_construye_parche_y_delegados():
     evaluation = evaluate_movie(raw)
     assert evaluation.movie_id == "573a13a4f29313caabd10527"
     assert evaluation.label == "Blade Runner"
-    assert evaluation.deferred == ["imdb.rating"]
+    assert evaluation.deferred == []
     assert evaluation.to_patch() == {
         "id": "573a13a4f29313caabd10527",
         "title": "Blade Runner",
         "year": 1982,
         "runtime": 117,
         "genres": ["Sci-Fi", "Thriller"],
-        "imdb": {"votes": 412000},
+        "imdb": {"rating": 8.1, "votes": 412000},
     }
     types = {change.field: change.anomaly_type for change in evaluation.changes}
     assert types["imdb.votes"] == "invalid_imdb_rating"
