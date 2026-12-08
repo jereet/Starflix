@@ -79,6 +79,7 @@ class ReviewCurationPatchInput:
     """Parche parcial de curación sobre una reseña existente."""
 
     id: strawberry.ID
+    movie_id: strawberry.ID | None = strawberry.UNSET
     rating: int | None = strawberry.UNSET
     comment: str | None = strawberry.UNSET
     date_iso: str | None = strawberry.UNSET

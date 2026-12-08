@@ -136,6 +136,20 @@ mutation CurateAndAudit(
 }
 ```
 
+**Taxonomía de auditoría (`AuditAnomalyType`).** Cada tipo nombra una única causa; la acción aplicada se lee en `status` de cada entrada:
+
+| Tipo | Significado | `status` habitual |
+|---|---|---|
+| `spam_review` | Reseña con comentario basura o sin opinión evaluable. | `removed` |
+| `invalid_review_user` | Reseña con `user_id` fuera de `usr_0001..usr_2000`. | `removed` |
+| `invalid_review_rating` | Rating de reseña convertido (texto → entero) o anulado para inferirlo con el LLM. | `fixed` |
+| `duplicate_movie_review` | Reseña de una película duplicada reasignada a la canónica (`field: movie_id`). | `fixed` |
+| `invalid_date` | Fecha de reseña convertida o reseña eliminada por fecha no interpretable o futura. | `fixed` / `removed` |
+
+`auditSummary.byType` trae el total por tipo (todas las claves del enum, con `0` si no hay registros) y `auditSummary.byTypeAndStatus` el desglose por acción, por ejemplo `{"invalid_date": {"fixed": 850, "removed": 60}, "duplicate_movie": {}}`; los tipos sin registros llevan un objeto vacío.
+
+**Reasignación de reseñas.** `bulkCurateReviews` acepta `movieId` en `ReviewCurationPatchInput` para mover una reseña a otra película (lo usa `cleaning-service` con las reseñas de películas en cuarentena). El destino debe existir en `movies`; si alguno no existe responde `NOT_FOUND` y no aplica el lote. `movieId: null` responde `BAD_USER_INPUT`.
+
 ### `ai-service` (caché de traducciones en lote)
 ```graphql
 query GetCachedTranslations($ids: [ID!]!) {
@@ -167,6 +181,9 @@ enum AuditAnomalyType {
   invalid_imdb_rating
   title_whitespace
   spam_review
+  invalid_review_user
+  invalid_review_rating
+  duplicate_movie_review
   invalid_date
   orphan_review
   duplicate_vote
@@ -248,6 +265,7 @@ type AuditSummary {
   totalRecords: Int!
   counts: [AuditAnomalyCount!]!
   byType: ExtendedJSON!
+  byTypeAndStatus: ExtendedJSON!
   updatedAt: String
 }
 
@@ -428,6 +446,7 @@ type Review {
 
 input ReviewCurationPatchInput {
   id: ID!
+  movieId: ID
   rating: Int
   comment: String
   dateIso: String

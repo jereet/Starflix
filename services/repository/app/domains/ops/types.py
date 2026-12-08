@@ -14,6 +14,9 @@ class AuditAnomalyType(str, Enum):
     invalid_imdb_rating = "invalid_imdb_rating"
     title_whitespace = "title_whitespace"
     spam_review = "spam_review"
+    invalid_review_user = "invalid_review_user"
+    invalid_review_rating = "invalid_review_rating"
+    duplicate_movie_review = "duplicate_movie_review"
     invalid_date = "invalid_date"
     orphan_review = "orphan_review"
     duplicate_vote = "duplicate_vote"
@@ -124,6 +127,7 @@ class AuditSummary:
     total_records: int
     counts: list[AuditAnomalyCount]
     by_type: ExtendedJSON
+    by_type_and_status: ExtendedJSON
     updated_at: str | None
 
 

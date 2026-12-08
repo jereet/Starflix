@@ -347,6 +347,37 @@ async def upsert_review(
     return map_review(doc)
 
 
+async def _validate_patch_movie_ids(
+    db_manager: DatabaseManager,
+    patches: list[ReviewCurationPatchInput],
+) -> dict[str, Any]:
+    """Valida los `movieId` de reasignación: deben existir en `movies` (nunca en cuarentena)."""
+    requested: dict[str, Any] = {}
+    for patch in patches:
+        if patch.movie_id is strawberry.UNSET:
+            continue
+        if patch.movie_id is None:
+            raise bad_user_input(
+                f"El parche para '{patch.id}' no puede dejar la reseña sin 'movieId'."
+            )
+        requested[str(patch.movie_id)] = parse_object_id(str(patch.movie_id), "movieId")
+    if not requested:
+        return requested
+    try:
+        existing = await db_manager.movies.find(
+            {"_id": {"$in": list(requested.values())}}, {"_id": 1}
+        ).to_list(length=len(requested))
+    except PyMongoError as exc:
+        raise_mongo_error(exc)
+    existing_ids = {doc["_id"] for doc in existing}
+    missing = [raw for raw, oid in requested.items() if oid not in existing_ids]
+    if missing:
+        raise not_found(
+            "No existe una película con id '" + "', '".join(sorted(missing)) + "'."
+        )
+    return requested
+
+
 async def bulk_curate_reviews(
     db_manager: DatabaseManager,
     settings: Settings,
@@ -367,10 +398,15 @@ async def bulk_curate_reviews(
             deleted_count=0,
         )
 
+    target_movie_oids = await _validate_patch_movie_ids(db_manager, patch_list)
+
     ops: list[UpdateOne | DeleteOne] = []
     for patch in patch_list:
         oid = parse_object_id(str(patch.id), "id")
         updates: dict[str, Any] = {}
+
+        if patch.movie_id is not strawberry.UNSET:
+            updates["movie_id"] = target_movie_oids[str(patch.movie_id)]
 
         if patch.rating is not strawberry.UNSET:
             if patch.rating is None:

@@ -194,7 +194,12 @@ async def get_audit_summary(
             {
                 "$facet": {
                     "byType": [
-                        {"$group": {"_id": "$anomalyType", "count": {"$sum": 1}}},
+                        {
+                            "$group": {
+                                "_id": {"type": "$anomalyType", "status": "$status"},
+                                "count": {"$sum": 1},
+                            }
+                        },
                     ],
                     "latest": [
                         {"$sort": {"createdAt": -1, "_id": -1}},
@@ -212,13 +217,21 @@ async def get_audit_summary(
         by_type_map: dict[str, int] = {
             anomaly.value: 0 for anomaly in AuditAnomalyType
         }
+        by_type_and_status: dict[str, dict[str, int]] = {
+            anomaly.value: {} for anomaly in AuditAnomalyType
+        }
         total_records = 0
         for row in facet_res.get("byType", []):
-            key = row.get("_id")
+            group_id = row.get("_id")
+            key = group_id.get("type") if isinstance(group_id, dict) else group_id
+            status = group_id.get("status") if isinstance(group_id, dict) else None
             count = int(row.get("count", 0))
             total_records += count
             if key in by_type_map:
                 by_type_map[key] += count
+                if isinstance(status, str):
+                    statuses = by_type_and_status[key]
+                    statuses[status] = statuses.get(status, 0) + count
 
         counts = [
             AuditAnomalyCount(anomaly_type=anomaly, count=by_type_map[anomaly.value])
@@ -243,6 +256,7 @@ async def get_audit_summary(
             total_records=total_records,
             counts=counts,
             by_type=by_type_map,
+            by_type_and_status=by_type_and_status,
             updated_at=updated_at,
         )
     except Exception as exc:

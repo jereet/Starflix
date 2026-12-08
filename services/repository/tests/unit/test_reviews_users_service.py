@@ -85,3 +85,60 @@ async def test_get_review_by_user_and_movie_maps_mongo_errors() -> None:
         await service.get_review_by_user_and_movie(db, "usr_0001", MOVIE_ID)
 
     assert exc_info.value.extensions["code"] == "DATABASE_UNAVAILABLE"
+
+
+def _bulk_db(existing_movie_ids: list[ObjectId]) -> MagicMock:
+    db = _mock_db()
+    db.movies = MagicMock()
+    cursor = MagicMock()
+    cursor.to_list = AsyncMock(return_value=[{"_id": oid} for oid in existing_movie_ids])
+    db.movies.find = MagicMock(return_value=cursor)
+    db.reviews.bulk_write = AsyncMock(
+        return_value=MagicMock(matched_count=1, modified_count=1, upserted_count=0, deleted_count=0)
+    )
+    return db
+
+
+def _settings() -> MagicMock:
+    settings = MagicMock()
+    settings.max_bulk_size = 5000
+    return settings
+
+
+async def test_bulk_curate_reviews_reassigns_movie_id_to_existing_movie() -> None:
+    from app.domains.reviews_users.types import ReviewCurationPatchInput
+
+    review_oid = ObjectId()
+    db = _bulk_db([ObjectId(MOVIE_ID)])
+    patch = ReviewCurationPatchInput(id=str(review_oid), movie_id=MOVIE_ID)
+
+    result = await service.bulk_curate_reviews(db, _settings(), [patch], None)
+
+    assert result.modified_count == 1
+    (ops,), _ = db.reviews.bulk_write.call_args
+    assert ops[0]._doc == {"$set": {"movie_id": ObjectId(MOVIE_ID)}}
+
+
+async def test_bulk_curate_reviews_rejects_reassignment_to_missing_movie() -> None:
+    from app.domains.reviews_users.types import ReviewCurationPatchInput
+
+    db = _bulk_db([])
+    patch = ReviewCurationPatchInput(id=str(ObjectId()), movie_id=MOVIE_ID)
+
+    with pytest.raises(Exception) as exc_info:
+        await service.bulk_curate_reviews(db, _settings(), [patch], None)
+
+    assert exc_info.value.extensions["code"] == "NOT_FOUND"
+    db.reviews.bulk_write.assert_not_awaited()
+
+
+async def test_bulk_curate_reviews_rejects_null_movie_id() -> None:
+    from app.domains.reviews_users.types import ReviewCurationPatchInput
+
+    db = _bulk_db([])
+    patch = ReviewCurationPatchInput(id=str(ObjectId()), movie_id=None)
+
+    with pytest.raises(Exception) as exc_info:
+        await service.bulk_curate_reviews(db, _settings(), [patch], None)
+
+    assert exc_info.value.extensions["code"] == "BAD_USER_INPUT"

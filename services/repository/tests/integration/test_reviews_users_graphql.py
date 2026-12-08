@@ -482,6 +482,41 @@ async def test_bulk_curate_reviews_patches_and_deletes(
 
 
 @pytest.mark.asyncio
+async def test_bulk_curate_reviews_reassigns_movie_id(
+    graphql_client: AsyncClient,
+    test_db: DatabaseManager,
+) -> None:
+    canonical_id = ObjectId()
+    duplicate_id = ObjectId()
+    review_id = ObjectId()
+    await test_db.movies.insert_one({"_id": canonical_id, "title": "Heat", "year": 1995})
+    await test_db.reviews.insert_one(
+        {"_id": review_id, "movie_id": duplicate_id, "user_id": "usr_0021", "rating": 4}
+    )
+    mutation = """
+    mutation($patches: [ReviewCurationPatchInput!]) {
+      bulkCurateReviews(patches: $patches) { modifiedCount }
+    }
+    """
+    ok = await _gql(
+        graphql_client,
+        mutation,
+        {"patches": [{"id": str(review_id), "movieId": str(canonical_id)}]},
+    )
+    assert "errors" not in ok
+    assert ok["data"]["bulkCurateReviews"]["modifiedCount"] == 1
+    doc = await test_db.reviews.find_one({"_id": review_id})
+    assert doc is not None and doc["movie_id"] == canonical_id
+
+    missing = await _gql(
+        graphql_client,
+        mutation,
+        {"patches": [{"id": str(review_id), "movieId": str(duplicate_id)}]},
+    )
+    assert missing["errors"][0]["extensions"]["code"] == "NOT_FOUND"
+
+
+@pytest.mark.asyncio
 async def test_review_by_user_and_movie(
     graphql_client: AsyncClient,
     test_db: DatabaseManager,

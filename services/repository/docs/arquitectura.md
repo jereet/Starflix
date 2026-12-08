@@ -50,13 +50,13 @@ Durante el arranque en frío, `movies` y `reviews` contienen anomalías de tipo 
 - **Cursor por `_id` (`afterId`, `limit <= 5000`):** para barridos completos de `recommendation-service` y `cleaning-service` en `O(log N)` usando el índice `_id_`.
 
 ### 2.4 Mutaciones en lote e idempotencia
-- `bulkCurateMovies` y `bulkCurateReviews` aplican lotes de parches vía `bulk_write(..., ordered=False)`. Los inputs distinguen `strawberry.UNSET` (campo omitido, no se modifica) de `None` explícito (se persiste `null` en MongoDB).
+- `bulkCurateMovies` y `bulkCurateReviews` aplican lotes de parches vía `bulk_write(..., ordered=False)`. Los inputs distinguen `strawberry.UNSET` (campo omitido, no se modifica) de `None` explícito (se persiste `null` en MongoDB). El `movieId` de `ReviewCurationPatchInput` reasigna una reseña a otra película: no admite `null` y cada destino debe existir en `movies` (si no, `NOT_FOUND` y no se escribe nada del lote).
 - `quarantineMovies` respalda primero los documentos en `movies_quarantine` con `ReplaceOne(..., upsert=True)` y recién después ejecuta `delete_many` en `movies`, tolerando reintentos sin pérdida ni duplicación.
 - `insertAuditLogs` genera `_id` determinista (usando `idempotencyKey` o SHA-256 de `runId|collection|documentId|anomalyType|field`) con `ReplaceOne(..., upsert=True)`.
 - `updateCurationState` opera con `$set` en *dot-notation* sobre `_id: "global"` en `system_state`, permitiendo a `cleaning-service` actualizar transiciones parciales (`status`, `startedAt`, `finishedAt`, `metrics`, `dataVersion`) sin pisar los campos omitidos.
 
 ### 2.5 Materialización perezosa de `users`
-Como el dataset semilla no incluye colección `users`, la primera lectura a `users` o `user` (para un identificador válido en `usr_0001`–`usr_2000`) materializa idempotente e incrementalmente la colección `users` mediante agregación sobre `reviews`, excluyendo explícitamente valores anómalos (`""` y `"usr_0000"`). `materializeUsers` permite reconstruirla explícitamente tras la curación.
+Como el dataset semilla no incluye colección `users`, la primera lectura a `users` o `user` (para un identificador válido en `usr_0001`–`usr_2000`) materializa la colección `users` completa (si todavía está vacía) mediante agregación sobre `reviews`, excluyendo explícitamente valores anómalos (`""` y `"usr_0000"`). `materializeUsers` permite reconstruirla explícitamente tras la curación.
 
 ### 2.6 Resiliencia, seguridad interna e índices post-curación
 - **Arranque no bloqueante:** `AsyncMongoClient` no aborta el proceso si MongoDB demora en responder; `/health` devuelve `503` (`DATABASE_UNAVAILABLE`) hasta que `ping()` responde `200`.
