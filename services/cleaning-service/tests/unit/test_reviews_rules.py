@@ -9,6 +9,7 @@ from app.pipeline.reviews_rules import (
     normalize_review_date,
     normalize_review_rating,
     pick_surviving_vote,
+    resolve_canonical,
 )
 
 NOW = datetime(2026, 12, 8, 12, 0, tzinfo=timezone.utc)
@@ -91,7 +92,7 @@ def test_precedencia_de_bajas():
     assert orphan.removal.anomaly_type == "orphan_review"
 
     bad_user = evaluate_review(_review(user_id="usr_0000", comment="..."), {MOVIE}, NOW)
-    assert (bad_user.removal.anomaly_type, bad_user.removal.field) == ("spam_review", "user_id")
+    assert (bad_user.removal.anomaly_type, bad_user.removal.field) == ("invalid_review_user", "user_id")
 
     junk = evaluate_review(_review(comment="none", date="yesterday"), {MOVIE}, NOW)
     assert (junk.removal.anomaly_type, junk.removal.field) == ("spam_review", "comment")
@@ -114,7 +115,7 @@ def test_correcciones_combinadas_generan_un_parche():
         "dateIso": "2024-04-06T00:00:00Z",
         "rating": 5,
     }
-    assert [c.anomaly_type for c in evaluation.changes] == ["invalid_date", "spam_review"]
+    assert [c.anomaly_type for c in evaluation.changes] == ["invalid_date", "invalid_review_rating"]
 
 
 def test_rating_fuera_de_rango_queda_nulo_para_el_llm():
@@ -122,7 +123,47 @@ def test_rating_fuera_de_rango_queda_nulo_para_el_llm():
     assert evaluation.to_patch() == {"id": "b" * 24, "rating": None}
     assert evaluation.rating_after is None
     change = evaluation.changes[0]
-    assert (change.field, change.before, change.after) == ("rating", 999, None)
+    assert (change.anomaly_type, change.field, change.before, change.after) == (
+        "invalid_review_rating", "rating", 999, None,
+    )
+
+
+DUPLICATE = "d" * 24
+
+
+def test_resena_de_pelicula_duplicada_se_reasigna_a_la_canonica():
+    evaluation = evaluate_review(
+        _review(movie_id={"$oid": DUPLICATE}, rating="4"), {MOVIE}, NOW, {DUPLICATE: MOVIE}
+    )
+    assert evaluation.removal is None
+    assert evaluation.movie_id == MOVIE
+    assert evaluation.to_patch() == {"id": "b" * 24, "movieId": MOVIE, "rating": 4}
+    reassigned = evaluation.changes[0]
+    assert (reassigned.anomaly_type, reassigned.field, reassigned.before, reassigned.after) == (
+        "duplicate_movie_review", "movie_id", DUPLICATE, MOVIE,
+    )
+
+
+def test_resena_reasignada_sigue_sujeta_a_las_demas_bajas():
+    evaluation = evaluate_review(
+        _review(movie_id={"$oid": DUPLICATE}, user_id="usr_0000"), {MOVIE}, NOW, {DUPLICATE: MOVIE}
+    )
+    assert evaluation.removal.anomaly_type == "invalid_review_user"
+    assert evaluation.to_patch() is None
+
+
+def test_canonica_inexistente_deja_la_resena_huerfana():
+    evaluation = evaluate_review(
+        _review(movie_id={"$oid": DUPLICATE}), {MOVIE}, NOW, {DUPLICATE: "e" * 24}
+    )
+    assert evaluation.removal.anomaly_type == "orphan_review"
+
+
+def test_resolve_canonical_sigue_cadenas_y_corta_ciclos():
+    chain = {"a": "b", "b": MOVIE}
+    assert resolve_canonical("a", chain, {MOVIE}) == MOVIE
+    assert resolve_canonical("a", {"a": "b", "b": "a"}, {MOVIE}) is None
+    assert resolve_canonical(MOVIE, chain, {MOVIE}) is None
 
 
 def test_voto_superviviente_prioriza_rating_fecha_comentario_e_id():

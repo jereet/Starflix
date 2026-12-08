@@ -146,6 +146,8 @@ class ReviewEvaluation:
         for change in self.changes:
             if change.field == "date":
                 patch["dateIso"] = change.after["$date"]
+            elif change.field == "movie_id":
+                patch["movieId"] = change.after
             else:
                 patch[change.field] = change.after
         return patch
@@ -155,8 +157,31 @@ def _oid(value: Any) -> str:
     return str(value.get("$oid")) if isinstance(value, dict) else str(value)
 
 
-def evaluate_review(raw: dict[str, Any], movie_ids: set[str], now: datetime) -> ReviewEvaluation:
-    """Aplica las reglas en orden de precedencia: las bajas cortan la evaluación."""
+def resolve_canonical(
+    movie_id: str, redirects: dict[str, str], movie_ids: set[str]
+) -> str | None:
+    """Sigue `copia → canónica` (D2) hasta una película vigente; `None` si no hay destino válido."""
+    seen: set[str] = set()
+    current = movie_id
+    while current in redirects and current not in seen:
+        seen.add(current)
+        current = redirects[current]
+        if current in movie_ids:
+            return current
+    return None
+
+
+def evaluate_review(
+    raw: dict[str, Any],
+    movie_ids: set[str],
+    now: datetime,
+    redirects: dict[str, str] | None = None,
+) -> ReviewEvaluation:
+    """Aplica las reglas en orden de precedencia: las bajas cortan la evaluación.
+
+    `redirects` mapea cada película en cuarentena a su canónica (D2): las reseñas de una
+    copia duplicada se reasignan en lugar de eliminarse como huérfanas.
+    """
     evaluation = ReviewEvaluation(
         review_id=_oid(raw.get("_id")),
         movie_id=_oid(raw.get("movie_id")),
@@ -165,14 +190,24 @@ def evaluate_review(raw: dict[str, Any], movie_ids: set[str], now: datetime) -> 
     )
 
     if evaluation.movie_id not in movie_ids:
-        evaluation.removal = ReviewChange(
-            "orphan_review", "movie_id", raw.get("movie_id"), None,
-            "La reseña referencia una película inexistente en el catálogo.",
+        canonical = resolve_canonical(evaluation.movie_id, redirects or {}, movie_ids)
+        if canonical is None:
+            evaluation.removal = ReviewChange(
+                "orphan_review", "movie_id", raw.get("movie_id"), None,
+                "La reseña referencia una película inexistente en el catálogo.",
+            )
+            return evaluation
+        evaluation.changes.append(
+            ReviewChange(
+                "duplicate_movie_review", "movie_id", evaluation.movie_id, canonical,
+                f"La película {evaluation.movie_id} era un duplicado en cuarentena; "
+                f"la reseña se reasignó a la película canónica {canonical}.",
+            )
         )
-        return evaluation
+        evaluation.movie_id = canonical
     if not is_valid_user_id(raw.get("user_id")):
         evaluation.removal = ReviewChange(
-            "spam_review", "user_id", raw.get("user_id"), None,
+            "invalid_review_user", "user_id", raw.get("user_id"), None,
             "Usuario fuera de usr_0001–usr_2000 (placeholder anónimo); se elimina la reseña.",
         )
         return evaluation
@@ -202,7 +237,8 @@ def evaluate_review(raw: dict[str, Any], movie_ids: set[str], now: datetime) -> 
     if rating_outcome.action == "set":
         evaluation.changes.append(
             ReviewChange(
-                "spam_review", "rating", raw.get("rating"), rating_outcome.after, rating_outcome.reason
+                "invalid_review_rating", "rating", raw.get("rating"), rating_outcome.after,
+                rating_outcome.reason,
             )
         )
         evaluation.rating_after = rating_outcome.after

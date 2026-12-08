@@ -33,23 +33,33 @@ Liveness del proceso para el `healthcheck` de Docker Compose. Siempre responde `
 {
   "runId": "run_20261208T101500Z",
   "curationStatus": "running",
-  "totalRecords": 5321,
+  "totalRecords": 7975,
   "byType": {
     "duplicate_movie": 691, "invalid_year": 410, "invalid_runtime": 342,
     "invalid_genres": 378, "invalid_imdb_rating": 827, "title_whitespace": 120,
-    "spam_review": 3402, "invalid_date": 910, "orphan_review": 1100,
+    "spam_review": 591, "invalid_review_user": 444, "invalid_review_rating": 2003,
+    "duplicate_movie_review": 1050, "invalid_date": 910, "orphan_review": 50,
     "duplicate_vote": 458, "llm_rating_inference": 0
+  },
+  "byTypeAndStatus": {
+    "duplicate_movie": { "quarantined": 691 },
+    "invalid_date": { "fixed": 850, "removed": 60 },
+    "invalid_review_user": { "removed": 444 },
+    "llm_rating_inference": {},
+    "...": "una clave por cada tipo"
   },
   "updatedAt": "2026-12-08T10:21:03Z"
 }
 ```
 
-- `byType` siempre trae las 11 claves de `AuditAnomalyType`, con `0` cuando no hay registros (la vista `/audit` muestra métricas en cero antes de la primera curación).
+- `byType` siempre trae las 14 claves de `AuditAnomalyType`, con `0` cuando no hay registros (la vista `/audit` muestra métricas en cero antes de la primera curación).
+- `byTypeAndStatus` trae las mismas 14 claves con el desglose por acción (`fixed`, `removed`, `quarantined`, `inferred`, `pending`); solo incluye las acciones con registros, así que un tipo sin registros vale `{}`. La vista `/audit` lo usa para mostrar "corregidas / eliminadas" en los tipos que mezclan acciones, como `invalid_date`. Es un campo agregado: `byType` conserva su forma.
+- Cada tipo nombra una sola causa (D3): `spam_review` (comentario basura o sin opinión evaluable), `invalid_review_user` (`user_id` fuera de `usr_0001..usr_2000`), `invalid_review_rating` (rating convertido o anulado para el LLM) y `duplicate_movie_review` (reseña reasignada a la película canónica, D2).
 - `curationStatus` es el estado persistido en `system_state` (`pending`, `running`, `done` o `degraded`); durante la curación las métricas son parciales.
 
 ### `GET /internal/audit/entries?type&page&limit`
 
-`api-gateway` valida `type` contra las 11 categorías, `page >= 1` y `limit` entre `1` y `100`, y reenvía solo esos parámetros. El servicio repite la validación de forma defensiva (`400 BAD_USER_INPUT`). Valores por defecto: `page=1`, `limit=20`.
+`api-gateway` valida `type` contra las 14 categorías, `page >= 1` y `limit` entre `1` y `100`, y reenvía solo esos parámetros. El servicio repite la validación de forma defensiva (`400 BAD_USER_INPUT`). Valores por defecto: `page=1`, `limit=20`.
 
 ```json
 {
@@ -103,13 +113,13 @@ Ambas rutas son lecturas livianas: el pipeline de curación corre en segundo pla
 }
 ```
 
-`api-gateway` (`envelope.go`) y `recommendation-service` leen `data_version` y `status` del payload.
+Consumidores del payload: `api-gateway` (`envelope.go`) lee `data_version`; `recommendation-service` lee `data_version` y `status`; `interaction-service` lee `status` y se habilita solo con `done`.
 
 ## 3. Operaciones consumidas de `repository`
 
 | Canal | Operaciones |
 |---|---|
-| GraphQL | `systemState`, `updateCurationState`, `rawMoviesBatch`, `rawReviewsBatch`, `bulkCurateMovies`, `quarantineMovies`, `bulkCurateReviews`, `insertAuditLogs`, `ensurePostCurationIndexes`, `materializeUsers`, `auditSummary`, `auditEntries` |
+| GraphQL | `systemState`, `updateCurationState`, `rawMoviesBatch`, `rawReviewsBatch`, `quarantinedMovies`, `bulkCurateMovies`, `quarantineMovies`, `bulkCurateReviews` (con `movieId` para reasignar reseñas, D2), `insertAuditLogs`, `ensurePostCurationIndexes`, `materializeUsers`, `auditSummary`, `auditEntries` |
 | MCP | `get_curation_snapshot`, `get_anomalous_movies_batch`, `apply_movie_curation_decisions`, `get_unrated_reviews_batch`, `apply_review_inferences` |
 
 Los valores `before`/`after` de `insertAuditLogs` se envían como texto Extended JSON: el escalar `ExtendedJSON` de `repository` interpreta los strings como JSON, por lo que un valor crudo como `"1994"` viaja como `'"1994"'`.

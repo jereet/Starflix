@@ -16,6 +16,11 @@ El agente DEBE detectar películas redundantes y conservar una única versión c
 - **Y** mueve los duplicados a cuarentena
 - **Y** registra la decisión en la auditoría
 
+#### Escenario: Reseñas de una película duplicada
+- **CUANDO** una reseña referencia una película movida a cuarentena por duplicada
+- **ENTONCES** el agente la reasigna a la película canónica y registra la reasignación en la auditoría
+- **Y** si con la reasignación el usuario queda con dos votos sobre la canónica, se consolidan como votos duplicados
+
 ### Requerimiento: Normalización de años
 
 El agente DEBE convertir los años corruptos o almacenados como texto a un valor numérico válido.
@@ -89,7 +94,7 @@ El agente DEBE convertir las fechas almacenadas como cadenas dispares o valores 
 
 ### Requerimiento: Eliminación de reseñas huérfanas
 
-El agente DEBE eliminar las reseñas cuyo `movie_id` no corresponda a ninguna película existente.
+El agente DEBE eliminar las reseñas cuyo `movie_id` no corresponda a ninguna película existente ni a un duplicado con película canónica.
 
 #### Escenario: Reseña sin película asociada
 - **CUANDO** una reseña referencia un `movie_id` inexistente en la colección de películas

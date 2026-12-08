@@ -68,6 +68,16 @@ class FakeRepository:
     async def raw_reviews_batch(self, after_id, limit, filter=None) -> RawBatch:
         return self._page(self.reviews, after_id, limit)
 
+    async def quarantined_movies(self, page: int, limit: int) -> dict[str, Any]:
+        keys = sorted(self.quarantine)
+        chunk = keys[(page - 1) * limit : page * limit]
+        return {
+            "items": [{"id": k, "raw": copy.deepcopy(self.quarantine[k])} for k in chunk],
+            "page": page,
+            "totalPages": (len(keys) + limit - 1) // limit,
+            "hasNextPage": page * limit < len(keys),
+        }
+
     # --- escrituras ---
 
     async def bulk_curate_movies(self, patches: list[dict[str, Any]]) -> dict[str, int]:
@@ -101,6 +111,10 @@ class FakeRepository:
                     continue
                 if key == "dateIso":
                     doc["date"] = {"$date": value}
+                elif key == "movieId":
+                    if value not in self.movies:
+                        raise RepositoryError("NOT_FOUND", f"No existe la película {value}")
+                    doc["movie_id"] = {"$oid": value}
                 else:
                     doc[key] = value
         for review_id in delete_ids or []:

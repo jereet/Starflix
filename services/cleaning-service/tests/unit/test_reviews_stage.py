@@ -54,9 +54,13 @@ async def test_sanea_reseñas_y_audita_cada_decision():
 
     assert len(repo.audits_of("orphan_review")) == 1
     assert len(repo.audits_of("invalid_date")) == 2
-    nullified = [a for a in repo.audits_of("spam_review") if a["field"] == "rating" and a["before"] == 999]
+    nullified = [a for a in repo.audits_of("invalid_review_rating") if a["before"] == 999]
     assert nullified and nullified[0]["after"] is None and nullified[0]["status"] == "fixed"
-    assert result.by_type["spam_review"] == 4
+    assert result.by_type["invalid_review_rating"] == 2
+    assert result.by_type["invalid_review_user"] == 1
+    assert result.by_type["spam_review"] == 1
+    assert [a["field"] for a in repo.audits_of("spam_review")] == ["comment"]
+    assert [a["status"] for a in repo.audits_of("invalid_review_user")] == ["removed"]
 
 
 async def test_segunda_corrida_no_encuentra_nada():
@@ -82,3 +86,51 @@ async def test_consolida_votos_duplicados_por_usuario_y_pelicula():
     assert audit["documentId"] == oid(101)
     assert audit["after"] == {"keptReviewId": oid(201)}
     assert "2 votos" in audit["reason"]
+
+
+DUPLICATE = oid(2)
+
+
+def _with_duplicate_in_quarantine(reviews: list[dict]) -> FakeRepository:
+    repo = FakeRepository(movies=[_movie()], reviews=reviews)
+    repo.quarantine[DUPLICATE] = {
+        "_id": {"$oid": DUPLICATE},
+        "title": "Heat",
+        "year": 1995,
+        "_quarantine": {"id": DUPLICATE, "canonicalMovieId": MOVIE, "runId": "run_1"},
+    }
+    return repo
+
+
+async def test_resenas_de_duplicadas_se_reasignan_y_la_fase_4_consolida_colisiones():
+    repo = _with_duplicate_in_quarantine(
+        [
+            _review(1, rating=3, date={"$date": "2023-01-01T00:00:00Z"}),
+            _review(2, movie_id={"$oid": DUPLICATE}),
+            {**_review(1, movie_id={"$oid": DUPLICATE}, rating=5), "_id": {"$oid": oid(201)}},
+            _review(3, movie_id={"$oid": oid(999)}),
+        ]
+    )
+    stage = _stage(repo)
+    result = await stage.sanitize("run_1", NOW)
+
+    assert result.by_type["duplicate_movie_review"] == 2
+    assert result.by_type["orphan_review"] == 1
+    assert repo.reviews[oid(102)]["movie_id"] == {"$oid": MOVIE}
+    assert repo.reviews[oid(201)]["movie_id"] == {"$oid": MOVIE}
+    audit = next(a for a in repo.audits_of("duplicate_movie_review") if a["documentId"] == oid(102))
+    assert (audit["field"], audit["before"], audit["after"], audit["status"]) == (
+        "movie_id", DUPLICATE, MOVIE, "fixed",
+    )
+
+    votes = await stage.consolidate_votes("run_1")
+    assert (votes.groups, votes.removed) == (1, 1)
+    assert set(repo.reviews) == {oid(201), oid(102)}
+
+
+async def test_reasignacion_idempotente_al_reanudar_la_corrida():
+    repo = _with_duplicate_in_quarantine([_review(2, movie_id={"$oid": DUPLICATE})])
+    await _stage(repo).sanitize("run_1", NOW)
+    again = await _stage(repo).sanitize("run_1", NOW)
+    assert (again.removed, again.patched) == (0, 0)
+    assert len(repo.audits_of("duplicate_movie_review")) == 1

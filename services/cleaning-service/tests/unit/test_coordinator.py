@@ -53,8 +53,10 @@ async def test_arranque_en_frio_cura_indexa_y_publica():
     assert repo.state.status == "done"
     assert repo.state.data_version == coord.snapshot.run_id
     assert oid(1) in repo.quarantine
-    assert set(repo.reviews) == {oid(100)}
+    assert set(repo.reviews) == {oid(100), oid(101)}
     assert repo.reviews[oid(100)]["rating"] == 4
+    # La reseña de la copia en cuarentena se reasigna a la canónica (D2).
+    assert repo.reviews[oid(101)]["movie_id"] == {"$oid": oid(2)}
     assert repo.index_calls == 1 and repo.materialize_calls == 1
 
     statuses = [update["status"] for update in repo.state_updates]
