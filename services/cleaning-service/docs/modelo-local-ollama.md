@@ -34,6 +34,7 @@ Para cambiar de modelo alcanza con definir `CLEANING_LLM_MODEL` en `.env` (por e
 | `LLM_REQUEST_TIMEOUT_MS` | `180000` | Timeout de cada inferencia. |
 | `LLM_BATCH_SIZE` | `5` | Ítems por prompt (micro-lote). Con más ítems, el modelo de 1.5b desalinea las respuestas (D12). |
 | `LLM_MAX_RETRIES` | `2` | Reintentos ante respuestas inválidas. |
+| `LLM_CONCURRENCY` | `4` | Lotes en vuelo a la vez. Ollama procesa varias secuencias en paralelo (medido: de 1,5 a ~1,1 s por reseña). |
 
 ## Integración en Docker Compose (D7)
 

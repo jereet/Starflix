@@ -32,6 +32,7 @@ class Settings(BaseSettings):
     llm_ready_timeout_s: int = Field(default=600, ge=0, le=7200)
     llm_batch_size: int = Field(default=5, ge=1, le=50)
     llm_max_retries: int = Field(default=2, ge=0, le=10)
+    llm_concurrency: int = Field(default=4, ge=1, le=16)
     degraded_retry_interval_s: int = Field(default=45, ge=5, le=3600)
 
     @field_validator("repository_url", "ollama_url")

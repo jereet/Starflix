@@ -44,7 +44,7 @@ Llegan a esta fase las reseñas sobrevivientes con `rating: null`: las ~900 orig
 
 1. **Lectura:** `get_unrated_reviews_batch` entrega páginas por cursor (`MCP_BATCH_SIZE`, 25 por defecto) con `{id, movie_title, comment}`.
 2. **Caché por comentario normalizado** (`trim`, espacios colapsados y minúsculas): cada texto único se le pregunta al modelo una sola vez por corrida. Los textos repetidos dentro de una página o ya vistos en páginas anteriores reutilizan la decisión.
-3. **Inferencia:** los textos pendientes van en micro-lotes de `LLM_BATCH_SIZE` (5 por defecto) como líneas numeradas `[película] comentario`, recortadas a 400 caracteres. El JSON Schema exige `{labels: [...]}`, con exactamente una etiqueta por reseña tomada del enum `muy positiva | positiva | mixta | negativa | muy negativa | sin opinión` (D12).
+3. **Inferencia:** los textos pendientes van en micro-lotes de `LLM_BATCH_SIZE` (5 por defecto), con hasta `LLM_CONCURRENCY` lotes en paralelo (4 por defecto) como líneas numeradas `[película] comentario`, recortadas a 400 caracteres. El JSON Schema exige `{labels: [...]}`, con exactamente una etiqueta por reseña tomada del enum `muy positiva | positiva | mixta | negativa | muy negativa | sin opinión` (D12).
 4. **Validación por ítem** (`label_to_decision`):
    - Cada etiqueta se convierte en una calificación de 5 a 1, o en `remove_review` si es `sin opinión`.
    - Una etiqueta fuera del enum, o una respuesta con otra cantidad de elementos, hace que esos ítems se reintenten hasta `LLM_MAX_RETRIES` veces.
@@ -56,7 +56,11 @@ Llegan a esta fase las reseñas sobrevivientes con `rating: null`: las ~900 orig
 
 **Doble registro (D10):** las reseñas cuyo rating original era inválido (por ejemplo, `999`) ya tienen una entrada `spam_review` de la fase 3 con el valor original. La entrada de esta fase registra la transición `null → rating inferido`.
 
-**Rendimiento en CPU:** con `qwen2.5:1.5b` en la máquina de referencia (~7,5 tokens/s), las ~2.100 reseñas se resuelven con ~850 textos únicos, es decir, ~170 llamadas de 5 ítems de ~4–5 s cada una (alrededor de 13 minutos).
+**Rendimiento en CPU** (medido con `qwen2.5:1.5b` en la máquina de referencia, Ryzen 5 5500U):
+- **Volumen:** las ~2.100 reseñas sin rating tienen ~1.250 textos únicos.
+- **Velocidad:** ~1,5 s por texto en secuencial y ~1,1 s con 4 lotes concurrentes.
+- **Duración:** la fase 5b completa lleva unos 23–25 minutos.
+- **Calidad**, contra las calificaciones reales de 100 reseñas del dataset: 39% de acierto exacto y 90% dentro de ±1 estrella.
 
 ---
 

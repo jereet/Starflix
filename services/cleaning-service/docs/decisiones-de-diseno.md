@@ -56,7 +56,7 @@ Python 3.12 con `FastAPI`, `uvicorn`, `httpx`, `mcp>=1.30,<2`, `pydantic-setting
 
 - **Decisión:**
   - **Solo LLM local** (`ollama`) detrás del puerto `LLMProvider`.
-  - **Modelo:** por defecto `qwen2.5:1.5b`; `qwen2.5:3b` se configura con `CLEANING_LLM_MODEL`. En CPU de gama media (Ryzen 5 5500U), el 1.5b completa la inferencia en ~13 min con la salida mínima de D12; el 3b supera los 20 min.
+  - **Modelo:** por defecto `qwen2.5:1.5b`; `qwen2.5:3b` se configura con `CLEANING_LLM_MODEL`. En CPU de gama media (Ryzen 5 5500U), el 1.5b completa la inferencia de reseñas en ~23–25 min con la salida mínima de D12 y 4 lotes concurrentes.
   - **Caché de inferencias por comentario normalizado:** las ~2.100 reseñas sin rating tienen ~840 textos únicos.
   - **Espera del modelo:** hasta 600 s a que esté descargado.
   - **Ante falla:** `degraded` sin publicar `catalog.cleaned`, con reintento en segundo plano cada 45 s.
@@ -107,7 +107,7 @@ Cada archivo de `docs/` se crea o amplía en el mismo commit que la funcionalida
   - **Reseñas:** una etiqueta de un enum en español por ítem. `muy positiva` → 5, `positiva` → 4, `mixta` → 3, `negativa` → 2, `muy negativa` → 1, `sin opinión` → baja de la reseña.
   - **Películas:** la posición del año candidato elegido, o `null`, por ítem.
   - **Justificación de `/audit`:** se arma a partir de esa clasificación del modelo (por ejemplo, «El modelo clasificó la opinión como "positiva", equivalente a 4 estrellas»). La confianza queda en `null`.
-- **Consecuencias:** las ~850 reseñas únicas se resuelven en ~170 llamadas, alrededor de 13 minutos en la máquina de referencia. La justificación es menos rica que un texto libre, pero sigue siendo la decisión emitida por el modelo y es trazable. Con GPU o un proveedor en la nube se podría volver a la justificación libre sin cambiar el resto del pipeline.
+- **Consecuencias:** con 4 lotes concurrentes, los ~1.250 textos únicos se resuelven a ~1,1 s cada uno, unos 23–25 minutos en la máquina de referencia (medido sobre el dataset). La justificación es menos rica que un texto libre, pero sigue siendo la decisión emitida por el modelo y es trazable. Con GPU o un proveedor en la nube se podría volver a la justificación libre sin cambiar el resto del pipeline.
 
 ---
 

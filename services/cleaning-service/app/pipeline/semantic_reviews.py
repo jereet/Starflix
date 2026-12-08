@@ -1,5 +1,6 @@
 """Fase 5b: inferencia de calificaciones `1..5` para reseñas con `rating: null`."""
 
+import asyncio
 import logging
 from dataclasses import dataclass
 from typing import Any
@@ -49,6 +50,7 @@ class SemanticReviewsStage:
         self._batch = settings.llm_batch_size
         self._mcp_batch = settings.mcp_batch_size
         self._max_retries = settings.llm_max_retries
+        self._concurrency = settings.llm_concurrency
         self._cache = InferenceCache()
 
     async def run(self, session: McpSession, run_id: str) -> SemanticReviewsResult:
@@ -119,11 +121,16 @@ class SemanticReviewsStage:
         for _attempt in range(self._max_retries + 1):
             if not pending:
                 return
-            unresolved: list[dict[str, Any]] = []
-            for start in range(0, len(pending), self._batch):
-                chunk = pending[start : start + self._batch]
-                unresolved.extend(await self._infer_chunk(chunk, result))
-            pending = unresolved
+            chunks = [pending[i : i + self._batch] for i in range(0, len(pending), self._batch)]
+            # Hasta LLM_CONCURRENCY lotes en vuelo: el proveedor procesa varias secuencias a la vez.
+            semaphore = asyncio.Semaphore(self._concurrency)
+
+            async def infer(chunk: list[dict[str, Any]]) -> list[dict[str, Any]]:
+                async with semaphore:
+                    return await self._infer_chunk(chunk, result)
+
+            results = await asyncio.gather(*(infer(chunk) for chunk in chunks))
+            pending = [item for unresolved in results for item in unresolved]
 
     async def _infer_chunk(
         self, chunk: list[dict[str, Any]], result: SemanticReviewsResult

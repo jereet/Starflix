@@ -91,3 +91,23 @@ async def test_respuesta_con_longitud_incorrecta_se_reintenta():
     answers = iter([["muy positiva"], ["muy positiva", "muy negativa"]])
     result = await SemanticReviewsStage(FakeLLM(lambda lines: next(answers)), Settings()).run(session, "run_1")
     assert (result.inferred, result.llm_calls) == (2, 2)
+
+
+async def test_lotes_concurrentes_respetan_el_limite():
+    import asyncio
+
+    in_flight = {"now": 0, "max": 0}
+
+    class _SlowLLM(FakeLLM):
+        async def generate_json(self, system, user, schema):
+            in_flight["now"] += 1
+            in_flight["max"] = max(in_flight["max"], in_flight["now"])
+            await asyncio.sleep(0.01)
+            in_flight["now"] -= 1
+            return await super().generate_json(system, user, schema)
+
+    session = FakeMcpSession(unrated=[_unrated(n, f"Loved it {n}") for n in range(1, 41)], page_size=100)
+    settings = Settings(llm_batch_size=5, llm_concurrency=3)
+    result = await SemanticReviewsStage(_SlowLLM(_labeler), settings).run(session, "run_1")
+    assert result.inferred == 40 and result.llm_calls == 8
+    assert in_flight["max"] == 3
