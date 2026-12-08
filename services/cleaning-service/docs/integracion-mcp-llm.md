@@ -42,6 +42,8 @@ sequenceDiagram
 
 Llegan a esta fase las reseñas sobrevivientes con `rating: null`: las ~900 originales más las que la fase 3 anuló por estar fuera de `1..5`.
 
+Las que tienen comentario vacío o sin opinión (`ok`, `idk`, `n/a`, `no comment`) no se mandan al LLM: no hay texto del que inferir la nota, así que se eliminan con `spam_review` sin consultarlo (D14). Tras la fase 3 no debería quedar ninguna, porque ya las elimina por falta de rating.
+
 1. **Lectura por ventanas:** `get_unrated_reviews_batch` entrega páginas por cursor (`MCP_BATCH_SIZE`, 100) con `{id, movie_title, comment}`. Las páginas se acumulan en ventanas de 500 reseñas, de modo que siempre haya lotes suficientes para ocupar los `LLM_CONCURRENCY` lugares; procesar página por página dejaba lotes chicos y la concurrencia ociosa (medido: ~1,7 s por texto contra ~0,7 s). Las decisiones se escriben al cerrar cada ventana, así que una interrupción solo pierde la ventana en curso.
 2. **Caché por comentario normalizado** (`trim`, espacios colapsados y minúsculas): cada texto único se le pregunta al modelo una sola vez por corrida. Los textos repetidos dentro de una ventana o ya vistos en ventanas anteriores reutilizan la decisión.
 3. **Inferencia:** los textos pendientes van en lotes de `LLM_BATCH_SIZE` (25), con hasta `LLM_CONCURRENCY` lotes en paralelo (2). Cada ítem lleva un id local del lote (`"1"`, `"2"`, …) en lugar del ObjectId. El modelo devuelve `[{id, action, rating, justification}]`, con `action` en `infer_rating | remove_review` y una justificación breve en español.

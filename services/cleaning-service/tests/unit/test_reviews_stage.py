@@ -70,6 +70,40 @@ async def test_segunda_corrida_no_encuentra_nada():
     assert (again.removed, again.patched) == (0, 0)
 
 
+async def test_clasifica_comentarios_sin_opinion_y_es_idempotente():
+    repo = FakeRepository(
+        movies=[_movie()],
+        reviews=[
+            _review(1, comment="ok"),
+            _review(2, comment="N/A", rating="3"),
+            _review(3, comment="idk", rating=None),
+            _review(4, comment=""),
+        ],
+    )
+    result = await _stage(repo).sanitize("run_1", NOW)
+
+    assert set(repo.reviews) == {oid(101), oid(102)}
+    assert repo.reviews[oid(101)]["comment"] is None
+    assert repo.reviews[oid(101)]["rating"] == 4
+    assert (repo.reviews[oid(102)]["comment"], repo.reviews[oid(102)]["rating"]) == (None, 3)
+    spam = {a["documentId"]: a for a in repo.audits_of("spam_review")}
+    assert {k: (a["status"], a["field"]) for k, a in spam.items()} == {
+        oid(101): ("fixed", "comment"),
+        oid(102): ("fixed", "comment"),
+        oid(103): ("removed", "comment"),
+        oid(104): ("removed", "comment"),
+    }
+    assert (spam[oid(102)]["before"], spam[oid(102)]["after"]) == ("N/A", None)
+    assert result.by_type["spam_review"] == 4
+
+    # Reanudación con el mismo runId: el comentario vaciado no se toma como basura.
+    snapshot = dict(repo.audits)
+    again = await _stage(repo).sanitize("run_1", NOW)
+    assert (again.removed, again.patched) == (0, 0)
+    assert set(repo.reviews) == {oid(101), oid(102)}
+    assert repo.audits == snapshot
+
+
 async def test_consolida_votos_duplicados_por_usuario_y_pelicula():
     repo = FakeRepository(
         movies=[_movie()],

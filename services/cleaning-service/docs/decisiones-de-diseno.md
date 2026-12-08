@@ -128,6 +128,19 @@ Con el modelo local se había reducido la salida a etiquetas de sentimiento en l
   - **El arranque de la plataforma** ya no descarga ningún modelo.
 - Ver [proveedor-llm.md](proveedor-llm.md) para detalles sobre la configuración y las mediciones.
 
+## D14. Comentarios sin opinión: se clasifican en lugar de eliminarse
+
+- **Contexto:** el dataset semilla trae reseñas con rating válido y comentarios que no expresan opinión. Conteos en el dataset crudo (trim + minúsculas): `"n/a"` 152 (incluye `"N/A"`), `"ok"` 94, `"no comment"` 94 e `"idk"` 89, todas con rating `1..5`.
+- **Decisión:**
+  - **Clasificar y no purgar:** el voto es un dato útil para el catálogo y las recomendaciones; solo el texto sobra. Se conserva la reseña, el comentario pasa a `null` y se audita como `spam_review` (`field: "comment"`, `status: fixed`, `before` = texto original, `after` = `null`).
+  - **Sin rating recuperable:** si el rating es nulo o queda nulo por las reglas de D3, no hay texto del que inferirlo y la reseña se elimina (`spam_review`, `removed`). La fase 5b tampoco manda al LLM comentarios vacíos o sin opinión: los elimina sin consultarlo.
+  - **Conjunto cerrado:** `ok`, `idk`, `n/a` y `no comment`. Otros textos cortos frecuentes no entran: `"good"` y `"nice"` sí opinan, y `"1234"`, `"asdf"`, `"asdfghjkl"` o `"movie"` son relleno, no una opinión neutra.
+  - **Valor vaciado `null` y no `""`:**
+    - Para el resto del sistema son equivalentes: `repository` mapea `comment: null` a `""` en `Review` y el frontend oculta los comentarios vacíos.
+    - Pero `""` es basura original del dataset (111 reseñas con `""` exacto y 85 solo con espacios), así que una reanudación con el mismo `runId` no podría distinguir un `""` vaciado de uno original y eliminaría el voto ya clasificado.
+    - El dataset crudo no trae ninguna reseña con `comment: null` ni sin el campo, así que `null` identifica sin ambigüedad a las reseñas ya clasificadas: `is_junk_comment` no lo trata como basura, mientras que un comentario ausente o que no es texto sigue eliminándose.
+- **Consecuencias:** la fase 3 es idempotente: una segunda pasada no ve cambios en las reseñas clasificadas y su auditoría `fixed` no se pisa con una baja. Las reseñas de usuarios (`source: "user"`) nunca se clasifican.
+
 ---
 
 ## Referencias

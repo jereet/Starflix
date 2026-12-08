@@ -7,6 +7,12 @@ from typing import Any, Literal
 
 VALID_USER_ID_RE = re.compile(r"^usr_(000[1-9]|00[1-9]\d|0[1-9]\d{2}|1\d{3}|2000)$")
 JUNK_COMMENTS: frozenset[str] = frozenset({"none", "test"})
+# Comentarios "sin opinión" (D14): el voto vale, el texto no aporta. Comparación con trim + lower.
+NO_OPINION_COMMENTS: frozenset[str] = frozenset({"ok", "idk", "n/a", "no comment"})
+# Valor con el que queda una reseña semilla clasificada: `null` no aparece en el dataset
+# crudo, así que una re-ejecución lo reconoce como "ya clasificada" y no como basura.
+CLEARED_COMMENT = None
+_MISSING = object()
 _ALNUM_RE = re.compile(r"[A-Za-z0-9]")
 _ISO_DAY_RE = re.compile(r"^(\d{4})-(\d{2})-(\d{2})$")
 _DMY_RE = re.compile(r"^(\d{1,2})/(\d{1,2})/(\d{4})$")
@@ -18,11 +24,22 @@ def is_valid_user_id(value: Any) -> bool:
 
 
 def is_junk_comment(value: Any) -> bool:
-    """Comentarios de relleno del dataset: vacíos, sin alfanuméricos, `none` o `test`."""
+    """Comentarios de relleno del dataset: vacíos, sin alfanuméricos, `none` o `test`.
+
+    `None` es el valor vaciado por la clasificación de comentarios sin opinión (D14) y no
+    cuenta como basura; un comentario ausente o que no es texto sí.
+    """
+    if value is CLEARED_COMMENT:
+        return False
     if not isinstance(value, str):
         return True
     text = value.strip()
     return not text or not _ALNUM_RE.search(text) or text.lower() in JUNK_COMMENTS
+
+
+def is_no_opinion_comment(value: Any) -> bool:
+    """Comentarios que no expresan opinión (`ok`, `idk`, `n/a`, `no comment`), D14."""
+    return isinstance(value, str) and value.strip().lower() in NO_OPINION_COMMENTS
 
 
 def to_iso(moment: datetime) -> str:
@@ -102,6 +119,10 @@ class RatingOutcome:
     action: Literal["ok", "set"]
     after: int | None = None
     reason: str = ""
+
+    def after_rating(self, raw: Any) -> Any:
+        """Rating resultante: el original si no cambia, el corregido si cambia."""
+        return raw if self.action == "ok" else self.after
 
 
 def normalize_review_rating(raw: Any) -> RatingOutcome:
@@ -212,12 +233,26 @@ def evaluate_review(
         )
         return evaluation
     is_seed = raw.get("source") != "user"
-    if is_seed and is_junk_comment(raw.get("comment")):
+    if is_seed and is_junk_comment(raw.get("comment", _MISSING)):
         evaluation.removal = ReviewChange(
             "spam_review", "comment", raw.get("comment"), None,
             "Comentario vacío o de relleno sin contenido útil.",
         )
         return evaluation
+    if is_seed and is_no_opinion_comment(raw.get("comment")):
+        if normalize_review_rating(raw.get("rating")).after_rating(raw.get("rating")) is None:
+            evaluation.removal = ReviewChange(
+                "spam_review", "comment", raw.get("comment"), None,
+                "Comentario sin opinión y sin calificación válida: no hay texto para inferirla; "
+                "se elimina la reseña.",
+            )
+            return evaluation
+        evaluation.changes.append(
+            ReviewChange(
+                "spam_review", "comment", raw.get("comment"), CLEARED_COMMENT,
+                "Comentario sin opinión; se conserva el voto y se vacía el comentario.",
+            )
+        )
 
     date_outcome = normalize_review_date(raw.get("date"), now)
     if date_outcome.action == "remove":

@@ -54,13 +54,14 @@ Cien por ciento determinística (D1), con funciones puras en `app/pipeline/revie
 | 0 | `movie_id` de una copia en `movies_quarantine` cuya canónica existe → se reasigna a la canónica y se siguen evaluando las reglas 2 a 7 (D2). | `duplicate_movie_review` / `movie_id` | `fixed` |
 | 1 | `movie_id` inexistente en `movies` y sin canónica válida en cuarentena. | `orphan_review` / `movie_id` | `removed` |
 | 2 | `user_id` fuera de `usr_0001..usr_2000` (`""`, `"usr_0000"`). | `invalid_review_user` / `user_id` | `removed` |
-| 3 | Comentario del dataset semilla vacío, sin caracteres alfanuméricos (`"..."`), `"none"` o `"test"`. No se aplica a reseñas de usuarios (`source: "user"`) ni a opiniones cortas reales (`"ok"`, `"awful"`). | `spam_review` / `comment` | `removed` |
+| 3 | Comentario del dataset semilla vacío, ausente, sin caracteres alfanuméricos (`"..."`), `"none"` o `"test"`. No se aplica a reseñas de usuarios (`source: "user"`), a opiniones cortas reales (`"awful"`, `"good"`) ni al `null` que deja la regla 3b. | `spam_review` / `comment` | `removed` |
+| 3b | Comentario del dataset semilla sin opinión (`"ok"`, `"idk"`, `"n/a"`, `"no comment"`, comparados con trim y minúsculas) y rating válido o convertible por las reglas 6 y 7 → se conserva el voto y el comentario pasa a `null` (D14). Si el rating es nulo o no recuperable, no hay texto para inferirlo: se elimina la reseña y no llega al LLM. | `spam_review` / `comment` | `fixed` / `removed` |
 | 4 | Fecha no interpretable (`"yesterday"`, `"circa 2023"`, `"31/02/2024"`) o posterior al momento de la curación, incluidas las `BSON Date` futuras (D4). | `invalid_date` / `date` | `removed` |
 | 5 | Fecha epoch (ms o s), `YYYY-MM-DD`, `DD/MM/YYYY` o ISO en texto → `BSON Date`. | `invalid_date` / `date` | `fixed` |
 | 6 | Rating en texto `"1".."5"` → entero. | `invalid_review_rating` / `rating` | `fixed` |
 | 7 | Rating fuera de `1..5` (`-1`, `0`, `6`, `10`, `100`, `999`) → `null`, para que lo infiera el LLM en la fase 5b (D3). | `invalid_review_rating` / `rating` | `fixed` |
 
-Las correcciones 0, 5, 6 y 7 de una misma reseña se aplican en un único parche (`bulkCurateReviews`), con una entrada de auditoría por campo. Si la reseña reasignada cae después por otra regla, solo se audita la baja.
+Las correcciones 0, 3b, 5, 6 y 7 de una misma reseña se aplican en un único parche (`bulkCurateReviews`), con una entrada de auditoría por campo. Si la reseña reasignada cae después por otra regla, solo se audita la baja.
 
 ## Fase 4. Consolidación de votos duplicados
 

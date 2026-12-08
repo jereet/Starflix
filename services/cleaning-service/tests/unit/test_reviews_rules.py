@@ -5,6 +5,7 @@ import pytest
 from app.pipeline.reviews_rules import (
     evaluate_review,
     is_junk_comment,
+    is_no_opinion_comment,
     is_valid_user_id,
     normalize_review_date,
     normalize_review_rating,
@@ -41,14 +42,65 @@ def test_usuarios_invalidos(value):
     assert not is_valid_user_id(value)
 
 
-@pytest.mark.parametrize("value", ["", "   ", "...", "none", "TEST", None])
+@pytest.mark.parametrize("value", ["", "   ", "...", "none", "TEST", 42])
 def test_comentarios_basura(value):
     assert is_junk_comment(value)
 
 
-@pytest.mark.parametrize("value", ["ok", "awful", "great movie"])
-def test_comentarios_cortos_reales_no_son_basura(value):
+@pytest.mark.parametrize("value", ["ok", "awful", "great movie", "n/a", None])
+def test_comentarios_cortos_reales_y_vaciados_no_son_basura(value):
     assert not is_junk_comment(value)
+
+
+@pytest.mark.parametrize("value", ["ok", " OK ", "idk", "n/a", "N/A", "No Comment"])
+def test_comentarios_sin_opinion(value):
+    assert is_no_opinion_comment(value)
+
+
+@pytest.mark.parametrize("value", ["okay movie", "good", "nice", "", None, "none"])
+def test_comentarios_con_opinion_o_basura_no_son_sin_opinion(value):
+    assert not is_no_opinion_comment(value)
+
+
+def test_comentario_ausente_sigue_siendo_basura():
+    raw = _review()
+    del raw["comment"]
+    evaluation = evaluate_review(raw, {MOVIE}, NOW)
+    assert (evaluation.removal.anomaly_type, evaluation.removal.field) == ("spam_review", "comment")
+
+
+@pytest.mark.parametrize(("rating", "after_rating"), [(4, 4), ("3", 3), (2.0, 2)])
+def test_sin_opinion_con_rating_valido_se_clasifica(rating, after_rating):
+    evaluation = evaluate_review(_review(comment=" N/A ", rating=rating), {MOVIE}, NOW)
+    assert evaluation.removal is None
+    spam = evaluation.changes[0]
+    assert (spam.anomaly_type, spam.field, spam.before, spam.after) == ("spam_review", "comment", " N/A ", None)
+    patch = evaluation.to_patch()
+    assert patch["comment"] is None
+    assert patch.get("rating", rating) == after_rating
+
+
+@pytest.mark.parametrize("rating", [None, 999, "bad"])
+def test_sin_opinion_sin_rating_recuperable_se_elimina(rating):
+    evaluation = evaluate_review(_review(comment="idk", rating=rating), {MOVIE}, NOW)
+    assert (evaluation.removal.anomaly_type, evaluation.removal.field) == ("spam_review", "comment")
+    assert evaluation.changes == []
+
+
+def test_sin_opinion_con_fecha_invalida_se_audita_solo_la_baja():
+    evaluation = evaluate_review(_review(comment="ok", date="yesterday"), {MOVIE}, NOW)
+    assert evaluation.removal.anomaly_type == "invalid_date"
+    assert evaluation.to_patch() is None
+
+
+def test_resena_ya_clasificada_no_cambia():
+    evaluation = evaluate_review(_review(comment=None), {MOVIE}, NOW)
+    assert evaluation.removal is None and evaluation.changes == []
+
+
+def test_resenas_de_usuarios_no_se_clasifican():
+    evaluation = evaluate_review(_review(comment="ok", source="user"), {MOVIE}, NOW)
+    assert evaluation.removal is None and evaluation.changes == []
 
 
 @pytest.mark.parametrize(
