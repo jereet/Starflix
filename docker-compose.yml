@@ -60,6 +60,28 @@ services:
       retries: 5
       start_period: 15s
 
+  catalog-service:
+    build: ./services/catalog-service
+    restart: unless-stopped
+    environment:
+      PORT: "3001"
+      HOST: "0.0.0.0"
+      LOG_LEVEL: "${CATALOG_LOG_LEVEL:-info}"
+      REPOSITORY_MODE: "graphql"
+      REPOSITORY_URL: "http://repository:8000"
+      REPOSITORY_TIMEOUT_MS: "${CATALOG_REPOSITORY_TIMEOUT_MS:-5000}"
+    depends_on:
+      repository:
+        condition: service_healthy
+    networks:
+      - backend_net
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3001/health').then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 15s
+
 networks:
   # Reservada para frontend y api-gateway (T6/T7). Docker la crea cuando
   # el primer servicio se conecta; por eso no aparece en `compose config`.
