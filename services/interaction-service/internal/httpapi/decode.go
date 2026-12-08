@@ -35,7 +35,7 @@ func decodeInteractionRequest(w http.ResponseWriter, r *http.Request) (interacti
 	decoder := json.NewDecoder(r.Body)
 	decoder.DisallowUnknownFields()
 
-	var raw rawInteractionRequest
+	var raw *rawInteractionRequest
 	if err := decoder.Decode(&raw); err != nil {
 		return interaction.Input{}, decodeError(err)
 	}
@@ -43,6 +43,10 @@ func decodeInteractionRequest(w http.ResponseWriter, r *http.Request) (interacti
 	var extra json.RawMessage
 	if err := decoder.Decode(&extra); err != io.EOF {
 		return interaction.Input{}, invalidBody("request body must contain a single JSON object")
+	}
+
+	if raw == nil {
+		return interaction.Input{}, invalidBody("request body must be a JSON object")
 	}
 
 	if raw.UserID == nil {

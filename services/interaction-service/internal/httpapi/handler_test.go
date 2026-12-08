@@ -257,6 +257,24 @@ func TestInteractionValidationErrors(t *testing.T) {
 			wantCode:    "INVALID_BODY",
 		},
 		{
+			name:        "top-level null",
+			contentType: "application/json",
+			body:        `null`,
+			wantCode:    "INVALID_BODY",
+		},
+		{
+			name:        "top-level array",
+			contentType: "application/json",
+			body:        `[]`,
+			wantCode:    "INVALID_BODY",
+		},
+		{
+			name:        "top-level scalar",
+			contentType: "application/json",
+			body:        `"usr_0001"`,
+			wantCode:    "INVALID_BODY",
+		},
+		{
 			name:        "unknown field",
 			contentType: "application/json",
 			body:        `{"user_id":"usr_0001","movie_id":"507f1f77bcf86cd799439011","rating":4,"extra":1}`,
@@ -290,6 +308,12 @@ func TestInteractionValidationErrors(t *testing.T) {
 			name:        "missing user",
 			contentType: "application/json",
 			body:        `{"movie_id":"507f1f77bcf86cd799439011","rating":4}`,
+			wantCode:    "INVALID_USER_ID",
+		},
+		{
+			name:        "null user treated as missing",
+			contentType: "application/json",
+			body:        `{"user_id":null,"movie_id":"507f1f77bcf86cd799439011","rating":4}`,
 			wantCode:    "INVALID_USER_ID",
 		},
 		{
