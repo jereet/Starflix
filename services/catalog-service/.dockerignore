@@ -1,0 +1,15 @@
+node_modules/
+dist/
+coverage/
+tests/
+docs/
+.env
+.env.*
+*task.md
+*tasks.md
+.git*
+eslint.config.mjs
+vitest.config.ts
+.prettierrc
+.prettierignore
+README.md
