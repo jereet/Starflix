@@ -117,16 +117,19 @@ Se utiliza el exchange **`starflix.events`** (tipo `topic`, durable) con exactam
 | `created_at` | string ISO-8601 | Momento de recepción. |
 
 #### `catalog.cleaned`
-Completar al implementar el catálogo.
-<!--
-- `messageId`: `catalog.cleaned:<data_version>`.
+- `messageId`: `catalog.cleaned:<data_version>` (la versión es el `runId` de la curación, por lo que una republicación del mismo resultado es deduplicable).
+- Se publica una única vez por curación, al alcanzar el estado `done`; nunca en `degraded`.
 - `payload`:
 
 | Campo | Tipo | Descripción |
 |---|---|---|
-| `data_version` | string | Versión del catálogo saneado. |
+| `status` | string | Siempre `"done"`. |
+| `data_version` | string | Versión del catálogo saneado (igual a `run_id`). |
+| `run_id` | string | Identificador de la corrida de curación registrada en `audit_logs`. |
+| `started_at` | string ISO-8601 \| null | Inicio de la curación. |
 | `finished_at` | string ISO-8601 | Momento en que finalizó la curación. |
--->
+| `metrics` | object | Totales por fase (correcciones, bajas, cuarentena, inferencias). |
+
 #### `recommendations.ready`
 Completar al implementar el recomendador.
 <!--

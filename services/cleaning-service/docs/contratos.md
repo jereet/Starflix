@@ -63,6 +63,31 @@ Los registros se ordenan del más reciente al más antiguo.
 
 Ambas rutas son lecturas livianas: el pipeline de curación corre en segundo plano sin bloquear el event loop, por lo que responden dentro del timeout de 5 s del gateway incluso durante la curación.
 
+## 2. Evento `catalog.cleaned` (RabbitMQ)
+
+- **Exchange:** `starflix.events` (`topic`, durable). **Routing key:** `catalog.cleaned`.
+- **Topología:** antes de publicar, el servicio declara de forma idempotente la cola durable `catalog.cleaned` con su binding, igual que sus consumidores. Así el evento queda guardado aunque `recommendation-service` todavía no se haya conectado.
+- **Entrega:** mensaje persistente (`delivery_mode=2`), `Content-Type: application/json`, `messageId: catalog.cleaned:<data_version>` y *publisher confirms*. Si RabbitMQ no está disponible, se reintenta cada `RABBITMQ_RECONNECT_MS` hasta lograrlo.
+- **Cuándo:** una sola vez por curación, **después** de persistir `done` en `system_state`. Nunca se publica en `degraded` ni en el arranque en caliente.
+
+```json
+{
+  "version": 1,
+  "type": "catalog.cleaned",
+  "occurredAt": "2026-12-08T10:30:01Z",
+  "payload": {
+    "status": "done",
+    "data_version": "run_20261208T101500Z",
+    "run_id": "run_20261208T101500Z",
+    "started_at": "2026-12-08T10:15:00Z",
+    "finished_at": "2026-12-08T10:30:00Z",
+    "metrics": { "...": "totales por fase" }
+  }
+}
+```
+
+`api-gateway` (`envelope.go`) y `recommendation-service` leen `data_version` y `status` del payload.
+
 ---
 
 ## Referencias
