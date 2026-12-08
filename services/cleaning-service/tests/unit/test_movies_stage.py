@@ -1,0 +1,59 @@
+from app.config import Settings
+from app.pipeline.movies_stage import MoviesStage
+from tests.fakes import FakeRepository, oid
+
+
+def _movie(n: int, **fields) -> dict:
+    base = {
+        "_id": {"$oid": oid(n)},
+        "title": f"Movie {n}",
+        "year": 2000,
+        "runtime": 100,
+        "genres": ["Drama"],
+        "imdb": {"rating": 7.0, "votes": 100, "id": n},
+    }
+    base.update(fields)
+    return base
+
+
+def _stage(repo: FakeRepository) -> MoviesStage:
+    settings = Settings(repository_read_batch_size=2, repository_write_batch_size=2)
+    return MoviesStage(repo, settings)
+
+
+async def test_normaliza_y_audita_todas_las_paginas():
+    repo = FakeRepository(
+        movies=[
+            _movie(1, year="1994"),
+            _movie(2),
+            _movie(3, genres="Action, Drama", title="  Heat "),
+            _movie(4, runtime="2h 4m"),
+            _movie(5, imdb={"rating": 84, "votes": "1,208"}),
+        ]
+    )
+    result = await _stage(repo).normalize("run_1")
+
+    assert result.scanned == 5
+    assert result.patched == 4
+    assert repo.movies[oid(1)]["year"] == 1994
+    assert repo.movies[oid(3)]["genres"] == ["Action", "Drama"]
+    assert repo.movies[oid(3)]["title"] == "Heat"
+    assert repo.movies[oid(4)]["runtime"] == 124
+    assert repo.movies[oid(5)]["imdb"]["votes"] == 1208
+    assert repo.movies[oid(5)]["imdb"]["rating"] == 84
+    assert result.deferred == {oid(5): ["imdb.rating"]}
+
+    year_audit = repo.audits_of("invalid_year")[0]
+    assert (year_audit["before"], year_audit["after"], year_audit["status"]) == ("1994", 1994, "fixed")
+    assert repo.audits_of("title_whitespace")[0]["documentLabel"] == "Heat"
+    assert result.fixes_by_type["invalid_imdb_rating"] == 1
+
+
+async def test_segunda_corrida_es_idempotente():
+    repo = FakeRepository(movies=[_movie(1, year="1994"), _movie(2, runtime="90 min")])
+    await _stage(repo).normalize("run_1")
+    audits_before = dict(repo.audits)
+
+    second = await _stage(repo).normalize("run_1")
+    assert second.patched == 0
+    assert repo.audits == audits_before
