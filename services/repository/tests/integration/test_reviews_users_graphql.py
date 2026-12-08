@@ -561,3 +561,49 @@ async def test_review_by_user_and_movie(
 
     invalid = await _gql(graphql_client, query, {"userId": "usr_9999", "movieId": str(movie_id)})
     assert invalid["errors"][0]["extensions"]["code"] == "BAD_USER_INPUT"
+
+
+@pytest.mark.asyncio
+async def test_reviews_by_user_orders_filters_and_includes_title(
+    graphql_client: AsyncClient,
+    test_db: DatabaseManager,
+) -> None:
+    matrix, alien, heat = ObjectId(), ObjectId(), ObjectId()
+    orphan = ObjectId()
+    await test_db.movies.insert_many(
+        [
+            {"_id": matrix, "title": "Matrix"},
+            {"_id": alien, "title": "Alien"},
+            {"_id": heat, "title": "Heat"},
+        ]
+    )
+    base = {"user_id": "usr_0001", "comment": "", "user_name": "Ana"}
+    await test_db.reviews.insert_many(
+        [
+            {**base, "movie_id": matrix, "rating": 4, "date": datetime(2025, 3, 1, tzinfo=timezone.utc)},
+            {**base, "movie_id": alien, "rating": "5", "date": datetime(2024, 1, 1, tzinfo=timezone.utc)},
+            {**base, "movie_id": heat, "rating": 3, "date": datetime(2025, 5, 1, tzinfo=timezone.utc)},
+            {**base, "movie_id": orphan, "rating": 5, "date": datetime(2025, 6, 1, tzinfo=timezone.utc)},
+            {**base, "movie_id": heat, "user_id": "usr_0002", "rating": 5},
+        ]
+    )
+
+    query = """
+    query($userId: ID!, $minRating: Int!, $limit: Int!) {
+      reviewsByUser(userId: $userId, minRating: $minRating, limit: $limit) {
+        movieId
+        movieTitle
+        rating
+      }
+    }
+    """
+    payload = await _gql(
+        graphql_client, query, {"userId": "usr_0001", "minRating": 4, "limit": 5}
+    )
+    assert "errors" not in payload
+    items = payload["data"]["reviewsByUser"]
+    assert [item["movieTitle"] for item in items] == ["Alien", "Matrix"]
+    assert [item["rating"] for item in items] == [5, 4]
+
+    bad = await _gql(graphql_client, query, {"userId": "usr_9999", "minRating": 4, "limit": 5})
+    assert bad["errors"][0]["extensions"]["code"] == "BAD_USER_INPUT"

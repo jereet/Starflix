@@ -16,6 +16,7 @@ from app.domains.reviews_users.types import (
     ReviewPage,
     UpsertReviewInput,
     User,
+    UserReview,
     UsersResult,
 )
 from app.errors import bad_user_input, not_found, raise_mongo_error
@@ -120,6 +121,69 @@ async def get_reviews_by_movie(
     items = [map_review(doc) for doc in docs]
     meta = build_page_meta(total, page, limit)
     return ReviewPage(items=items, **meta)
+
+
+async def get_reviews_by_user(
+    db_manager: DatabaseManager,
+    settings: Settings,
+    user_id: str,
+    min_rating: int,
+    limit: int,
+) -> list[UserReview]:
+    """Reseñas de un usuario con `rating >= min_rating`, de mayor a menor calificación.
+
+    Desempata por fecha y `_id` descendentes. Acepta ratings válidos enteros o string
+    numérico (dataset sin curar) y descarta reseñas cuya película ya no existe en
+    `movies` (huérfanas o en cuarentena). Incluye el título de la película.
+    """
+    valid_user_id = require_valid_user_id(user_id, "userId")
+    if min_rating < 1 or min_rating > 5:
+        raise bad_user_input("El parámetro 'minRating' debe estar entre 1 y 5.")
+    if limit < 1 or limit > settings.max_page_limit:
+        raise bad_user_input(
+            f"El parámetro 'limit' debe estar entre 1 y {settings.max_page_limit}."
+        )
+
+    accepted = list(range(min_rating, 6))
+    pipeline: list[dict[str, Any]] = [
+        {
+            "$match": {
+                "user_id": valid_user_id,
+                "rating": {"$in": accepted + [str(value) for value in accepted]},
+            }
+        },
+        {"$addFields": {"_rating_num": {"$toInt": "$rating"}}},
+        {"$sort": {"_rating_num": -1, "date": -1, "_id": -1}},
+        {
+            "$lookup": {
+                "from": "movies",
+                "localField": "movie_id",
+                "foreignField": "_id",
+                "pipeline": [{"$project": {"title": 1}}],
+                "as": "_movie",
+            }
+        },
+        {"$match": {"_movie.0": {"$exists": True}}},
+        {"$limit": limit},
+    ]
+
+    try:
+        cursor = await db_manager.reviews.aggregate(pipeline)
+        docs = await cursor.to_list(length=limit)
+    except PyMongoError as exc:
+        raise_mongo_error(exc)
+
+    items: list[UserReview] = []
+    for doc in docs:
+        review = map_review(doc)
+        raw_title = doc["_movie"][0].get("title")
+        items.append(
+            UserReview(
+                **vars(review),
+                movie_title=raw_title if isinstance(raw_title, str) else "",
+            )
+        )
+    return items
 
 
 async def get_reviews_cursor(

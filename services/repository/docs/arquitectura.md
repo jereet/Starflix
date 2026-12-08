@@ -39,7 +39,7 @@ services/repository/
 
 ### 2.1 Doble vista: dominio tipado vs. `ExtendedJSON` crudo
 Durante el arranque en frío, `movies` y `reviews` contienen anomalías de tipo reales (`year: "2015è"`, `runtime: "120 min"`, `genres: "Action, Drama"`, `imdb.votes: "1,208"`, `rating: "4"`, `date: "yesterday"` o epoch ms). Para compatibilizar el tipado estricto de GraphQL con la disponibilidad temprana y la curación:
-1. **Lecturas tipadas (`movies`, `movie`, `reviewsByMovie`, `review`, `reviewsCursor`):** usan mapeadores defensivos en memoria (`map_movie`, `map_review`) sin mutar MongoDB. Convierten representaciones triviales (p. ej. `"1994"` → `1994`, `"Action, Drama"` → `["Action", "Drama"]`) y degradan valores corruptos a `null` o `[]`, evitando fallos de serialización antes de la curación.
+1. **Lecturas tipadas (`movies`, `movie`, `reviewsByMovie`, `reviewsByUser`, `review`, `reviewsCursor`):** usan mapeadores defensivos en memoria (`map_movie`, `map_review`) sin mutar MongoDB. Convierten representaciones triviales (p. ej. `"1994"` → `1994`, `"Action, Drama"` → `["Action", "Drama"]`) y degradan valores corruptos a `null` o `[]`, evitando fallos de serialización antes de la curación.
 2. **Lecturas crudas (`rawMoviesBatch`, `rawMovie`, `rawReviewsBatch`):** exponen el escalar `ExtendedJSON` serializado con `bson.json_util` (*relaxed*), preservando `{"$oid": ...}` y `{"$date": ...}`. Así `cleaning-service` distingue con exactitud un `Date` BSON real de un `string` ISO.
 
 ### 2.2 Proyección MongoDB automática desde GraphQL

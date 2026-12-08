@@ -142,3 +142,65 @@ async def test_bulk_curate_reviews_rejects_null_movie_id() -> None:
         await service.bulk_curate_reviews(db, _settings(), [patch], None)
 
     assert exc_info.value.extensions["code"] == "BAD_USER_INPUT"
+
+
+def _aggregate_db(docs: list[dict]) -> MagicMock:
+    db = _mock_db()
+    cursor = MagicMock()
+    cursor.to_list = AsyncMock(return_value=docs)
+    db.reviews.aggregate = AsyncMock(return_value=cursor)
+    return db
+
+
+def _page_settings() -> MagicMock:
+    settings = MagicMock()
+    settings.max_page_limit = 100
+    return settings
+
+
+async def test_get_reviews_by_user_maps_title_and_builds_pipeline() -> None:
+    review_oid = ObjectId()
+    db = _aggregate_db(
+        [
+            {
+                "_id": review_oid,
+                "movie_id": ObjectId(MOVIE_ID),
+                "user_id": "usr_0001",
+                "rating": "5",
+                "comment": "Excelente",
+                "date": datetime(2025, 1, 1, tzinfo=timezone.utc),
+                "_movie": [{"_id": ObjectId(MOVIE_ID), "title": "Matrix"}],
+            }
+        ]
+    )
+
+    items = await service.get_reviews_by_user(db, _page_settings(), "usr_0001", 4, 3)
+
+    assert len(items) == 1
+    assert items[0].id == str(review_oid)
+    assert items[0].movie_id == MOVIE_ID
+    assert items[0].movie_title == "Matrix"
+    assert items[0].rating == 5
+    (pipeline,), _ = db.reviews.aggregate.call_args
+    assert pipeline[0]["$match"] == {
+        "user_id": "usr_0001",
+        "rating": {"$in": [4, 5, "4", "5"]},
+    }
+    assert pipeline[2]["$sort"] == {"_rating_num": -1, "date": -1, "_id": -1}
+    assert pipeline[-1] == {"$limit": 3}
+
+
+@pytest.mark.parametrize(
+    ("user_id", "min_rating", "limit"),
+    [("usr_9999", 4, 3), ("usr_0001", 0, 3), ("usr_0001", 6, 3), ("usr_0001", 4, 0), ("usr_0001", 4, 101)],
+)
+async def test_get_reviews_by_user_rejects_invalid_input(
+    user_id: str, min_rating: int, limit: int
+) -> None:
+    db = _aggregate_db([])
+
+    with pytest.raises(Exception) as exc_info:
+        await service.get_reviews_by_user(db, _page_settings(), user_id, min_rating, limit)
+
+    assert exc_info.value.extensions["code"] == "BAD_USER_INPUT"
+    db.reviews.aggregate.assert_not_awaited()

@@ -49,6 +49,23 @@ query CatalogPage($page: Int!, $limit: Int!, $q: String, $genre: String) {
 }
 ```
 
+### `catalog-service` (reseñas positivas de un usuario para la home)
+```graphql
+query UserReviews($userId: ID!, $minRating: Int!, $limit: Int!) {
+  reviewsByUser(userId: $userId, minRating: $minRating, limit: $limit) {
+    id
+    movieId
+    movieTitle
+    rating
+    date
+  }
+}
+```
+
+- Filtra `rating >= minRating` (acepta enteros válidos y strings numéricos del dataset sin curar), ordena por `rating` desc, luego `date` desc y `_id` desc, y descarta reseñas cuya película no existe en `movies` (huérfanas o en cuarentena).
+- `movieTitle` se resuelve con un `$lookup` a `movies` proyectando solo `title`.
+- Valida `userId` (`usr_0001`–`usr_2000`), `minRating` (1–5) y `limit` (1–100); fuera de rango devuelve `BAD_USER_INPUT`.
+
 ### `interaction-service` (validación previa de película y usuario en 1 sola petición HTTP)
 ```graphql
 query ValidateInteraction($movieId: ID!, $userId: ID!) {
@@ -400,6 +417,7 @@ type Query {
   rawMovie(id: ID!): RawDocument
   reviewsByMovie(movieId: ID!, page: Int! = 1, limit: Int! = 5): ReviewPage!
   review(userId: ID!, movieId: ID!): Review
+  reviewsByUser(userId: ID!, minRating: Int! = 1, limit: Int! = 10): [UserReview!]!
   reviewsCursor(afterId: ID = null, limit: Int! = 2000, onlyRated: Boolean! = true): ReviewCursorBatch!
   rawReviewsBatch(afterId: ID = null, limit: Int! = 2000, filter: ExtendedJSON = null): RawDocumentBatch!
   users(q: String = null, limit: Int! = 50): UsersResult!
@@ -521,6 +539,19 @@ type User {
   id: ID!
   displayName: String!
   email: String
+}
+
+type UserReview {
+  id: ID!
+  movieId: ID!
+  userId: String!
+  userName: String
+  userEmail: String
+  rating: Int
+  comment: String!
+  date: String
+  source: String
+  movieTitle: String!
 }
 
 type UsersResult {
