@@ -35,6 +35,25 @@ Para cambiar de modelo alcanza con definir `CLEANING_LLM_MODEL` en `.env` (por e
 | `LLM_BATCH_SIZE` | `10` | Ítems por prompt (micro-lote). |
 | `LLM_MAX_RETRIES` | `2` | Reintentos ante respuestas inválidas. |
 
+## Integración en Docker Compose (D7)
+
+```mermaid
+flowchart LR
+    up["docker compose up --build"] --> infra["mongodb + rabbitmq"]
+    up --> ol["ollama (imagen oficial, volumen ollama_models)"]
+    infra --> repo["repository"]
+    repo --> cat["catalog-service + api-gateway + frontend"]
+    repo --> cl["cleaning-service"]
+    cl -->|"prefetch: POST /api/pull en segundo plano"| ol
+    cl -->|"fases 1-4 determinísticas mientras se descarga"| repo
+    cl -->|"fases 5a/5b cuando el modelo está listo"| ol
+```
+
+- **Servicio `ollama`:** usa la imagen oficial `ollama/ollama` con versión fija, solo en `backend_net`. Los modelos se guardan en el volumen nombrado **`ollama_models`** (`/root/.ollama`), así que `docker compose up --build` y los reinicios no los vuelven a descargar. Solo se descargan de nuevo tras `docker compose down -v`.
+- **Descarga en paralelo:** no hay un contenedor de inicialización. `cleaning-service` pide la descarga (`POST /api/pull`) al comenzar una curación en frío, mientras ejecuta las fases determinísticas.
+- **Sin bloqueo del arranque:** ningún servicio declara `depends_on: ollama`, ni siquiera `cleaning-service`. La primera visualización del catálogo en el navegador no espera la descarga del modelo, de alrededor de 1 GB para `qwen2.5:1.5b`.
+- **Variables en `.env`:** se configura con las variables `CLEANING_LLM_MODEL`, `CLEANING_LLM_READY_TIMEOUT_S`, `CLEANING_LLM_BATCH_SIZE` y `CLEANING_DEGRADED_RETRY_INTERVAL_S`. El compose las traduce a las variables sin prefijo que lee el contenedor.
+
 ---
 
 ## Referencias
