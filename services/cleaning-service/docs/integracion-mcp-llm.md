@@ -23,12 +23,11 @@ Cómo combina `cleaning-service` el LLM local con `Repository MCP` en las etapas
    - `imdb.rating` numérico fuera de `0..10`.
 
    Las demás violaciones que reporta MCP (por ejemplo, `year: null`) no son datos corruptos y se ignoran.
-2. Los casos se envían en micro-lotes de `LLM_BATCH_SIZE` como líneas numeradas. Cada línea incluye el título, el campo, el valor crudo y, si es un año, los candidatos.
-3. El modelo responde `{values: [...]}`: un valor o `null` por ítem, con la longitud exacta del lote forzada por el JSON Schema (D12). El orquestador valida:
-   - `year` debe ser uno de los candidatos;
-   - `imdb_rating` debe quedar en `0..10`, redondeado a un decimal.
-4. Cualquier valor inválido, o un lote sin respuesta interpretable, se registra como `null` (no disponible) con una justificación explícita. Así la curación nunca deja un valor fuera de contrato.
-5. `apply_movie_curation_decisions` aplica las correcciones y audita como `invalid_year` o `invalid_imdb_rating` (`status: fixed`), con el modelo y la justificación en `llm`. La justificación se arma con la decisión del modelo, por ejemplo: «El modelo interpretó 84 como un error de escala y lo llevó a 8.4».
+2. Los casos se agrupan por campo y se envían en micro-lotes de `LLM_BATCH_SIZE` como líneas numeradas, con la longitud exacta del lote forzada por el JSON Schema (D12):
+   - **`imdb_rating`:** el modelo **decide** si el valor es un error de escala con la etiqueta `escala 0-100` o `irrecuperable`. El **reescalado lo calcula el código** (`x / 10`, redondeado a un decimal y validado en `0..10`). En las pruebas, el modelo de 1.5b calculaba mal la división (por ejemplo, `53 → 10.0`), por eso no se le delega la aritmética.
+   - **`year`:** el modelo devuelve la posición del candidato más plausible, o `null`. El código valida que la posición exista.
+3. Cualquier etiqueta inválida, o un lote sin respuesta interpretable, se registra como `null` (no disponible) con una justificación explícita. Así la curación nunca deja un valor fuera de contrato.
+4. `apply_movie_curation_decisions` aplica las correcciones y audita como `invalid_year` o `invalid_imdb_rating` (`status: fixed`), con el modelo y la justificación en `llm`. La justificación se arma con la decisión del modelo, por ejemplo: «El modelo interpretó 84 como un rating en escala 0-100; se reescaló a 8.4».
 
 ```mermaid
 sequenceDiagram
@@ -39,8 +38,8 @@ sequenceDiagram
     M-->>C: items {id, title, raw_fields}
     C->>C: filtrar años ambiguos e IMDb fuera de 0..10
     C->>L: micro-lote + JSON Schema
-    L-->>C: values [v1, v2, ...] (longitud exacta)
-    C->>C: validar contra el contrato (o null)
+    L-->>C: etiquetas o posiciones (longitud exacta)
+    C->>C: calcular el valor final y validarlo (o null)
     C->>M: apply_movie_curation_decisions(run_id, model, fixes)
     M-->>C: applied_fixes, rejected
 ```
