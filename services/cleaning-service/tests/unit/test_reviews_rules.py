@@ -42,12 +42,12 @@ def test_usuarios_invalidos(value):
     assert not is_valid_user_id(value)
 
 
-@pytest.mark.parametrize("value", ["", "   ", "...", "none", "TEST", 42])
+@pytest.mark.parametrize("value", ["", "   ", "...", "none", "TEST", "1234", " asdf ", "ASDFGHJKL", 42])
 def test_comentarios_basura(value):
     assert is_junk_comment(value)
 
 
-@pytest.mark.parametrize("value", ["ok", "awful", "great movie", "n/a", None])
+@pytest.mark.parametrize("value", ["ok", "awful", "great movie", "n/a", "movie", "1234 stars", None])
 def test_comentarios_cortos_reales_y_vaciados_no_son_basura(value):
     assert not is_junk_comment(value)
 

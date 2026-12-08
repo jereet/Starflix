@@ -71,7 +71,7 @@ El agente DEBE normalizar las calificaciones de IMDb al rango esperado y elimina
 
 ### Requerimiento: Purga de comentarios basura
 
-El agente DEBE detectar comentarios vacíos o sin contenido útil en el dataset semilla, como `"..."`, `""`, `"none"` o `"test"`, y eliminarlos registrando la baja en auditoría. Los comentarios sin opinión (`"ok"`, `"idk"`, `"n/a"`, `"no comment"`) se clasifican: se conserva el voto si su calificación es válida y se vacía el comentario.
+El agente DEBE detectar comentarios vacíos o sin contenido útil en el dataset semilla, como `"..."`, `""`, `"none"`, `"test"`, `"1234"`, `"asdf"` o `"asdfghjkl"`, y eliminarlos registrando la baja en auditoría. Los comentarios sin opinión (`"ok"`, `"idk"`, `"n/a"`, `"no comment"`) se clasifican: se conserva el voto si su calificación es válida y se vacía el comentario.
 
 #### Escenario: Comentario sin contenido
 - **CUANDO** una reseña del dataset semilla contiene solo texto vacío o una cadena de relleno conocida

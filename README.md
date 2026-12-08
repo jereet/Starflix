@@ -66,7 +66,7 @@ Por qué tres redes:
 
 1. **Normalización de `movies`:** limpia espacios en los títulos, convierte años en texto (`"2015è"` → `2015`), duraciones (`"120 min"` → `120`, negativas → valor absoluto o `null`), géneros delimitados a `list[str]` y ratings/votos de IMDb fuera de escala o en texto.
 2. **Deduplicación:** agrupa por título normalizado y año, conserva la versión más completa con una regla determinística y mueve las copias a `movies_quarantine`.
-3. **Saneamiento de `reviews`:** elimina reseñas huérfanas (incluidas las de películas en cuarentena), identidades fuera de `usr_0001`–`usr_2000` y comentarios basura (`""`, `"..."`, `"none"`, `"test"`). Convierte fechas heterogéneas a `ISODate` (descarta las no interpretables o futuras) y lleva los ratings fuera de `1..5` a `null`.
+3. **Saneamiento de `reviews`:** reasigna las reseñas de películas duplicadas a la película canónica, elimina reseñas huérfanas, identidades fuera de `usr_0001`–`usr_2000` y comentarios basura (`""`, `"..."`, `"none"`, `"test"`, `"1234"`, `"asdf"`, `"asdfghjkl"`), y clasifica los comentarios sin opinión (`"ok"`, `"idk"`, `"n/a"`, `"no comment"`): conserva el voto y vacía el texto. Convierte fechas heterogéneas a `ISODate` (descarta las no interpretables o futuras) y lleva los ratings fuera de `1..5` a `null`.
 4. **Votos duplicados:** consolida cada par `(user_id, movie_id)` en un único voto vigente, lo que habilita el índice único.
 5. **Etapas semánticas con LLM:** **Gemma 4 vía la API de Gemini** se usa solo donde una regla no alcanza:
    - años con varios candidatos que la fecha de estreno no desambigua;

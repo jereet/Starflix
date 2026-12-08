@@ -6,7 +6,8 @@ from datetime import datetime, timezone
 from typing import Any, Literal
 
 VALID_USER_ID_RE = re.compile(r"^usr_(000[1-9]|00[1-9]\d|0[1-9]\d{2}|1\d{3}|2000)$")
-JUNK_COMMENTS: frozenset[str] = frozenset({"none", "test"})
+# Relleno sin contenido: palabras de prueba y tecleo al azar del dataset semilla.
+JUNK_COMMENTS: frozenset[str] = frozenset({"none", "test", "1234", "asdf", "asdfghjkl"})
 # Comentarios "sin opinión" (D14): el voto vale, el texto no aporta. Comparación con trim + lower.
 NO_OPINION_COMMENTS: frozenset[str] = frozenset({"ok", "idk", "n/a", "no comment"})
 # Valor con el que queda una reseña semilla clasificada: `null` no aparece en el dataset

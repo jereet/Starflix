@@ -203,6 +203,8 @@ los campos aparecen en el 100 % de los 61.488 documentos.
 | `comment` solo puntos | 155 | `"..."` |
 | `comment` `"none"` | 96 | `"none"` |
 | `comment` `"test"` | 78 | `"test"` |
+| `comment` de relleno por tecleo | 268 | `"1234"` (97), `"asdf"` (86), `"asdfghjkl"` (85) |
+| `comment` sin opinión | 429 | `"n/a"`/`"N/A"` (152), `"ok"` (94), `"no comment"` (94), `"idk"` (89) |
 | `comment` corto (< 10 caracteres) | 1.286 | `"ok"`, `"idk"`, `"asdf"`, `"nice"` |
 
 Rango de los valores `date` de tipo `Date`: **2023-07-19T00:02:12Z** a

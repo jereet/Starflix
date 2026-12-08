@@ -83,7 +83,7 @@ Reglas determinísticas y validación de integridad:
 * Normalizar tipos corruptos (años como strings "1994" o "2015è", duraciones como "120 min" o negativas).
 * Homogeneizar géneros (convertir strings delimitados "Action, Drama" en list[str]).
 * Normalizar ratings de IMDb y limpiar espacios espurios en títulos.
-* Purgar o clasificar comentarios spam/basura ("...", "", "none", "test").
+* Purgar o clasificar comentarios spam/basura ("...", "", "none", "test", "1234", "asdf", "asdfghjkl" se purgan; "ok", "idk", "n/a", "no comment" se clasifican conservando el voto).
 * Corregir fechas guardadas como strings dispares a tipo fecha ISO (ISODate).
 * Eliminar reseñas huérfanas cuyos movie_id no existan en la colección de películas.
 * Resolver colisiones de votos duplicados de un mismo usuario sobre una misma película.
