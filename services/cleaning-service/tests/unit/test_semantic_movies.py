@@ -1,0 +1,44 @@
+from app.config import Settings
+from app.llm.base import LLMResponseError
+from app.pipeline.semantic_movies import SemanticMoviesStage, decide_year, tasks_from_item
+from tests.fakes import FakeLLM, FakeMcpSession
+
+
+def _item(n: int, **raw) -> dict:
+    return {"id": f"{n:024x}", "title": f"Movie {n}", "violations": [], "raw_fields": raw}
+
+
+def test_detecta_solo_anios_con_varios_candidatos():
+    assert tasks_from_item(_item(1, year=None, imdb={"rating": None})) == []
+    assert tasks_from_item(_item(2, year=1994, imdb={"rating": 84})) == []
+    assert tasks_from_item(_item(3, year="1994")) == []
+    tasks = tasks_from_item(_item(4, year="2006è2007"))
+    assert [(t.field, t.candidates) for t in tasks] == [("year", (2006, 2007))]
+
+
+def test_decision_de_anio_solo_acepta_candidatos():
+    task = tasks_from_item(_item(1, year="2006è2007"))[0]
+    assert decide_year(task, {"year": 2007, "justification": "Estreno en 2007."}) == (2007, "Estreno en 2007.")
+    assert decide_year(task, {"year": 1999})[0] is None
+    assert decide_year(task, {"year": None})[0] is None
+    assert decide_year(task, None)[0] is None
+
+
+async def test_aplica_anios_elegidos_via_mcp():
+    session = FakeMcpSession(movie_items=[_item(1, year="2006è2007"), _item(2, year="1999/2001"), _item(3, year=2000)])
+
+    def responder(items):
+        return [{"id": i["id"], "year": i["candidates"][0] if i["title"] == "Movie 1" else None, "justification": "ok"} for i in items]
+
+    result = await SemanticMoviesStage(FakeLLM(responder), Settings(llm_batch_size=5)).run(session, "run_1")
+    assert (result.tasks, result.resolved_by_llm, result.fallback_null) == (2, 1, 1)
+    by_movie = {f["movie_id"]: f for f in session.movie_fixes}
+    assert by_movie[f"{1:024x}"]["new_value"] == 2006
+    assert by_movie[f"{2:024x}"]["new_value"] is None
+
+
+async def test_respuesta_invalida_del_llm_marca_no_disponible():
+    session = FakeMcpSession(movie_items=[_item(1, year="2006è2007")])
+    result = await SemanticMoviesStage(FakeLLM(lambda items: LLMResponseError("x")), Settings()).run(session, "run_1")
+    assert result.fallback_null == 1
+    assert session.movie_fixes[0]["new_value"] is None

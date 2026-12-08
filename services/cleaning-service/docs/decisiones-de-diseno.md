@@ -1,0 +1,127 @@
+# Decisiones de diseño de `cleaning-service`
+
+Registro tipo ADR de las decisiones que definen el comportamiento del servicio. Cada entrada indica el contexto, las alternativas evaluadas, la decisión y sus consecuencias.
+
+---
+
+## D1. Reparto entre GraphQL determinístico y `Repository MCP` + LLM
+
+- **Contexto:** `repository` ofrece dos puertas: GraphQL (barridos por cursor y escrituras en lote) y `Repository MCP` (herramientas con guardrails y auditoría automática pensadas para un LLM).
+- **Alternativas:**
+  - **A.** MCP solo para inferir ratings nulos.
+  - **B.** Pipeline híbrido: el volumen pesado por GraphQL y MCP en los puntos con valor semántico.
+  - **C.** Agente autónomo que decide libremente qué herramientas MCP llamar.
+- **Decisión:** **B**, sin LLM en la etapa estructural de `reviews`.
+  - GraphQL para todo lo determinístico, la cuarentena, los índices, `materializeUsers`, `system_state` y las lecturas de auditoría.
+  - MCP + LLM (Gemma 4, ver D13) en tres puntos:
+    1. `get_curation_snapshot()` al inicio y al cierre, como diagnóstico registrado en los logs y en las métricas de `system_state`.
+    2. Años de `movies` con más de un candidato, con `get_anomalous_movies_batch` → `apply_movie_curation_decisions`.
+    3. Reseñas con `rating: null`, con `get_unrated_reviews_batch` → `apply_review_inferences`.
+- **Consecuencias:** las etapas determinísticas son rápidas e idempotentes. El LLM solo ve lo que las reglas no pueden resolver con certeza. Se descartó C por lento, costoso en contexto y poco determinista sobre 81.000 documentos.
+
+## D2. Reseñas de películas duplicadas enviadas a cuarentena
+
+- **Alternativas:** **A.** Dejarlas caer como `orphan_review`. **B.** Reasignarlas a la película canónica, lo que requiere cambios en `repository`.
+- **Decisión:** **A.** La reasignación queda como mejora opcional fuera del repositorio.
+- **Consecuencias:** `repository` no cambia. Se pierden las reseñas que apuntaban a una copia duplicada, y cada baja queda auditada.
+
+## D3. Ratings y usuarios inválidos en `reviews`, y rating de IMDb fuera de rango
+
+- **Decisión:**
+  - **Ratings de `reviews`:**
+    - Los ratings en texto `"1".."5"` se convierten a entero.
+    - Los ratings fuera de `1..5` (`-1`, `0`, `6`, `10`, `100`, `999`) pasan a `null` para que el LLM los infiera desde el comentario (o elimine la reseña si no hay opinión evaluable).
+    - Estas conversiones y anulaciones se auditan como `spam_review` con `field: "rating"`, porque el enum cerrado `AuditAnomalyType` no tiene una categoría específica.
+  - **Usuarios inválidos:** las reseñas con `user_id` fuera de `usr_0001..usr_2000` se eliminan, auditadas como `spam_review` con `field: "user_id"`.
+    - `""` y `"usr_0000"` son *placeholders* anónimos: todas esas reseñas traen `user_name: "Anonymous"` y `user_email: ""`.
+    - Conservarlos agruparía votos de personas distintas bajo un perfil ficticio y generaría colisiones falsas en el índice único `(user_id, movie_id)`.
+  - **Rating de IMDb (`movies.imdb.rating`):** se resuelve con una **regla determinística**: valores en `(10, 100]` son la misma nota en escala 0-100 y se dividen por 10 (`84` → `8.4`); negativos o mayores a 100 pasan a `null`.
+    - **Decisión original:** delegarlo al LLM. Se cambió después de medir con el LLM local (`qwen2.5:1.5b`, D6): el modelo calculaba mal el reescalado (`53` → `10.0`) y, aun limitado a clasificar "escala 0-100" o "irrecuperable", acertaba de forma casi aleatoria (`84` y `60` como irrecuperables, `14.5` como escala 0-100).
+    - **Sin texto de apoyo:** a diferencia de las reseñas, `imdb.rating` es un agregado externo sin texto asociado que el modelo pueda interpretar.
+    - **Dónde sigue el LLM:** en los ratings fuera de rango de `reviews`, donde el comentario sí permite inferir la nota (por ejemplo, `92` con "es un asco" → 1 estrella).
+- **Consecuencias:** el lote del LLM crece de ~900 a ~2.100 reseñas, compensado por la caché por comentario: ~1.250 textos únicos. La etapa semántica de `movies` queda reducida a los años con varios candidatos.
+
+## D4. Fechas de reseñas
+
+- **Decisión:**
+  - Las fechas epoch, `YYYY-MM-DD` y `DD/MM/YYYY` que sean `<= now()` se convierten a `BSON Date` (`invalid_date`, `fixed`).
+  - Las fechas no interpretables (`"yesterday"`, `"circa YYYY"`) y las futuras (`> now()`, incluidas las `BSON Date` de 2027 del dataset) **eliminan la reseña** (`invalid_date`, `removed`).
+- **Consecuencias:** no se inventan fechas y ninguna reseña sobreviviente queda con fecha inválida.
+
+## D5. Stack
+
+Python 3.12 con `FastAPI`, `uvicorn`, `httpx`, `mcp>=1.30,<2`, `pydantic-settings`, `aio-pika`, `pytest` y `pytest-asyncio`. Se eligió por el SDK oficial de MCP (ya usado en los tests de `repository`) y por Pydantic para validar la salida estructurada del LLM.
+
+## D6. Proveedor de LLM local (reemplazada por D13)
+
+Se usó primero un LLM local (`qwen2.5:1.5b` en Ollama) para no depender de claves externas. Ver D13 para detalles sobre por qué se reemplazó.
+
+## D7. Modelo local persistido en volumen (reemplazada por D13)
+
+El servicio `ollama` y el volumen `ollama_models` se eliminaron junto con el LLM local.
+
+## D8. Índices post-curación
+
+- **Decisión:**
+  - **Cuándo:** `ensurePostCurationIndexes` se invoca después de consolidar duplicados y antes de marcar `done`.
+  - **Qué crea:** `movies.genres`, índices de `audit_logs` y el índice **único** `reviews(user_id, movie_id)`.
+  - **Si devuelve `CONFLICT`:** se reejecuta la consolidación de votos una vez; si persiste, se aborta sin marcar `done`.
+  - **En el arranque en caliente:** se vuelve a invocar, porque es idempotente.
+- **Consecuencias:** el índice único funciona como verificación final de integridad. Además, el `upsert` por `(user_id, movie_id)` del `interaction-worker` depende de él.
+
+## D9. Estado HTTP del servicio (consulta C1)
+
+- **Contexto:** las specs piden que los consumidores puedan conocer el estado de la curación por HTTP. El gateway hoy se entera por RabbitMQ y por el header `X-Curation-Status` de `catalog-service`.
+- **Decisión:** no se crea una ruta nueva. `GET /health` informa el estado persistido (`curationStatus`, `runId`, `dataVersion`), igual que `recommendation-service` expone `indexStatus`.
+- **Consecuencias:** `catalog.cleaned` se publica solo al alcanzar `done`, nunca en `degraded` ni en el arranque en caliente.
+
+## D10. Doble registro de auditoría en ratings anulados (consulta C3)
+
+- **Contexto:** cuando un rating como `999` pasa a `null`, la herramienta MCP `apply_review_inferences` lee el `before` desde MongoDB, que para entonces ya es `null`.
+- **Decisión:** se registran dos entradas: la anulación determinística (`spam_review`, `field: rating`, `before: 999`, `after: null`, `fixed`) y la inferencia (`llm_rating_inference`, `null → 4`).
+- **Consecuencias:** `totalRecords` crece levemente, pero se conserva la trazabilidad completa del valor original.
+
+## D11. Documentación junto a cada funcionalidad (consulta C4)
+
+Cada archivo de `docs/` se crea o amplía en el mismo commit que la funcionalidad que documenta.
+
+
+## D12. Salida mínima del LLM local (reemplazada por D13)
+
+Con el modelo local se había reducido la salida a etiquetas de sentimiento en lotes de 5 para entrar en el tiempo objetivo. Con Gemma 4 en la nube se vuelve a la justificación libre por reseña.
+
+## D13. Gemma 4 vía la API de Gemini en lugar del LLM local
+
+- **Contexto:** se midió el LLM local sobre la máquina de referencia (Ryzen 5 5500U, Docker Desktop).
+  - **Velocidad:** `qwen2.5:1.5b` genera ~7,5 tokens/s. La inferencia de reseñas (~1.250 textos únicos) lleva unos 25 minutos incluso con salida mínima y 4 lotes concurrentes.
+  - **Calidad:** contra las calificaciones reales del dataset, 39% de acierto exacto y 90% dentro de ±1 estrella.
+  - **Modelo más chico:** `qwen2.5:0.5b` es el doble de rápido, pero su calidad es inaceptable.
+  - **VADER:** un prefiltro léxico dio peor resultado que el LLM (29% exacto).
+- **Restricción de la evaluación:** la cátedra puede cargar un `.env` con claves que el equipo entrega por mail, así que un proveedor externo es viable para la evaluación.
+- **Alternativas evaluadas** (planes gratuitos):
+  - `gemini-2.5-flash-lite`: 10 RPM y muchos reportes de `503`.
+  - OpenRouter: 50 solicitudes por día sin créditos.
+  - Groq: el límite de tokens por minuto lo vuelve lento.
+  - Cerebras: ya no tiene plan gratuito.
+  - Gemma 4 por la API de Gemini: 30 RPM.
+- **Decisión:**
+  - **Modelo:** `gemma-4-26b-a4b-it` con la API nativa de Gemini, **sin LLM de respaldo**.
+  - **Lotes:** de 25 reseñas con justificación libre en español, y 2 lotes concurrentes.
+  - **Resiliencia:** backoff exponencial con jitter ante `429` y `503`.
+  - **Se elimina** el servicio `ollama` con su volumen y `OllamaProvider`.
+- **Medido:**
+  - **Calidad:** 83% de acierto exacto y 97–98% dentro de ±1 estrella.
+  - **Velocidad:** ~0,67 s por reseña, lo que deja la fase 5b en ~14 minutos.
+  - **Razonamiento interno:** hay que desactivarlo (`thinkingLevel: minimal`) y descartar sus partes de la respuesta.
+- **Consecuencias:**
+  - **Sin clave**, o con el servicio de Google saturado por largo tiempo, la curación completa las fases determinísticas y queda en `degraded` hasta que el LLM responda.
+  - **El arranque de la plataforma** ya no descarga ningún modelo.
+- Ver [proveedor-llm.md](proveedor-llm.md) para detalles sobre la configuración y las mediciones.
+
+---
+
+## Referencias
+
+- Ver [flujo-curacion.md](flujo-curacion.md) para detalles sobre las reglas exactas de cada fase.
+- Ver [curacion.md](../../../docs/specs/curacion.md) para detalles sobre los requerimientos verificables de la curación.
+- Ver [dataset.md](../../../docs/datos/dataset.md) para detalles sobre los conteos de anomalías del dataset semilla.
