@@ -100,3 +100,27 @@ async def test_lotes_concurrentes_respetan_el_limite():
     result = await SemanticReviewsStage(_SlowLLM(_rate), settings).run(session, "run_1")
     assert result.inferred == 40 and result.llm_calls == 8
     assert in_flight["max"] == 3
+
+
+async def test_ventana_agrupa_paginas_y_escribe_por_pagina_mcp():
+    import app.pipeline.semantic_reviews as module
+
+    session = FakeMcpSession(unrated=[_unrated(n, f"Loved it {n}") for n in range(1, 13)], page_size=3)
+    applied_sizes: list[int] = []
+    original = session.apply_review_inferences
+
+    async def spy(run_id, model, decisions):
+        applied_sizes.append(len(decisions))
+        return await original(run_id, model, decisions)
+
+    session.apply_review_inferences = spy
+    old_window = module.REVIEW_WINDOW
+    module.REVIEW_WINDOW = 6
+    try:
+        llm = FakeLLM(_rate)
+        result = await SemanticReviewsStage(llm, Settings(llm_batch_size=25, mcp_batch_size=4)).run(session, "run_1")
+    finally:
+        module.REVIEW_WINDOW = old_window
+    assert result.inferred == 12
+    assert [len(prompt) for prompt in llm.prompts] == [6, 6]
+    assert all(size <= 4 for size in applied_sizes) and sum(applied_sizes) == 12

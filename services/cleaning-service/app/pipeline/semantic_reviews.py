@@ -13,6 +13,8 @@ from app.llm.prompts import build_reviews_prompt, decisions_by_id
 
 logger = logging.getLogger(__name__)
 
+REVIEW_WINDOW = 500
+
 
 @dataclass
 class SemanticReviewsResult:
@@ -50,15 +52,25 @@ class SemanticReviewsStage:
         self._cache = InferenceCache()
 
     async def run(self, session: McpSession, run_id: str) -> SemanticReviewsResult:
+        """Procesa las reseñas en ventanas de varias páginas MCP.
+
+        Con una sola página por vez, los últimos lotes de cada página quedaban chicos y
+        la concurrencia subutilizada. Una ventana de `REVIEW_WINDOW` reseñas mantiene
+        `LLM_CONCURRENCY` lotes ocupados y, al escribir al cerrar cada ventana, una
+        interrupción solo pierde la ventana en curso.
+        """
         result = SemanticReviewsResult()
+        window: list[dict[str, Any]] = []
         after_id: str | None = None
         while True:
             page = await session.get_unrated_reviews_batch(after_id, self._mcp_batch)
-            items = page.get("items") or []
-            if items:
-                await self._resolve_page(session, run_id, items, result)
+            window.extend(page.get("items") or [])
             after_id = page.get("next_cursor")
-            if not page.get("has_more") or not after_id:
+            last_page = not page.get("has_more") or not after_id
+            if window and (len(window) >= REVIEW_WINDOW or last_page):
+                await self._resolve_window(session, run_id, window, result)
+                window = []
+            if last_page:
                 break
         logger.info(
             "Fase 5b completada: %d reseñas, %d inferidas, %d eliminadas, %d llamadas al LLM, %d aciertos de caché",
@@ -70,7 +82,7 @@ class SemanticReviewsStage:
         )
         return result
 
-    async def _resolve_page(
+    async def _resolve_window(
         self, session: McpSession, run_id: str, items: list[dict[str, Any]], result: SemanticReviewsResult
     ) -> None:
         result.reviews += len(items)
@@ -80,7 +92,7 @@ class SemanticReviewsStage:
             if self._cache.get(comment) is None:
                 missing.setdefault(normalize_comment(comment), item)
 
-        # Reseñas resueltas sin consulta propia: caché de lotes previos o texto repetido en el lote.
+        # Reseñas resueltas sin consulta propia: caché de ventanas previas o texto repetido.
         result.cache_hits += len(items) - len(missing)
         await self._infer_unique(list(missing.values()), result)
 
@@ -109,8 +121,11 @@ class SemanticReviewsStage:
             else:
                 result.removed += 1
 
-        applied = await session.apply_review_inferences(run_id, self._llm.model, decisions)
-        result.rejected += len(applied.get("rejected") or [])
+        for start in range(0, len(decisions), self._mcp_batch):
+            applied = await session.apply_review_inferences(
+                run_id, self._llm.model, decisions[start : start + self._mcp_batch]
+            )
+            result.rejected += len(applied.get("rejected") or [])
 
     async def _infer_unique(self, items: list[dict[str, Any]], result: SemanticReviewsResult) -> None:
         pending = items
