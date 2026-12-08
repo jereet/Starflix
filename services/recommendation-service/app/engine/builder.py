@@ -10,6 +10,7 @@ from sklearn.preprocessing import normalize
 
 from app.config import Settings
 from app.engine.index import CatalogMovieInput, RecommendationIndex, ReviewInput
+from app.engine.post_ranking import build_mmr_diversity_post_ranker
 from app.schemas import MovieSummary
 
 _NON_ALNUM_RE = re.compile(r"[^a-z0-9]+")
@@ -169,13 +170,6 @@ def build_content_lsa_matrix(
     return np.asarray(normed, dtype=np.float32), vectorizer, None
 
 
-def _default_top_k_selector(
-    candidate_indices: np.ndarray, candidate_scores: np.ndarray, k: int
-) -> list[int]:
-    order = np.argsort(-candidate_scores, kind="stable")
-    return [int(candidate_indices[i]) for i in order[:k]]
-
-
 def _top_candidates(scores: np.ndarray, pool_size: int) -> tuple[np.ndarray, np.ndarray]:
     valid_mask = np.isfinite(scores)
     valid_indices = np.flatnonzero(valid_mask)
@@ -309,11 +303,12 @@ def build_recommendation_index(
         lsa_components=cfg.lsa_components,
     )
 
-    post_ranker: PostRankFn = (
-        post_ranker_factory(movies_tuple, v_lsa, cfg)
+    effective_factory = (
+        post_ranker_factory
         if post_ranker_factory is not None
-        else _default_top_k_selector
+        else build_mmr_diversity_post_ranker
     )
+    post_ranker: PostRankFn = effective_factory(movies_tuple, v_lsa, cfg)
 
     popular_pool_k = min(n_movies, max(150, cfg.max_limit * 3))
     pop_cand_idx, pop_cand_scores = _top_candidates(wr_raw, popular_pool_k)
