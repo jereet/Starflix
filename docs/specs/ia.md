@@ -2,7 +2,7 @@
 
 ## Generales
 
-Agregar valor a la experiencia mediante un modelo de lenguaje (Gemma 4 vía la API de Gemini) que traduzca dinámicamente las sinopsis y reseñas del catálogo al idioma elegido por el usuario, con caché persistida mediante `Repository`.
+Agregar valor a la experiencia mediante un modelo de lenguaje (Gemini 3.5 Flash-Lite vía la API de Gemini) que traduzca dinámicamente las sinopsis y reseñas del catálogo al idioma elegido por el usuario, con caché persistida mediante `Repository`.
 
 **Fuera de alcance de la entrega:** el asistente cinéfilo conversacional (chat, RF-16). No existe `POST /api/ai/chat` ni la interfaz ofrece un chat.
 

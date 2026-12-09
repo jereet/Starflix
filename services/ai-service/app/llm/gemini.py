@@ -1,4 +1,4 @@
-"""Adaptador de TranslationProvider para la API nativa de Gemini (modelos Gemma 4 / Gemini).
+"""Adaptador de TranslationProvider para la API nativa de Gemini (por defecto Flash-Lite).
 
 Reutiliza las decisiones validadas en cleaning-service (thinkingLevel='minimal', descarte
 de partes thought=true, modo JSON) con un presupuesto de reintentos acotado para respuestas

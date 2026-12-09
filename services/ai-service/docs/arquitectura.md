@@ -1,6 +1,6 @@
 # Arquitectura Interna — `ai-service`
 
-Microservicio encargado de las capacidades de IA orientadas al usuario en Starflix: la **traducción dinámica multilingüe** de sinopsis y reseñas con caché persistida en `repository` y Gemma 4 vía la API de Gemini.
+Microservicio encargado de las capacidades de IA orientadas al usuario en Starflix: la **traducción dinámica multilingüe** de sinopsis y reseñas con caché persistida en `repository` y Gemini 3.5 Flash-Lite vía la API de Gemini.
 
 **Fuera de alcance de la entrega:** el asistente conversacional (chat). El servicio no expone `POST /internal/ai/chat` y `api-gateway` no publica `POST /api/ai/chat`.
 
@@ -37,7 +37,7 @@ services/ai-service/
 │   ├── llm/
 │   │   ├── base.py                # Puerto TranslationProvider y TranslationOptions
 │   │   ├── prompts.py             # Prompts estructurados y parseo estricto 1:1
-│   │   └── gemini.py              # Adaptador API nativa de Gemini (Gemma 4)
+│   │   └── gemini.py              # Adaptador API nativa de Gemini
 │   └── services/
 │       └── translation_service.py # Orquestación: hashing, caché parcial y degradación
 ├── docs/
@@ -69,14 +69,14 @@ Toda lectura y escritura en la colección `translations` de MongoDB se realiza �
 
 ---
 
-## 4. Proveedor LLM (Gemma 4 vía API de Gemini)
+## 4. Proveedor LLM (Gemini 3.5 Flash-Lite vía API de Gemini)
 
 El dominio depende únicamente del protocolo `TranslationProvider`. El adaptador `GeminiTranslationProvider` se integra con la API nativa de Gemini (`POST /models/{AI_LLM_MODEL}:generateContent` con header `x-goog-api-key`):
 
 - **Calidad cinematográfica:** instruye explícitamente a conservar nombres propios (actores, personajes, directores, lugares) y el título original (`movieTitle` / `preserveTitle`), y a dejar sin cambios textos que ya estén en el idioma destino.
 - **Control de latencia y salida:** usa `temperature: 0.1`, `responseMimeType: "application/json"` y `thinkingConfig: {"thinkingLevel": "minimal"}`, descartando partes `thought: true` y validando correspondencia 1:1 por `id`.
 - **Presupuesto interactivo:** reintenta solo ante errores transitorios (`429`, `5xx`, timeouts de red o JSON desalineado) hasta `AI_LLM_MAX_ATTEMPTS` (default `3`) con backoff exponencial `0,5 s · 2^n` acotado por `AI_LLM_BACKOFF_CAP_S` más jitter, dentro de un presupuesto total de `24 s`, por debajo del timeout de `api-gateway` (`AI_UPSTREAM_TIMEOUT_MS=30000`). Cualquier otro estado (p. ej. `400`/`401`/`403`) o la falta de `GEMINI_API_KEY` falla de inmediato sin reintentos. Al agotar los intentos responde `503 LLM_UNAVAILABLE` con `Retry-After: 10`.
-- **Cuota compartida:** usa la misma `GEMINI_API_KEY` que `cleaning-service`; el límite de la API para Gemma 4 es de 30 solicitudes por minuto por clave, por lo que una traducción puede recibir `429` mientras la curación está en curso. Cada lote de reseñas cuenta como una sola solicitud y los aciertos de caché no consumen cuota.
+- **Modelo y cuota:** usa `gemini-3.5-flash-lite` (15 solicitudes y 250.000 tokens por minuto), con la misma `GEMINI_API_KEY` que `cleaning-service` pero con cuota independiente de Gemma 4, así que la traducción no compite con la curación. Se eligió por latencia: sobre 10 reseñas reales tarda ~1,7 s contra ~9,8 s de Gemma 4. Cada lote de reseñas cuenta como una sola solicitud (hasta `AI_LLM_MAX_BATCH_SIZE=50`) y los aciertos de caché no consumen cuota.
 - **Si vence el timeout del Gateway:** si la respuesta no llega en 30 s, `api-gateway` corta la llamada y responde `503 UPSTREAM_UNAVAILABLE` (ver [contratos.md](../../../docs/arquitectura/contratos.md)); la traducción que termine después igualmente se persiste en caché y la siguiente solicitud la obtiene con `cached: true`.
 
 ---
@@ -91,11 +91,11 @@ El dominio depende únicamente del protocolo `TranslationProvider`. El adaptador
 | `REPOSITORY_TIMEOUT_MS` | `5000` | Timeout HTTP hacia `repository`. |
 | `GEMINI_URL` | `https://generativelanguage.googleapis.com/v1beta` | Endpoint base de la API nativa de Gemini (no se define en `docker-compose.yml`; solo se sobreescribe en pruebas). |
 | `GEMINI_API_KEY` | *(vacío)* | Clave de API compartida con `cleaning-service` (cargada como `SecretStr`, nunca registrada en logs). |
-| `AI_LLM_MODEL` | `gemma-4-26b-a4b-it` | Identificador del modelo en Gemini. |
+| `AI_LLM_MODEL` | `gemini-3.5-flash-lite` | Identificador del modelo en Gemini. |
 | `AI_LLM_TIMEOUT_MS` | `15000` | Timeout por intento hacia el proveedor LLM. |
 | `AI_LLM_MAX_ATTEMPTS` | `3` | Máximo de intentos ante fallas transitorias del proveedor LLM. |
 | `AI_LLM_BACKOFF_CAP_S` | `4.0` | Tope de espera por reintento (en segundos). |
-| `AI_LLM_MAX_BATCH_SIZE` | `20` | Máximo de textos por solicitud en modo lote (`texts`). |
+| `AI_LLM_MAX_BATCH_SIZE` | `50` | Máximo de textos por solicitud en modo lote (`texts`). |
 | `AI_MAX_TEXT_LENGTH` | `4000` | Longitud máxima en caracteres por texto individual. |
 | `AI_SUPPORTED_LANGUAGES` | `es,en,pt,fr,de,it` | Suite de códigos ISO 639-1 habilitados. |
 

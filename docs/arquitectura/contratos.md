@@ -122,7 +122,7 @@ Traduce una sinopsis (modo individual, `text`) o un lote de reseñas (modo lote,
 | Campo | Tipo | Regla |
 |---|---|---|
 | `text` | string | Modo individual. No vacío tras `trim`; máximo 4000 caracteres. Excluyente con `texts`. |
-| `texts` | string[] | Modo lote. Entre 1 y 20 cadenas no vacías de hasta 4000 caracteres. Excluyente con `text`. |
+| `texts` | string[] | Modo lote. Entre 1 y 50 cadenas no vacías de hasta 4000 caracteres. Excluyente con `text`. |
 | `targetLanguage` | string | Obligatorio (alias `target_language` o `language`). `es`, `en`, `pt`, `fr`, `de` o `it`; acepta variantes regionales (`es-AR` → `es`). |
 | `sourceLanguage` | string | Opcional. Si coincide con el destino, devuelve los textos sin cambios y sin llamar al LLM (`cached: false`). |
 | `contentType` | string | Opcional: `synopsis`, `review` o `generic` (default). |
@@ -136,7 +136,7 @@ Request y respuesta `200` en modo individual:
 ```
 
 ```json
-{"translatedText": "Un ladrón que roba secretos corporativos...", "targetLanguage": "es", "cached": false, "model": "gemma-4-26b-a4b-it"}
+{"translatedText": "Un ladrón que roba secretos corporativos...", "targetLanguage": "es", "cached": false, "model": "gemini-3.5-flash-lite"}
 ```
 
 Request y respuesta `200` en modo lote (`translations` respeta el orden 1:1 de `texts`; `cachedCount` cuenta los elementos servidos desde la caché `translations`):
@@ -146,14 +146,14 @@ Request y respuesta `200` en modo lote (`translations` respeta el orden 1:1 de `
 ```
 
 ```json
-{"translations": [{"translatedText": "Ótimo filme!", "cached": true}, {"translatedText": "Longo demais.", "cached": false}], "targetLanguage": "pt", "cachedCount": 1, "model": "gemma-4-26b-a4b-it"}
+{"translations": [{"translatedText": "Ótimo filme!", "cached": true}, {"translatedText": "Longo demais.", "cached": false}], "targetLanguage": "pt", "cachedCount": 1, "model": "gemini-3.5-flash-lite"}
 ```
 
 Errores (formato uniforme):
 
 | HTTP | `error.code` | Origen | Cuándo |
 |---|---|---|---|
-| `400` | `BAD_USER_INPUT` | `api-gateway` o `ai-service` | JSON inválido, sin idioma o sin textos, `text` y `texts` a la vez, idioma no soportado, lote mayor a 20 o texto mayor a 4000 caracteres. |
+| `400` | `BAD_USER_INPUT` | `api-gateway` o `ai-service` | JSON inválido, sin idioma o sin textos, `text` y `texts` a la vez, idioma no soportado, lote mayor a 50 o texto mayor a 4000 caracteres. |
 | `503` | `LLM_UNAVAILABLE` | `ai-service` | Falta `GEMINI_API_KEY`, Gemini rechaza la solicitud o se agotan los reintentos ante `429`/`5xx`/timeouts/respuestas inválidas. Incluye `Retry-After: 10`, que el Gateway retransmite. |
 | `503` | `UPSTREAM_UNAVAILABLE` | `api-gateway` | `ai-service` no responde dentro de `AI_UPSTREAM_TIMEOUT_MS` (30 s), está caído o devuelve un `5xx` no estructurado. Sin `Retry-After`; mensaje: “El servicio de inteligencia artificial no está disponible temporalmente. Intentá nuevamente.” |
 | `500` | `INTERNAL_ERROR` | `ai-service` | Error inesperado, sin detalles internos. |

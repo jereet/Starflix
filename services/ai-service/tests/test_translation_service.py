@@ -20,7 +20,7 @@ from tests.doubles import MockTranslationCacheClient, MockTranslationProvider
 
 def _make_settings(**overrides: object) -> Settings:
     defaults: dict[str, object] = {
-        "ai_llm_model": "gemma-4-26b-a4b-it",
+        "ai_llm_model": "gemini-3.5-flash-lite",
         "ai_llm_max_batch_size": 5,
         "ai_max_text_length": 200,
         "ai_supported_languages": "es,en,pt,fr,de,it",
@@ -31,7 +31,7 @@ def _make_settings(**overrides: object) -> Settings:
 
 async def test_single_translation_caches_and_reuses_without_calling_llm_again() -> None:
     cache = MockTranslationCacheClient()
-    provider = MockTranslationProvider(model="gemma-4-26b-a4b-it")
+    provider = MockTranslationProvider(model="gemini-3.5-flash-lite")
     service = TranslationService(_make_settings(), cache, provider)
 
     req = TranslateRequest.model_validate(
@@ -48,7 +48,7 @@ async def test_single_translation_caches_and_reuses_without_calling_llm_again() 
     assert first.translated_text == "[es] A thief who steals corporate secrets."
     assert first.cached is False
     assert first.target_language == "es"
-    assert first.model == "gemma-4-26b-a4b-it"
+    assert first.model == "gemini-3.5-flash-lite"
     assert provider.calls == 1
     assert cache.save_calls == 1
 
@@ -63,7 +63,7 @@ async def test_single_translation_caches_and_reuses_without_calling_llm_again() 
 
 async def test_batch_partial_cache_hit_and_order_preservation() -> None:
     cache = MockTranslationCacheClient()
-    provider = MockTranslationProvider(model="gemma-4-26b-a4b-it")
+    provider = MockTranslationProvider(model="gemini-3.5-flash-lite")
     service = TranslationService(_make_settings(), cache, provider)
 
     # Precalentamos dos textos en caché.
@@ -101,7 +101,7 @@ async def test_batch_partial_cache_hit_and_order_preservation() -> None:
 
 async def test_batch_deduplicates_identical_texts_before_calling_llm() -> None:
     cache = MockTranslationCacheClient()
-    provider = MockTranslationProvider(model="gemma-4-26b-a4b-it")
+    provider = MockTranslationProvider(model="gemini-3.5-flash-lite")
     service = TranslationService(_make_settings(), cache, provider)
 
     req = TranslateRequest.model_validate(
@@ -124,7 +124,7 @@ async def test_batch_deduplicates_identical_texts_before_calling_llm() -> None:
 
 async def test_same_source_and_target_language_short_circuits_without_cache_or_llm() -> None:
     cache = MockTranslationCacheClient()
-    provider = MockTranslationProvider(model="gemma-4-26b-a4b-it")
+    provider = MockTranslationProvider(model="gemini-3.5-flash-lite")
     service = TranslationService(_make_settings(), cache, provider)
 
     req = TranslateRequest.model_validate(
@@ -148,16 +148,16 @@ def test_cache_keys_isolate_language_model_and_context() -> None:
     base_opts = TranslationOptions(content_type="synopsis", movie_title="Inception")
 
     id_es = compute_cache_id(
-        src_hash, target_language="es", model="gemma-4-26b-a4b-it", options=base_opts
+        src_hash, target_language="es", model="gemini-3.5-flash-lite", options=base_opts
     )
     id_es_again = compute_cache_id(
         src_hash,
         target_language="es",
-        model="gemma-4-26b-a4b-it",
+        model="gemini-3.5-flash-lite",
         options=TranslationOptions(content_type="synopsis", movie_title="  INCEPTION "),
     )
     id_pt = compute_cache_id(
-        src_hash, target_language="pt", model="gemma-4-26b-a4b-it", options=base_opts
+        src_hash, target_language="pt", model="gemini-3.5-flash-lite", options=base_opts
     )
     id_other_model = compute_cache_id(
         src_hash, target_language="es", model="gemini-2.5-flash-lite", options=base_opts
@@ -165,7 +165,7 @@ def test_cache_keys_isolate_language_model_and_context() -> None:
     id_other_title = compute_cache_id(
         src_hash,
         target_language="es",
-        model="gemma-4-26b-a4b-it",
+        model="gemini-3.5-flash-lite",
         options=TranslationOptions(content_type="synopsis", movie_title="Tenet"),
     )
 
@@ -175,7 +175,7 @@ def test_cache_keys_isolate_language_model_and_context() -> None:
 
 async def test_degrades_gracefully_when_cache_read_or_write_fails() -> None:
     cache = MockTranslationCacheClient(fail_on_read=True, fail_on_write=True)
-    provider = MockTranslationProvider(model="gemma-4-26b-a4b-it")
+    provider = MockTranslationProvider(model="gemini-3.5-flash-lite")
     service = TranslationService(_make_settings(), cache, provider)
 
     req = TranslateRequest.model_validate({"text": "Amazing film.", "targetLanguage": "es"})
@@ -189,7 +189,7 @@ async def test_degrades_gracefully_when_cache_read_or_write_fails() -> None:
 
 async def test_propagates_503_when_llm_fails_on_cache_miss() -> None:
     cache = MockTranslationCacheClient()
-    provider = MockTranslationProvider(model="gemma-4-26b-a4b-it", fail_with_unavailable=True)
+    provider = MockTranslationProvider(model="gemini-3.5-flash-lite", fail_with_unavailable=True)
     service = TranslationService(_make_settings(), cache, provider)
 
     req = TranslateRequest.model_validate({"text": "Amazing film.", "targetLanguage": "es"})

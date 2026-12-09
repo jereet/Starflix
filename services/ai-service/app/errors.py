@@ -35,7 +35,7 @@ class BadUserInputError(ServiceError):
 
 
 # Sugerencia de espera ante 503 LLM_UNAVAILABLE: deja pasar la ventana de cuota por minuto
-# de la API de Gemini (30 RPM para Gemma 4) antes de que el cliente vuelva a intentar.
+# de la API de Gemini (15 RPM para Gemini 3.5 Flash-Lite) antes de que el cliente vuelva a intentar.
 LLM_RETRY_AFTER_SECONDS = 10
 
 

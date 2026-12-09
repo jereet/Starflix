@@ -43,7 +43,7 @@ async def test_graphql_get_translations_returns_hits_and_deduplicates_ids() -> N
                             "sourceHash": "src-1",
                             "language": "es",
                             "translated": "Hola mundo",
-                            "model": "gemma-4-26b-a4b-it",
+                            "model": "gemini-3.5-flash-lite",
                             "createdAt": "2026-12-08T10:00:00Z",
                         }
                     ]
@@ -68,7 +68,7 @@ async def test_graphql_get_translations_returns_hits_and_deduplicates_ids() -> N
         source_hash="src-1",
         language="es",
         translated="Hola mundo",
-        model="gemma-4-26b-a4b-it",
+        model="gemini-3.5-flash-lite",
         created_at="2026-12-08T10:00:00Z",
     )
 
@@ -127,14 +127,14 @@ async def test_graphql_save_translations_sends_camel_case_and_counts_writes() ->
                     source_hash="src-1",
                     language="es",
                     translated="Uno",
-                    model="gemma-4-26b-a4b-it",
+                    model="gemini-3.5-flash-lite",
                 ),
                 TranslationCacheWrite(
                     id="hash-2",
                     source_hash="src-2",
                     language="es",
                     translated="Dos",
-                    model="gemma-4-26b-a4b-it",
+                    model="gemini-3.5-flash-lite",
                 ),
             ]
         )
@@ -150,14 +150,14 @@ async def test_graphql_save_translations_sends_camel_case_and_counts_writes() ->
                 "sourceHash": "src-1",
                 "language": "es",
                 "translated": "Uno",
-                "model": "gemma-4-26b-a4b-it",
+                "model": "gemini-3.5-flash-lite",
             },
             {
                 "id": "hash-2",
                 "sourceHash": "src-2",
                 "language": "es",
                 "translated": "Dos",
-                "model": "gemma-4-26b-a4b-it",
+                "model": "gemini-3.5-flash-lite",
             },
         ]
     }

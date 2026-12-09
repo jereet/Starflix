@@ -11,7 +11,7 @@ from tests.doubles import MockTranslationCacheClient, MockTranslationProvider
 
 def _make_settings(**overrides: object) -> Settings:
     defaults: dict[str, object] = {
-        "ai_llm_model": "gemma-4-26b-a4b-it",
+        "ai_llm_model": "gemini-3.5-flash-lite",
         "ai_llm_max_batch_size": 5,
         "ai_max_text_length": 500,
         "ai_supported_languages": "es,en,pt,fr,de,it",
@@ -22,7 +22,7 @@ def _make_settings(**overrides: object) -> Settings:
 
 async def test_translate_single_synopsis_contract_and_cache_reuse() -> None:
     cache = MockTranslationCacheClient()
-    provider = MockTranslationProvider(model="gemma-4-26b-a4b-it")
+    provider = MockTranslationProvider(model="gemini-3.5-flash-lite")
     app = create_app(
         settings=_make_settings(),
         cache_client=cache,
@@ -61,7 +61,7 @@ async def test_translate_single_synopsis_contract_and_cache_reuse() -> None:
         ),
         "targetLanguage": "es",
         "cached": False,
-        "model": "gemma-4-26b-a4b-it",
+        "model": "gemini-3.5-flash-lite",
     }
 
     assert second.status_code == 200
@@ -70,14 +70,14 @@ async def test_translate_single_synopsis_contract_and_cache_reuse() -> None:
         "translatedText": first_body["translatedText"],
         "targetLanguage": "es",
         "cached": True,
-        "model": "gemma-4-26b-a4b-it",
+        "model": "gemini-3.5-flash-lite",
     }
     assert provider.calls == 1
 
 
 async def test_translate_reviews_batch_preserves_order_and_partial_cache() -> None:
     cache = MockTranslationCacheClient()
-    provider = MockTranslationProvider(model="gemma-4-26b-a4b-it")
+    provider = MockTranslationProvider(model="gemini-3.5-flash-lite")
     app = create_app(
         settings=_make_settings(),
         cache_client=cache,
@@ -117,7 +117,7 @@ async def test_translate_reviews_batch_preserves_order_and_partial_cache() -> No
         ],
         "targetLanguage": "pt",
         "cachedCount": 0,
-        "model": "gemma-4-26b-a4b-it",
+        "model": "gemini-3.5-flash-lite",
     }
 
     assert res_2.status_code == 200
@@ -129,7 +129,7 @@ async def test_translate_reviews_batch_preserves_order_and_partial_cache() -> No
         ],
         "targetLanguage": "pt",
         "cachedCount": 2,
-        "model": "gemma-4-26b-a4b-it",
+        "model": "gemini-3.5-flash-lite",
     }
     assert provider.calls == 2
     assert provider.received_batches[-1] == ["A bit slow in the middle."]
@@ -137,7 +137,7 @@ async def test_translate_reviews_batch_preserves_order_and_partial_cache() -> No
 
 async def test_translate_language_switching_aliases_and_same_language_noop() -> None:
     cache = MockTranslationCacheClient()
-    provider = MockTranslationProvider(model="gemma-4-26b-a4b-it")
+    provider = MockTranslationProvider(model="gemini-3.5-flash-lite")
     app = create_app(
         settings=_make_settings(),
         cache_client=cache,

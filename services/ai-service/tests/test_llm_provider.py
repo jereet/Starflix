@@ -22,7 +22,7 @@ from tests.doubles import MockTranslationCacheClient
 def _make_settings(**overrides: object) -> Settings:
     defaults: dict[str, object] = {
         "gemini_api_key": "fake-gemini-key",
-        "ai_llm_model": "gemma-4-26b-a4b-it",
+        "ai_llm_model": "gemini-3.5-flash-lite",
         "ai_llm_timeout_ms": 5000,
         "ai_llm_max_attempts": 3,
         "ai_llm_backoff_cap_s": 1.0,
@@ -161,7 +161,7 @@ async def test_gemini_provider_translates_batch_and_sends_expected_config() -> N
         "Un cazador persigue replicantes en Blade Runner.",
         "Me encantó el final.",
     ]
-    assert captured_path.endswith("/models/gemma-4-26b-a4b-it:generateContent")
+    assert captured_path.endswith("/models/gemini-3.5-flash-lite:generateContent")
     assert captured_headers.get("x-goog-api-key") == "fake-gemini-key"
     gen_cfg = captured_body["generationConfig"]
     assert gen_cfg["responseMimeType"] == "application/json"

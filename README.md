@@ -35,7 +35,7 @@ docker compose up --build
 | `interaction-worker` | Go | Consume la cola `interactions` y persiste las reseñas de forma idempotente. |
 | `recommendation-service` | Python (FastAPI, NumPy/SciPy/scikit-learn) | Índice híbrido precalculado; responde en milisegundos. |
 | `cleaning-service` | Python (FastAPI) | Curación del dataset con reglas y LLM, auditoría para `/audit`. |
-| `ai-service` | Python (FastAPI) | Traducción de sinopsis y reseñas con Gemma 4 y caché en `Repository`. |
+| `ai-service` | Python (FastAPI) | Traducción de sinopsis y reseñas con Gemini 3.5 Flash-Lite y caché en `Repository`. |
 | `repository` | Python (GraphQL + MCP) | Única puerta a MongoDB: GraphQL para los servicios y `Repository MCP` para el LLM. |
 | `mongodb`, `rabbitmq` | Imágenes oficiales | Persistencia (`peliculas-proyectos`) y mensajería (`starflix.events`). |
 
@@ -134,11 +134,11 @@ El catálogo semilla tiene sinopsis y reseñas en inglés. La ficha de cada pel�
 
 El título de la película no se traduce: se envía como `movieTitle` con `preserveTitle: true` y el prompt instruye conservar el título original y los nombres propios (actores, personajes, directores, lugares).
 
-**Flujo:** `frontend` → `POST /api/ai/translate` → `api-gateway` (validación de borde) → `ai-service` → Gemma 4.
+**Flujo:** `frontend` → `POST /api/ai/translate` → `api-gateway` (validación de borde) → `ai-service` → Gemini 3.5 Flash-Lite.
 
 - **Caché persistida:** `ai-service` calcula una clave determinística por texto, idioma, modelo y contexto, y consulta la colección `translations` a través de `Repository` (GraphQL `translations` / `saveTranslations`; nunca accede a MongoDB directo). Si todos los textos ya están en caché responde sin llamar al LLM (`cached: true`); en un lote parcial solo envía al modelo los textos faltantes y persiste los nuevos. Si `Repository` falla, la traducción se devuelve igual y solo se pierde el guardado.
-- **Modelo:** **Gemma 4 (`gemma-4-26b-a4b-it`) vía la API de Gemini**, el mismo que usa la curación. Ambos servicios comparten `GEMINI_API_KEY`.
-- **Límites:** la API admite 30 solicitudes por minuto por clave para Gemma 4, compartidas con `cleaning-service`; durante una curación en frío la traducción puede recibir `429`. Cada lote de reseñas cuenta como una sola solicitud y los aciertos de caché no consumen cuota. Se aceptan hasta 20 textos por lote y 4.000 caracteres por texto.
+- **Modelo:** **Gemini 3.5 Flash-Lite (`gemini-3.5-flash-lite`) vía la API de Gemini**. Comparte `GEMINI_API_KEY` con la curación, pero usa otro modelo para no competir por su cuota: medido sobre 10 reseñas reales, Flash-Lite traduce en ~1,7 s contra ~9,8 s de Gemma 4.
+- **Límites:** Gemini 3.5 Flash-Lite admite 15 solicitudes y 250.000 tokens por minuto, con cuota independiente de la de Gemma 4 que usa `cleaning-service`. Cada lote de reseñas cuenta como una sola solicitud y los aciertos de caché no consumen cuota. Se aceptan hasta 50 textos por lote y 4.000 caracteres por texto.
 - **Reintentos:** ante `429`, `5xx`, timeouts o JSON inválido, `ai-service` hace hasta 3 intentos (15 s por intento) con backoff exponencial con jitter, dentro de un presupuesto total de 24 s. Si se agotan, responde `503 LLM_UNAVAILABLE` con `Retry-After: 10`.
 - **Timeout y aviso:** el Gateway espera hasta 30 s a `ai-service`; si vence, responde `503 UPSTREAM_UNAVAILABLE`. Ante cualquier error la interfaz conserva el texto original y muestra un aviso (*toast*). Una traducción que termine después del corte igual queda en caché y el siguiente intento la obtiene al instante.
 

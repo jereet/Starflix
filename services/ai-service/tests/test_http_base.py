@@ -27,7 +27,7 @@ def _make_app(**overrides: object):  # type: ignore[no-untyped-def]
     return create_app(
         settings=_make_settings(**overrides),
         cache_client=MockTranslationCacheClient(),
-        translation_provider=MockTranslationProvider(model="gemma-4-26b-a4b-it"),
+        translation_provider=MockTranslationProvider(model="gemini-3.5-flash-lite"),
     )
 
 
@@ -46,7 +46,7 @@ async def test_health_ok_with_repository_and_llm_configured() -> None:
         "repository": "connected",
         "llm": {
             "provider": "gemini",
-            "model": "gemma-4-26b-a4b-it",
+            "model": "gemini-3.5-flash-lite",
             "status": "configured",
         },
     }
@@ -240,13 +240,13 @@ def test_translate_responses_serialize_to_camel_case() -> None:
         translated_text="Un ladrón...",
         target_language="es",
         cached=True,
-        model="gemma-4-26b-a4b-it",
+        model="gemini-3.5-flash-lite",
     )
     assert single.model_dump(mode="json") == {
         "translatedText": "Un ladrón...",
         "targetLanguage": "es",
         "cached": True,
-        "model": "gemma-4-26b-a4b-it",
+        "model": "gemini-3.5-flash-lite",
     }
 
     batch = TranslateBatchResponse(
@@ -256,7 +256,7 @@ def test_translate_responses_serialize_to_camel_case() -> None:
         ],
         target_language="es",
         cached_count=1,
-        model="gemma-4-26b-a4b-it",
+        model="gemini-3.5-flash-lite",
     )
     assert batch.model_dump(mode="json") == {
         "translations": [
@@ -265,5 +265,5 @@ def test_translate_responses_serialize_to_camel_case() -> None:
         ],
         "targetLanguage": "es",
         "cachedCount": 1,
-        "model": "gemma-4-26b-a4b-it",
+        "model": "gemini-3.5-flash-lite",
     }

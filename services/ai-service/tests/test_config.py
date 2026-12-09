@@ -46,11 +46,11 @@ def test_settings_defaults(monkeypatch: pytest.MonkeyPatch) -> None:
     assert settings.repository_timeout_ms == 5000
     assert settings.gemini_url == "https://generativelanguage.googleapis.com/v1beta"
     assert settings.gemini_api_key_value == ""
-    assert settings.ai_llm_model == "gemma-4-26b-a4b-it"
+    assert settings.ai_llm_model == "gemini-3.5-flash-lite"
     assert settings.ai_llm_timeout_ms == 15000
     assert settings.ai_llm_max_attempts == 3
     assert settings.ai_llm_backoff_cap_s == 4.0
-    assert settings.ai_llm_max_batch_size == 20
+    assert settings.ai_llm_max_batch_size == 50
     assert settings.ai_max_text_length == 4000
     assert settings.supported_languages == ("es", "en", "pt", "fr", "de", "it")
 

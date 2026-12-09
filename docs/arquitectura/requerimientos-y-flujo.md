@@ -128,7 +128,7 @@ Nota del enunciado:
 ---
 
 ### RF-15. Traducción de contenidos (deseable, implementado) y RF-16. Asistente cinéfilo conversacional (deseable, fuera de alcance)
-Frontend → API Gateway (`POST /api/ai/translate`) → AI Service → LLM (Gemma 4 vía API de Gemini)  
+Frontend → API Gateway (`POST /api/ai/translate`) → AI Service → LLM (Gemini 3.5 Flash-Lite vía API de Gemini)  
 AI Service → Repository (GraphQL `translations` / `saveTranslations`) → MongoDB (`translations`)
 
 * **RF-15 (implementado):** la ficha de película ofrece un desplegable de idioma (`es`, `en`, `pt`, `fr`, `de`, `it`). Al elegir uno, el frontend traduce la sinopsis (solicitud individual) y las reseñas visibles (una solicitud por lote, con orden 1:1), conservando el título original y sin alterar calificaciones ni autores. `AI Service` reutiliza las traducciones guardadas en `translations` y solo llama al LLM por los textos faltantes. Ante `503` (LLM no disponible o timeout de 30 s del Gateway) la interfaz conserva el texto original y muestra un aviso.

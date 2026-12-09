@@ -18,7 +18,7 @@ Visión general y diseño de componentes de la plataforma Starflix (DCIC-Flix26)
   * `API Gateway → Recommendation Service`
   * `API Gateway → Interaction Service`
   * `API Gateway → Cleaning Service` (auditoría)
-  * `API Gateway → AI Service → LLM` (traducción con Gemma 4 vía la API de Gemini)
+  * `API Gateway → AI Service → LLM` (traducción con Gemini 3.5 Flash-Lite)
   * `RabbitMQ (catalog.cleaned, recommendations.ready) → API Gateway` (solo escucha, con colas temporales)
   * `API Gateway → Frontend (SSE en GET /api/events)`
 

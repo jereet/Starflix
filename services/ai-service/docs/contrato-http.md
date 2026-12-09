@@ -29,7 +29,7 @@ Verifica `repository` (`GET /health`) y reporta si el proveedor LLM está config
   "repository": "connected",
   "llm": {
     "provider": "gemini",
-    "model": "gemma-4-26b-a4b-it",
+    "model": "gemini-3.5-flash-lite",
     "status": "configured"
   }
 }
@@ -76,7 +76,7 @@ Acepta exactamente **uno** de `text` (traducción individual) o `texts` (lote, p
   "translatedText": "Dom Cobb es un hábil ladrón en Inception que roba secretos del subconsciente.",
   "targetLanguage": "es",
   "cached": false,
-  "model": "gemma-4-26b-a4b-it"
+  "model": "gemini-3.5-flash-lite"
 }
 ```
 
@@ -111,7 +111,7 @@ Una segunda solicitud equivalente devuelve `cached: true` desde `repository` sin
   ],
   "targetLanguage": "pt",
   "cachedCount": 0,
-  "model": "gemma-4-26b-a4b-it"
+  "model": "gemini-3.5-flash-lite"
 }
 ```
 

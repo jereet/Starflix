@@ -31,11 +31,11 @@ class Settings(BaseSettings):
     # LLM vía API nativa de Gemini (Gemma 4); GEMINI_API_KEY se comparte con cleaning-service
     gemini_url: str = "https://generativelanguage.googleapis.com/v1beta"
     gemini_api_key: SecretStr = SecretStr("")
-    ai_llm_model: str = "gemma-4-26b-a4b-it"
+    ai_llm_model: str = "gemini-3.5-flash-lite"
     ai_llm_timeout_ms: int = Field(default=15000, ge=1000, le=60000)
     ai_llm_max_attempts: int = Field(default=3, ge=1, le=5)
     ai_llm_backoff_cap_s: float = Field(default=4.0, ge=0.0, le=15.0)
-    ai_llm_max_batch_size: int = Field(default=20, ge=1, le=100)
+    ai_llm_max_batch_size: int = Field(default=50, ge=1, le=100)
     ai_max_text_length: int = Field(default=4000, ge=1, le=20000)
 
     # Idiomas soportados (códigos ISO 639-1 separados por coma)
