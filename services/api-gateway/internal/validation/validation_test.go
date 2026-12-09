@@ -262,38 +262,3 @@ func TestValidateTranslateBody(t *testing.T) {
 		})
 	}
 }
-
-func TestValidateChatBody(t *testing.T) {
-	validCases := []string{
-		`{"message":"Recomiéndame ciencia ficción de los 90"}`,
-		`{"message":"¿Qué tienen en común Inception e Interstellar?","userId":"usr_0042","history":[]}`,
-		`{"message":"Hola","user_id":"usr_2000"}`,
-	}
-	for _, body := range validCases {
-		out, err := ValidateChatBody(strings.NewReader(body))
-		if err != nil {
-			t.Errorf("esperaba válido para %s, obtuvo error: %v", body, err)
-		}
-		if string(out) != body {
-			t.Errorf("debe preservar el JSON original validado: got %s, want %s", string(out), body)
-		}
-	}
-
-	invalidCases := []struct {
-		name string
-		body string
-	}{
-		{name: "vacío", body: ""},
-		{name: "message ausente", body: `{"userId":"usr_0001"}`},
-		{name: "message solo espacios", body: `{"message":"   "}`},
-		{name: "message demasiado largo", body: `{"message":"` + strings.Repeat("a", MaxChatRunes+1) + `"}`},
-		{name: "userId fuera de rango", body: `{"message":"hola","userId":"usr_0000"}`},
-		{name: "user_id fuera de rango", body: `{"message":"hola","user_id":"usr_2001"}`},
-	}
-	for _, tc := range invalidCases {
-		t.Run(tc.name, func(t *testing.T) {
-			_, err := ValidateChatBody(strings.NewReader(tc.body))
-			assertValidationError(t, err)
-		})
-	}
-}

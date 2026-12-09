@@ -82,8 +82,6 @@ func TestFrontendAPIContracts(t *testing.T) {
 		switch r.URL.Path {
 		case "/internal/ai/translate":
 			_, _ = w.Write([]byte(`{"translatedText":"Un ladrón...","cached":true}`))
-		case "/internal/ai/chat":
-			_, _ = w.Write([]byte(`{"reply":"Te recomiendo Inception.","movies":[]}`))
 		default:
 			w.WriteHeader(http.StatusNotFound)
 		}
@@ -203,14 +201,6 @@ func TestFrontendAPIContracts(t *testing.T) {
 			body:       `{"text":"A thief who steals corporate secrets.","targetLanguage":"es"}`,
 			wantStatus: http.StatusOK,
 			wantKeys:   []string{"translatedText", "cached"},
-		},
-		{
-			name:       "POST /api/ai/chat",
-			method:     http.MethodPost,
-			target:     "/api/ai/chat",
-			body:       `{"message":"Recomiéndame ciencia ficción","userId":"usr_0001"}`,
-			wantStatus: http.StatusOK,
-			wantKeys:   []string{"reply", "movies"},
 		},
 	}
 

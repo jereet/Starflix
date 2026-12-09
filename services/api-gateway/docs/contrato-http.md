@@ -22,7 +22,6 @@ Punto único de entrada HTTP del frontend hacia el backend de **Starflix** (puer
 | `GET` | `/api/audit/summary` | `GET /internal/audit/summary` | `cleaning-service` | — |
 | `GET` | `/api/audit/entries` | `GET /internal/audit/entries` | `cleaning-service` | `type` enum `AuditAnomalyType`, `page >= 1`, `limit 1..100` |
 | `POST` | `/api/ai/translate` | `POST /internal/ai/translate` | `ai-service` | JSON válido con idioma destino (`targetLanguage`/`target_language`/`language`) y `text` o `texts` no vacíos |
-| `POST` | `/api/ai/chat` | `POST /internal/ai/chat` | `ai-service` | JSON válido con `message` no vacío (≤ 4000 chars) y `userId` opcional en `usr_0001`–`usr_2000` |
 
 ---
 

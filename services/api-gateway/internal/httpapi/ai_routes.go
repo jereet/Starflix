@@ -26,20 +26,4 @@ func registerAIRoutes(r chi.Router, fwd Forwarder) {
 			Body:    validBody,
 		})
 	})
-
-	r.Post("/ai/chat", func(w http.ResponseWriter, r *http.Request) {
-		validBody, err := validation.ValidateChatBody(r.Body)
-		if err != nil {
-			WriteError(w, http.StatusBadRequest, CodeBadUserInput, err.Error())
-			return
-		}
-
-		fwd.Forward(w, r, proxy.ForwardOptions{
-			Service: proxy.ServiceAI,
-			Method:  http.MethodPost,
-			Path:    "/internal/ai/chat",
-			Query:   url.Values{},
-			Body:    validBody,
-		})
-	})
 }

@@ -36,7 +36,8 @@ const (
 )
 
 // allowedResponseHeaders son los únicos headers upstream que se reenvían al cliente.
-// Retry-After acompaña a los 423 de recommendation-service e interaction-service.
+// Retry-After acompaña a los 423 de recommendation-service e interaction-service
+// y al 503 LLM_UNAVAILABLE de ai-service.
 var allowedResponseHeaders = []string{
 	"Content-Type",
 	"Cache-Control",
