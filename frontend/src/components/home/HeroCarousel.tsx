@@ -8,7 +8,6 @@ import {
   Film,
   MessageSquare,
   RotateCcw,
-  Sparkles,
   Star,
 } from 'lucide-react'
 import { getGenreLabel } from '../../constants/genres'
@@ -84,7 +83,6 @@ export const HeroCarousel: React.FC<HeroCarouselProps> = ({
         <div className="starflix-container relative z-10 py-16 md:py-24">
           <div role="alert" className="max-w-[560px] flex flex-col gap-5">
             <span className="font-eyebrow px-3 py-1 rounded bg-starflix-accent/20 border border-starflix-accent/40 text-starflix-text inline-flex items-center gap-1.5 w-fit">
-              <Sparkles className="w-3.5 h-3.5 text-starflix-accent" aria-hidden="true" />
               CATÁLOGO STARFLIX
             </span>
             <h1 className="font-page-title text-starflix-text">
@@ -256,7 +254,6 @@ export const HeroCarousel: React.FC<HeroCarouselProps> = ({
                 title={slideLabel}
                 className="font-eyebrow px-3 py-1 rounded bg-starflix-accent/20 border border-starflix-accent/40 text-starflix-text inline-flex items-center gap-1.5 max-w-full min-w-0"
               >
-                <Sparkles className="w-3.5 h-3.5 shrink-0 text-starflix-accent" aria-hidden="true" />
                 <span className="truncate">{slideLabel}</span>
               </p>
             </div>
