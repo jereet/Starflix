@@ -41,7 +41,7 @@ Orquestación del sistema con Docker Compose. Un único `docker compose up --bui
 
 ## Variables de entorno
 
-`docker compose` lee el archivo `.env` de la raíz. `.env.example` es la plantilla con todas las variables que usa `docker-compose.yml` y sus valores por defecto; `GEMINI_API_KEY` se entrega por separado y nunca se commitea. `FRONTEND_PORT` define el puerto del host donde se publica el frontend (por defecto `80`).
+`docker compose` lee el archivo `.env` de la raíz. `.env.example` es la plantilla con todas las variables que usa `docker-compose.yml` y sus valores por defecto; `GEMINI_API_KEY` se entrega por separado, nunca se commitea y la comparten `cleaning-service` y `ai-service`. Las variables de cada servicio llevan su prefijo (`CATALOG_`, `CLEANING_`, `AI_`, etc.); no hay variables para elegir modos simulados: los servicios usan siempre `Repository` y el LLM reales. `FRONTEND_PORT` define el puerto del host donde se publica el frontend (por defecto `80`).
 
 ## Verificación de aislamiento de red
 

@@ -18,7 +18,6 @@ const (
 	MaxRating        = 5
 	MaxLimit         = 100
 	MaxCommentRunes  = 2000
-	MaxChatRunes     = 4000
 	MinUserNumber    = 1
 	MaxUserNumber    = 2000
 )
@@ -224,41 +223,6 @@ func ValidateTranslateBody(r io.Reader) ([]byte, error) {
 			if strings.TrimSpace(item) == "" {
 				return nil, newErr("Todos los elementos de 'texts' deben ser cadenas no vacías.")
 			}
-		}
-	}
-
-	return raw, nil
-}
-
-type chatProbe struct {
-	Message   string `json:"message"`
-	UserID    string `json:"userId"`
-	UserIDAlt string `json:"user_id"`
-}
-
-// ValidateChatBody valida los campos esenciales de POST /api/ai/chat preservando el JSON original.
-func ValidateChatBody(r io.Reader) ([]byte, error) {
-	raw, err := readLimitedJSON(r, MaxJSONBodyBytes)
-	if err != nil {
-		return nil, err
-	}
-
-	var probe chatProbe
-	if err := decodeSingleJSONObject(raw, &probe); err != nil {
-		return nil, err
-	}
-
-	msg := strings.TrimSpace(probe.Message)
-	if msg == "" {
-		return nil, newErr("El campo 'message' es obligatorio y no puede estar vacío.")
-	}
-	if utf8.RuneCountInString(msg) > MaxChatRunes {
-		return nil, newErr(fmt.Sprintf("El mensaje no puede superar los %d caracteres.", MaxChatRunes))
-	}
-
-	if uid := firstNonEmpty(probe.UserID, probe.UserIDAlt); uid != "" {
-		if err := ValidateUserID(uid); err != nil {
-			return nil, err
 		}
 	}
 

@@ -341,12 +341,12 @@ func TestForwardTimeoutsAndAITimeoutDifferentiation(t *testing.T) {
 	})
 
 	t.Run("ai-service usa timeout más amplio y responde 200", func(t *testing.T) {
-		req := httptest.NewRequest(http.MethodPost, "/api/ai/chat", nil)
+		req := httptest.NewRequest(http.MethodPost, "/api/ai/translate", nil)
 		rec := httptest.NewRecorder()
 		client.Forward(rec, req, ForwardOptions{
 			Service: ServiceAI,
-			Path:    "/internal/ai/chat",
-			Body:    []byte(`{"message":"hola"}`),
+			Path:    "/internal/ai/translate",
+			Body:    []byte(`{"text":"Hello","targetLanguage":"es"}`),
 		})
 
 		if rec.Code != http.StatusOK {

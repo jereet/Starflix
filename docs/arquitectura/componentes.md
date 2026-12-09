@@ -47,10 +47,11 @@ Encargado de la curación idempotente del catálogo y las reseñas al inicializa
 * **Auditoría y notificación:** registra cada anomalía corregida o inferida en auditoría y publica `catalog.cleaned` en RabbitMQ al finalizar.
 
 ## AI Service - Microservicio
-Encargado de las capacidades de IA orientadas al usuario (deseables):
-* Traducción dinámica multilingüe de contenidos (sinopsis y reseñas), con soporte de caché persistida mediante `Repository`.
-* Asistente cinéfilo conversacional fundamentado en el catálogo.
-* Proveedor de LLM desacoplado y configurable por entorno.
+Encargado de las capacidades de IA orientadas al usuario:
+* **Traducción dinámica multilingüe** de sinopsis y reseñas a un idioma elegido por el usuario (`es`, `en`, `pt`, `fr`, `de`, `it`), conservando el título original y los nombres propios.
+* **Caché persistida** en la colección `translations` mediante `Repository` (GraphQL), para no repetir llamadas al LLM sobre el mismo texto, idioma y modelo.
+* **LLM:** Gemini 3.5 Flash-Lite vía la API de Gemini, con la misma `GEMINI_API_KEY` que `Cleaning Service` pero cuota independiente de Gemma 4, con reintentos acotados por debajo del timeout del Gateway y degradación controlada (`503 LLM_UNAVAILABLE`) sin afectar al resto de la plataforma.
+* **Fuera de alcance de la entrega:** el asistente cinéfilo conversacional (chat).
 
 ## Repository - Microservicio
 Interfaz común y centralizada de acceso a los modelos de la base de datos, que abstrae la instancia concreta de persistencia (MongoDB) frente al resto de los microservicios:

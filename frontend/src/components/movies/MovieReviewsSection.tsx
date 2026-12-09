@@ -5,6 +5,17 @@ import { EmptyState } from '../ui/EmptyState'
 import { ErrorState } from '../ui/ErrorState'
 import { Pagination } from '../ui/Pagination'
 import { ReviewsListSkeleton } from '../ui/Skeleton'
+import type { TranslationSelection } from '../../constants/languages'
+import { TranslatableText } from './TranslatableText'
+
+export interface ReviewsTranslation {
+  language: TranslationSelection
+  /** Comentarios traducidos alineados 1:1 con `data.items` (`null` = mostrar el original). */
+  comments: (string | null)[] | null
+  isTranslating: boolean
+  /** Leyenda “Reseñas traducidas … · Ver original” (solo con un idioma elegido). */
+  notice?: React.ReactNode
+}
 
 export interface MovieReviewsSectionProps {
   data?: PaginatedResponse<Review>
@@ -15,6 +26,7 @@ export interface MovieReviewsSectionProps {
   errorMessage?: string
   onPageChange: (nextPage: number) => void
   onRetry: () => void
+  translation?: ReviewsTranslation
 }
 
 function formatReviewDate(isoDate: string): string {
@@ -36,6 +48,7 @@ export const MovieReviewsSection: React.FC<MovieReviewsSectionProps> = ({
   errorMessage,
   onPageChange,
   onRetry,
+  translation,
 }) => {
   const reviews = data?.items ?? []
   const total = data?.total ?? 0
@@ -56,6 +69,7 @@ export const MovieReviewsSection: React.FC<MovieReviewsSectionProps> = ({
               {isFetching ? ' · Actualizando…' : ''}
             </p>
           )}
+          {!isPending && !isError && reviews.length > 0 && translation?.notice}
         </div>
       </div>
 
@@ -88,7 +102,7 @@ export const MovieReviewsSection: React.FC<MovieReviewsSectionProps> = ({
       ) : (
         <>
           <ol className="space-y-4">
-            {reviews.map((review) => (
+            {reviews.map((review, index) => (
               <li
                 key={review.id}
                 className="p-5 rounded-xl bg-starflix-surface border border-starflix-border space-y-3"
@@ -130,7 +144,13 @@ export const MovieReviewsSection: React.FC<MovieReviewsSectionProps> = ({
                 </div>
 
                 {review.comment.trim() && (
-                  <p className="font-body text-sm text-starflix-text/80">{review.comment}</p>
+                  <TranslatableText
+                    original={review.comment}
+                    translated={translation?.comments?.[index] ?? null}
+                    isTranslating={translation?.isTranslating ?? false}
+                    language={translation?.language ?? 'original'}
+                    className="font-body text-sm text-starflix-text/80"
+                  />
                 )}
               </li>
             ))}

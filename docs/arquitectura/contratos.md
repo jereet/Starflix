@@ -23,7 +23,8 @@ Toda comunicación desde el frontend pasa por el `api-gateway` bajo el prefijo `
 | `GET /api/audit/summary` | `GET /internal/audit/summary` | `cleaning-service` |
 | `GET /api/audit/entries?type&page&limit` | `GET /internal/audit/entries?type&page&limit` | `cleaning-service` |
 | `POST /api/ai/translate` | `POST /internal/ai/translate` | `ai-service` |
-| `POST /api/ai/chat` | `POST /internal/ai/chat` | `ai-service` |
+
+El asistente conversacional (chat) está fuera del alcance de la entrega: no existe `POST /api/ai/chat` (el `api-gateway` responde `404 ROUTE_NOT_FOUND`).
 
 ### Convenciones HTTP
 - **Operaciones internas:** los microservicios exponen sus rutas internas bajo `/internal/*` y un endpoint `/health`; ninguna ruta interna se publica al host.
@@ -113,6 +114,51 @@ Canal `text/event-stream` que el `api-gateway` mantiene abierto con cada navegad
 
 - Al conectar se envía `retry: 5000`; cada 25 s se envía el comentario `: ping` como keep-alive.
 - Los eventos no se reproducen: un navegador que se conecta después de un hito no lo recibe. Por eso el frontend complementa el SSE reintentando en segundo plano, según `Retry-After`, los endpoints que respondieron `423`.
+
+### Contrato de `POST /api/ai/translate`
+
+Traduce una sinopsis (modo individual, `text`) o un lote de reseñas (modo lote, `texts`). El `api-gateway` valida en el borde que el cuerpo sea un único objeto JSON (máximo 64 KiB), que haya idioma destino y que `text` o `texts` no estén vacíos, y reenvía el JSON sin cambios a `POST /internal/ai/translate`. `ai-service` es agnóstico del estado del sistema: nunca responde `423`.
+
+| Campo | Tipo | Regla |
+|---|---|---|
+| `text` | string | Modo individual. No vacío tras `trim`; máximo 4000 caracteres. Excluyente con `texts`. |
+| `texts` | string[] | Modo lote. Entre 1 y 50 cadenas no vacías de hasta 4000 caracteres. Excluyente con `text`. |
+| `targetLanguage` | string | Obligatorio (alias `target_language` o `language`). `es`, `en`, `pt`, `fr`, `de` o `it`; acepta variantes regionales (`es-AR` → `es`). |
+| `sourceLanguage` | string | Opcional. Si coincide con el destino, devuelve los textos sin cambios y sin llamar al LLM (`cached: false`). |
+| `contentType` | string | Opcional: `synopsis`, `review` o `generic` (default). |
+| `movieTitle` | string | Opcional. Título original que el modelo debe conservar sin traducir. |
+| `preserveTitle` | boolean | Opcional, default `true`. |
+
+Request y respuesta `200` en modo individual:
+
+```json
+{"text": "A thief who steals corporate secrets...", "targetLanguage": "es", "contentType": "synopsis", "movieTitle": "Inception", "preserveTitle": true}
+```
+
+```json
+{"translatedText": "Un ladrón que roba secretos corporativos...", "targetLanguage": "es", "cached": false, "model": "gemini-3.5-flash-lite"}
+```
+
+Request y respuesta `200` en modo lote (`translations` respeta el orden 1:1 de `texts`; `cachedCount` cuenta los elementos servidos desde la caché `translations`):
+
+```json
+{"texts": ["Great movie!", "Too long."], "targetLanguage": "pt", "contentType": "review", "movieTitle": "Inception"}
+```
+
+```json
+{"translations": [{"translatedText": "Ótimo filme!", "cached": true}, {"translatedText": "Longo demais.", "cached": false}], "targetLanguage": "pt", "cachedCount": 1, "model": "gemini-3.5-flash-lite"}
+```
+
+Errores (formato uniforme):
+
+| HTTP | `error.code` | Origen | Cuándo |
+|---|---|---|---|
+| `400` | `BAD_USER_INPUT` | `api-gateway` o `ai-service` | JSON inválido, sin idioma o sin textos, `text` y `texts` a la vez, idioma no soportado, lote mayor a 50 o texto mayor a 4000 caracteres. |
+| `503` | `LLM_UNAVAILABLE` | `ai-service` | Falta `GEMINI_API_KEY`, Gemini rechaza la solicitud o se agotan los reintentos ante `429`/`5xx`/timeouts/respuestas inválidas. Incluye `Retry-After: 10`, que el Gateway retransmite. |
+| `503` | `UPSTREAM_UNAVAILABLE` | `api-gateway` | `ai-service` no responde dentro de `AI_UPSTREAM_TIMEOUT_MS` (30 s), está caído o devuelve un `5xx` no estructurado. Sin `Retry-After`; mensaje: “El servicio de inteligencia artificial no está disponible temporalmente. Intentá nuevamente.” |
+| `500` | `INTERNAL_ERROR` | `ai-service` | Error inesperado, sin detalles internos. |
+
+Un fallo de `Repository` al leer o guardar la caché no produce error: la traducción se devuelve igual. El frontend, ante cualquier error, conserva el texto original y muestra un aviso.
 
 ---
 

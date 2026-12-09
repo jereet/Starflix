@@ -190,20 +190,6 @@ func TestAIRoutesAndIsolatedDegradation(t *testing.T) {
 		}
 	})
 
-	t.Run("POST /api/ai/chat válido deriva a ai-service", func(t *testing.T) {
-		payload := `{"message":"Recomiéndame ciencia ficción","userId":"usr_0042"}`
-		req := httptest.NewRequest(http.MethodPost, "/api/ai/chat", strings.NewReader(payload))
-		rec := httptest.NewRecorder()
-		router.ServeHTTP(rec, req)
-
-		if rec.Code != http.StatusOK {
-			t.Fatalf("status = %d, esperaba 200", rec.Code)
-		}
-		if gotPath != "/internal/ai/chat" || gotBody != payload {
-			t.Errorf("upstream recibió path=%q body=%q", gotPath, gotBody)
-		}
-	})
-
 	t.Run("payloads inválidos de IA se rechazan con 400 sin llamar a ai-service", func(t *testing.T) {
 		before := aiHits.Load()
 		cases := []struct {
@@ -212,8 +198,7 @@ func TestAIRoutesAndIsolatedDegradation(t *testing.T) {
 		}{
 			{path: "/api/ai/translate", body: `{"text":"Hello"}`},
 			{path: "/api/ai/translate", body: `{"targetLanguage":"es"}`},
-			{path: "/api/ai/chat", body: `{"message":"   "}`},
-			{path: "/api/ai/chat", body: `{"message":"hola","userId":"usr_0000"}`},
+			{path: "/api/ai/translate", body: `{"texts":["ok","  "],"targetLanguage":"es"}`},
 		}
 		for _, tc := range cases {
 			req := httptest.NewRequest(http.MethodPost, tc.path, strings.NewReader(tc.body))
@@ -229,10 +214,24 @@ func TestAIRoutesAndIsolatedDegradation(t *testing.T) {
 		}
 	})
 
+	t.Run("POST /api/ai/chat está fuera de alcance y responde 404", func(t *testing.T) {
+		before := aiHits.Load()
+		req := httptest.NewRequest(http.MethodPost, "/api/ai/chat", strings.NewReader(`{"message":"hola"}`))
+		rec := httptest.NewRecorder()
+		router.ServeHTTP(rec, req)
+
+		if rec.Code != http.StatusNotFound {
+			t.Fatalf("status = %d, esperaba 404", rec.Code)
+		}
+		if aiHits.Load() != before {
+			t.Errorf("ai-service no debe recibir solicitudes de chat")
+		}
+	})
+
 	aiServer.Close()
 
 	t.Run("ai-service caído responde 503 sin afectar otras rutas", func(t *testing.T) {
-		aiReq := httptest.NewRequest(http.MethodPost, "/api/ai/chat", strings.NewReader(`{"message":"hola"}`))
+		aiReq := httptest.NewRequest(http.MethodPost, "/api/ai/translate", strings.NewReader(`{"text":"Hello","targetLanguage":"es"}`))
 		aiRec := httptest.NewRecorder()
 		router.ServeHTTP(aiRec, aiReq)
 		if aiRec.Code != http.StatusServiceUnavailable {

@@ -24,6 +24,11 @@ export interface FakeApi {
   /** Funcionalidades bloqueadas: responden `423` con `Retry-After`. */
   locked: { recommendations: boolean; interactions: boolean }
   retryAfter: string
+  /**
+   * `POST /api/ai/translate`: traduce cada texto como `[<idioma>] <texto>`. `failWith` simula
+   * errores (p. ej. `503 UPSTREAM_UNAVAILABLE` por timeout del Gateway o `503 LLM_UNAVAILABLE`).
+   */
+  translate: { failWith: { status: number; code: string; message: string } | null }
   reviews: Review[]
   requests: RecordedRequest[]
   fetch: ReturnType<typeof vi.fn>
@@ -254,6 +259,33 @@ function route(api: FakeApi, method: string, path: string, search: URLSearchPara
     }
   }
 
+  if (method === 'POST' && path === '/api/ai/translate') {
+    if (api.translate.failWith) {
+      const { status, code, message } = api.translate.failWith
+      return errorResponse(status, code, message)
+    }
+    const payload = body as { text?: string; texts?: string[]; targetLanguage?: string }
+    const language = payload.targetLanguage ?? ''
+    if (!language || (!payload.text && !payload.texts?.length)) {
+      return errorResponse(400, 'BAD_USER_INPUT', 'Solicitud de traducción inválida.')
+    }
+    const translate = (text: string) => `[${language}] ${text}`
+    if (payload.texts) {
+      return json({
+        translations: payload.texts.map((text) => ({ translatedText: translate(text), cached: false })),
+        targetLanguage: language,
+        cachedCount: 0,
+        model: 'fake-llm',
+      })
+    }
+    return json({
+      translatedText: translate(payload.text ?? ''),
+      targetLanguage: language,
+      cached: false,
+      model: 'fake-llm',
+    })
+  }
+
   if (method === 'GET' && path === '/api/audit/summary') {
     return json(auditSummary())
   }
@@ -269,6 +301,7 @@ export function installFakeApi(): FakeApi {
   const api: FakeApi = {
     locked: { recommendations: false, interactions: false },
     retryAfter: '10',
+    translate: { failWith: null },
     reviews: FIXTURE_REVIEWS.map((review) => ({ ...review })),
     requests: [],
     fetch: vi.fn(),

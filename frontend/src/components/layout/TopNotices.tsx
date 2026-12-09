@@ -15,10 +15,10 @@ const CLOSE_LABELS: Record<BlockableFeature, string> = {
 }
 
 /**
- * Avisos superiores de la página. Solo informan: no habilitan ni muestran secciones.
- * El aviso de "disponible" reemplaza al de espera de la misma funcionalidad. Todo aviso de
- * "disponible" ofrece "Recargar", salvo que haya dos a la vez: como una recarga habilita
- * ambas funcionalidades, el botón aparece una sola vez, en el último aviso de la lista.
+ * Avisos superiores de la página (banner sticky bajo el header). Solo informan: no habilitan ni muestran secciones.
+ * El aviso de "disponible" reemplaza al de espera de la misma funcionalidad. Cada aviso de
+ * "disponible" ofrece su propio "Recargar" (si las dos funcionalidades están disponibles, el
+ * botón aparece en los dos); los avisos de espera no tienen botón.
  */
 export const TopNotices: React.FC = () => {
   const { statuses, dismiss } = useNotifications()
@@ -26,13 +26,19 @@ export const TopNotices: React.FC = () => {
   const visible = FEATURE_ORDER.filter(
     (feature) => statuses[feature] === 'waiting' || statuses[feature] === 'available',
   )
-  // Recargar habilita todo a la vez: un solo botón, en el último aviso de "disponible" visible.
-  const reloadFeature = visible.filter((feature) => statuses[feature] === 'available').at(-1)
 
   return (
-    <div role="status" aria-live="polite" aria-label="Avisos del sistema">
+    // Banner sticky: queda fijo justo debajo del header (64/88 px, también sticky) al hacer
+    // scroll, con fondo opaco y z-40 para no tapar el header (z-50) ni los toasts.
+    <div
+      role="status"
+      aria-live="polite"
+      aria-label="Avisos del sistema"
+      data-testid="top-notices"
+      className="sticky top-16 md:top-[88px] z-40"
+    >
       {visible.length > 0 && (
-        <ul className="w-full bg-starflix-surface border-b border-starflix-border divide-y divide-starflix-muted/30">
+        <ul className="w-full bg-starflix-surface border-b border-starflix-border shadow-md divide-y divide-starflix-muted/30">
           {visible.map((feature) => {
             const isAvailable = statuses[feature] === 'available'
             const text = isAvailable
@@ -64,16 +70,14 @@ export const TopNotices: React.FC = () => {
 
                 {isAvailable && (
                   <div className="flex items-center gap-2 shrink-0">
-                    {feature === reloadFeature && (
-                      <button
-                        type="button"
-                        onClick={reloadPage}
-                        className="min-h-9 px-3 rounded-md bg-starflix-accent text-starflix-text text-xs font-semibold inline-flex items-center gap-1.5 hover:bg-starflix-accent/90 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-starflix-accent cursor-pointer"
-                      >
-                        <RotateCcw className="w-3.5 h-3.5" aria-hidden="true" />
-                        <span>Recargar</span>
-                      </button>
-                    )}
+                    <button
+                      type="button"
+                      onClick={reloadPage}
+                      className="min-h-9 px-3 rounded-md bg-starflix-accent text-starflix-text text-xs font-semibold inline-flex items-center gap-1.5 hover:bg-starflix-accent/90 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-starflix-accent cursor-pointer"
+                    >
+                      <RotateCcw className="w-3.5 h-3.5" aria-hidden="true" />
+                      <span>Recargar</span>
+                    </button>
                     <button
                       type="button"
                       onClick={() => dismiss(feature)}
