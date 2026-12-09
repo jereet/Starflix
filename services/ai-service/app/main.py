@@ -8,14 +8,13 @@ from typing import Protocol
 
 from fastapi import FastAPI, Request, Response
 
-from app.api.chat import router as chat_router
 from app.api.health import HealthChecker
 from app.api.health import router as health_router
 from app.api.translate import router as translate_router
-from app.clients.repository_cache import TranslationCacheClient, build_cache_client
+from app.clients.repository_cache import GraphqlTranslationCacheClient, TranslationCacheClient
 from app.config import Settings, get_settings
 from app.errors import register_exception_handlers
-from app.llm import TranslationProvider, build_translation_provider
+from app.llm import GeminiTranslationProvider, TranslationProvider
 from app.logging_config import configure_logging
 from app.services.translation_service import TranslationService
 
@@ -36,15 +35,19 @@ def create_app(
     translation_service: TranslationService | None = None,
     repository_health_check: HealthChecker | None = None,
 ) -> FastAPI:
-    """Construye la aplicación FastAPI con configuración y dependencias inyectables."""
+    """Construye la aplicación FastAPI.
+
+    En runtime usa siempre el cliente GraphQL de repository y el proveedor Gemini reales;
+    los parámetros inyectables existen solo para que los tests usen dobles en memoria.
+    """
     resolved_settings = settings or get_settings()
     configure_logging(resolved_settings.log_level)
 
     owns_cache_client = cache_client is None
-    resolved_cache_client = cache_client or build_cache_client(resolved_settings)
+    resolved_cache_client = cache_client or GraphqlTranslationCacheClient(resolved_settings)
 
     owns_provider = translation_provider is None
-    resolved_provider = translation_provider or build_translation_provider(resolved_settings)
+    resolved_provider = translation_provider or GeminiTranslationProvider(resolved_settings)
 
     resolved_service = translation_service or TranslationService(
         resolved_settings,
@@ -70,9 +73,8 @@ def create_app(
             extra={
                 "host": resolved_settings.host,
                 "port": resolved_settings.port,
-                "repository_mode": resolved_settings.repository_mode,
-                "llm_provider": resolved_settings.llm_provider,
                 "llm_model": resolved_provider.model,
+                "llm_configured": resolved_provider.is_configured,
                 "supported_languages": list(resolved_settings.supported_languages),
             },
         )
@@ -115,7 +117,6 @@ def create_app(
     register_exception_handlers(application)
     application.include_router(health_router)
     application.include_router(translate_router)
-    application.include_router(chat_router)
 
     return application
 

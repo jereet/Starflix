@@ -9,6 +9,7 @@ from pydantic import ValidationError
 from app.config import Settings
 from app.logging_config import JsonFormatter
 from app.main import create_app
+from tests.doubles import MockTranslationCacheClient, MockTranslationProvider
 
 
 def _clear_ai_env(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -16,15 +17,11 @@ def _clear_ai_env(monkeypatch: pytest.MonkeyPatch) -> None:
         "HOST",
         "PORT",
         "LOG_LEVEL",
-        "REPOSITORY_MODE",
         "REPOSITORY_URL",
         "REPOSITORY_TIMEOUT_MS",
-        "LLM_PROVIDER",
-        "AI_LLM_PROVIDER",
         "GEMINI_URL",
         "GEMINI_API_KEY",
         "AI_LLM_MODEL",
-        "LLM_MODEL",
         "AI_LLM_TIMEOUT_MS",
         "AI_LLM_MAX_ATTEMPTS",
         "AI_LLM_BACKOFF_CAP_S",
@@ -43,12 +40,10 @@ def test_settings_defaults(monkeypatch: pytest.MonkeyPatch) -> None:
     assert settings.host == "0.0.0.0"
     assert settings.port == 3005
     assert settings.log_level == "info"
-    assert settings.repository_mode == "graphql"
     assert settings.repository_url == "http://repository:8000"
     assert settings.graphql_url == "http://repository:8000/internal/graphql"
     assert settings.repository_health_url == "http://repository:8000/health"
     assert settings.repository_timeout_ms == 5000
-    assert settings.llm_provider == "gemini"
     assert settings.gemini_url == "https://generativelanguage.googleapis.com/v1beta"
     assert settings.gemini_api_key_value == ""
     assert settings.ai_llm_model == "gemma-4-26b-a4b-it"
@@ -64,9 +59,7 @@ def test_settings_env_overrides_and_aliases(monkeypatch: pytest.MonkeyPatch) -> 
     _clear_ai_env(monkeypatch)
     monkeypatch.setenv("PORT", "3015")
     monkeypatch.setenv("LOG_LEVEL", "DEBUG")
-    monkeypatch.setenv("REPOSITORY_MODE", "MOCK")
     monkeypatch.setenv("REPOSITORY_URL", "http://repo.local:8080/")
-    monkeypatch.setenv("AI_LLM_PROVIDER", "mock")
     monkeypatch.setenv("AI_LLM_MODEL", "gemini-2.5-flash-lite")
     monkeypatch.setenv("GEMINI_API_KEY", "test-secret-key-123")
     monkeypatch.setenv("AI_SUPPORTED_LANGUAGES", " ES, en , pt, es ")
@@ -75,9 +68,7 @@ def test_settings_env_overrides_and_aliases(monkeypatch: pytest.MonkeyPatch) -> 
 
     assert settings.port == 3015
     assert settings.log_level == "debug"
-    assert settings.repository_mode == "mock"
     assert settings.repository_url == "http://repo.local:8080"
-    assert settings.llm_provider == "mock"
     assert settings.ai_llm_model == "gemini-2.5-flash-lite"
     assert settings.gemini_api_key_value == "test-secret-key-123"
     assert settings.supported_languages == ("es", "en", "pt")
@@ -86,17 +77,17 @@ def test_settings_env_overrides_and_aliases(monkeypatch: pytest.MonkeyPatch) -> 
     assert "test-secret-key-123" not in str(settings.gemini_api_key)
 
 
-def test_settings_accepts_llm_provider_and_model_fallback_env(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
+def test_settings_ignores_removed_mock_modes(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Las antiguas variables de modo mock no existen: no alteran la configuración."""
     _clear_ai_env(monkeypatch)
+    monkeypatch.setenv("REPOSITORY_MODE", "mock")
     monkeypatch.setenv("LLM_PROVIDER", "mock")
-    monkeypatch.setenv("LLM_MODEL", "gemma-4-31b-it")
+    monkeypatch.setenv("AI_LLM_PROVIDER", "mock")
 
     settings = Settings()
 
-    assert settings.llm_provider == "mock"
-    assert settings.ai_llm_model == "gemma-4-31b-it"
+    assert not hasattr(settings, "repository_mode")
+    assert not hasattr(settings, "llm_provider")
 
 
 @pytest.mark.parametrize(
@@ -106,8 +97,6 @@ def test_settings_accepts_llm_provider_and_model_fallback_env(
         ("PORT", "70000"),
         ("REPOSITORY_URL", "mongodb://mongodb:27017"),
         ("GEMINI_URL", "ftp://invalid.example.com"),
-        ("LLM_PROVIDER", "openai"),
-        ("REPOSITORY_MODE", "mongo"),
         ("AI_LLM_MODEL", "   "),
         ("AI_LLM_TIMEOUT_MS", "100"),
         ("AI_LLM_MAX_ATTEMPTS", "0"),
@@ -155,8 +144,12 @@ async def test_app_lifespan_closes_registered_resources(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     _clear_ai_env(monkeypatch)
-    settings = Settings(repository_mode="mock", llm_provider="mock")
-    application = create_app(settings)
+    settings = Settings()
+    application = create_app(
+        settings,
+        cache_client=MockTranslationCacheClient(),
+        translation_provider=MockTranslationProvider(),
+    )
 
     closed = False
 

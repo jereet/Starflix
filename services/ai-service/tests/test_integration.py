@@ -13,8 +13,8 @@ import pytest
 
 from app.clients.repository_cache import GraphqlTranslationCacheClient
 from app.config import Settings
-from app.llm import MockTranslationProvider
 from app.main import create_app
+from tests.doubles import MockTranslationProvider
 
 REPO_URL = os.environ.get("AI_IT_REPOSITORY_URL", "").strip()
 GATEWAY_URL = os.environ.get("AI_IT_GATEWAY_URL", "").strip()
@@ -27,10 +27,8 @@ GATEWAY_URL = os.environ.get("AI_IT_GATEWAY_URL", "").strip()
 async def test_integration_repository_persists_and_reuses_translations() -> None:
     """Verifica persistencia real en MongoDB (colección translations) vía repository GraphQL."""
     settings = Settings(
-        repository_mode="graphql",
         repository_url=REPO_URL,
         repository_timeout_ms=5000,
-        llm_provider="mock",
         ai_llm_model="integration-test-model",
     )
     cache_client = GraphqlTranslationCacheClient(settings)
@@ -149,10 +147,10 @@ async def test_integration_gateway_to_ai_service_end_to_end() -> None:
         assert res_bad.status_code == 400
         assert res_bad.json()["error"]["code"] == "BAD_USER_INPUT"
 
-        # Chat fuera del alcance de traducción: 501 NOT_IMPLEMENTED propagado por el gateway.
+        # Chat conversacional fuera de alcance: el gateway no expone la ruta.
         res_chat = await client.post("/api/ai/chat", json={"message": "hola"})
-        assert res_chat.status_code == 501
-        assert res_chat.json()["error"]["code"] == "NOT_IMPLEMENTED"
+        assert res_chat.status_code == 404
+        assert res_chat.json()["error"]["code"] == "ROUTE_NOT_FOUND"
 
         # El resto de las rutas del gateway siguen operativas.
         res_status = await client.get("/api/system/status")

@@ -1,4 +1,4 @@
-"""Pruebas unitarias de TranslationCacheClient (GraphQL hacia repository y mock) (T3)."""
+"""Pruebas unitarias de TranslationCacheClient (GraphQL hacia repository) (T3)."""
 
 import json
 
@@ -8,21 +8,18 @@ import pytest
 from app.clients.repository_cache import (
     CachedTranslation,
     GraphqlTranslationCacheClient,
-    MockTranslationCacheClient,
     RepositoryCacheError,
     TranslationCacheWrite,
-    build_cache_client,
 )
 from app.config import Settings
 from app.main import create_app
+from tests.doubles import MockTranslationCacheClient, MockTranslationProvider
 
 
 def _make_settings(**overrides: object) -> Settings:
     defaults: dict[str, object] = {
-        "repository_mode": "graphql",
         "repository_url": "http://repository:8000",
         "repository_timeout_ms": 2000,
-        "llm_provider": "mock",
     }
     defaults.update(overrides)
     return Settings(**defaults)  # type: ignore[arg-type]
@@ -304,19 +301,17 @@ async def test_mock_translation_cache_client_roundtrip_and_failure_injection() -
         )
 
 
-async def test_build_cache_client_and_health_integration() -> None:
-    assert isinstance(
-        build_cache_client(_make_settings(repository_mode="mock")),
-        MockTranslationCacheClient,
-    )
-    graphql_client = build_cache_client(_make_settings(repository_mode="graphql"))
-    assert isinstance(graphql_client, GraphqlTranslationCacheClient)
-    await graphql_client.close()
+async def test_runtime_uses_graphql_client_and_health_reflects_repository() -> None:
+    runtime_app = create_app(settings=_make_settings())
+    assert isinstance(runtime_app.state.cache_client, GraphqlTranslationCacheClient)
+    await runtime_app.state.cache_client.close()
+    await runtime_app.state.translation_provider.close()
 
     unhealthy_mock = MockTranslationCacheClient(healthy=False)
     app = create_app(
-        settings=_make_settings(repository_mode="graphql"),
+        settings=_make_settings(),
         cache_client=unhealthy_mock,
+        translation_provider=MockTranslationProvider(),
     )
     async with httpx.AsyncClient(
         transport=httpx.ASGITransport(app=app),

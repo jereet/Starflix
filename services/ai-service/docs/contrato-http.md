@@ -10,7 +10,8 @@ Rutas expuestas por `ai-service` en `backend_net` (puerto `3005`, sin publicaci�
 |---|---|---|
 | `GET /health` | — *(solo interno)* | Salud del servicio, conectividad con `repository` y estado de configuración del LLM. |
 | `POST /internal/ai/translate` | `POST /api/ai/translate` | Traducción dinámica individual (sinopsis) o por lote (reseñas) con caché persistida. |
-| `POST /internal/ai/chat` | `POST /api/ai/chat` | Devuelve `501 NOT_IMPLEMENTED` en formato uniforme hasta habilitar el asistente cinéfilo. |
+
+El asistente conversacional (chat) está fuera del alcance de la entrega: no existe `POST /internal/ai/chat` (responde `404 ROUTE_NOT_FOUND`).
 
 Todas las respuestas propagan el header `X-Request-Id` recibido desde `api-gateway` (o generan uno nuevo si no fue enviado).
 
@@ -18,7 +19,7 @@ Todas las respuestas propagan el header `X-Request-Id` recibido desde `api-gatew
 
 ## 2. `GET /health`
 
-Verifica `repository` (`GET /health` en modo `graphql`) y reporta si el proveedor LLM está configurado sin consumir tokens de inferencia.
+Verifica `repository` (`GET /health`) y reporta si el proveedor LLM está configurado sin consumir tokens de inferencia.
 
 **Respuesta `200 OK`:**
 ```json
@@ -34,8 +35,8 @@ Verifica `repository` (`GET /health` en modo `graphql`) y reporta si el proveedo
 }
 ```
 
-- `repository`: `"connected"` | `"mock"`.
-- `llm.status`: `"configured"` | `"unconfigured"` | `"mock"`.
+- `repository`: siempre `"connected"` en respuestas `200`.
+- `llm.status`: `"configured"` | `"unconfigured"` (sin `GEMINI_API_KEY`; el servicio sigue sano pero `translate` responde `503 LLM_UNAVAILABLE`).
 - Si `repository` no responde, devuelve **`503 REPOSITORY_UNAVAILABLE`** en formato uniforme.
 
 ---
@@ -136,8 +137,7 @@ Todos los errores respetan el contrato general de Starflix:
 | `400` | `BAD_USER_INPUT` | JSON inválido, campos faltantes, `text` y `texts` enviados a la vez, idioma no soportado, texto o lote que excede los límites configurados. |
 | `404` | `ROUTE_NOT_FOUND` | Ruta inexistente en `ai-service`. |
 | `405` | `METHOD_NOT_ALLOWED` | Método HTTP no permitido para la ruta. |
-| `501` | `NOT_IMPLEMENTED` | Solicitud a `POST /internal/ai/chat`. |
-| `503` | `LLM_UNAVAILABLE` | Falta `GEMINI_API_KEY`, el proveedor LLM no responde, excede timeout o devuelve respuestas inválidas tras los reintentos configurados. |
+| `503` | `LLM_UNAVAILABLE` | Falta `GEMINI_API_KEY`, el proveedor LLM rechaza la solicitud, no responde, excede timeout o devuelve respuestas inválidas tras los reintentos configurados. Incluye `Retry-After: 10`. |
 | `503` | `REPOSITORY_UNAVAILABLE` | `repository` no está disponible durante `GET /health`. |
 | `500` | `INTERNAL_ERROR` | Error interno inesperado (sin exponer detalles técnicos ni stack traces). |
 

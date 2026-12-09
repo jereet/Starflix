@@ -1,4 +1,4 @@
-"""Pruebas de errores uniformes, schemas, /health y /internal/ai/chat (T2)."""
+"""Pruebas de errores uniformes, schemas y /health (T2)."""
 
 import httpx
 import pytest
@@ -14,20 +14,25 @@ from app.schemas.translate import (
     TranslateSingleResponse,
     normalize_language_code,
 )
+from tests.doubles import MockTranslationCacheClient, MockTranslationProvider
 
 
 def _make_settings(**overrides: object) -> Settings:
-    defaults: dict[str, object] = {
-        "repository_mode": "mock",
-        "llm_provider": "mock",
-        "gemini_api_key": "",
-    }
+    defaults: dict[str, object] = {"gemini_api_key": ""}
     defaults.update(overrides)
     return Settings(**defaults)  # type: ignore[arg-type]
 
 
-async def test_health_ok_in_mock_mode() -> None:
-    app = create_app(settings=_make_settings())
+def _make_app(**overrides: object):  # type: ignore[no-untyped-def]
+    return create_app(
+        settings=_make_settings(**overrides),
+        cache_client=MockTranslationCacheClient(),
+        translation_provider=MockTranslationProvider(model="gemma-4-26b-a4b-it"),
+    )
+
+
+async def test_health_ok_with_repository_and_llm_configured() -> None:
+    app = _make_app()
     transport = httpx.ASGITransport(app=app)
     async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
         response = await client.get("/health", headers={REQUEST_ID_HEADER: "req-health-1"})
@@ -38,11 +43,11 @@ async def test_health_ok_in_mock_mode() -> None:
     assert body == {
         "status": "ok",
         "service": "ai-service",
-        "repository": "mock",
+        "repository": "connected",
         "llm": {
-            "provider": "mock",
+            "provider": "gemini",
             "model": "gemma-4-26b-a4b-it",
-            "status": "mock",
+            "status": "configured",
         },
     }
 
@@ -52,17 +57,11 @@ async def test_health_reports_gemini_configured_and_unconfigured() -> None:
         return True
 
     app_unconfigured = create_app(
-        settings=_make_settings(
-            repository_mode="graphql", llm_provider="gemini", gemini_api_key=""
-        ),
+        settings=_make_settings(gemini_api_key=""),
         repository_health_check=healthy_repo,
     )
     app_configured = create_app(
-        settings=_make_settings(
-            repository_mode="graphql",
-            llm_provider="gemini",
-            gemini_api_key="secret-key",
-        ),
+        settings=_make_settings(gemini_api_key="secret-key"),
         repository_health_check=healthy_repo,
     )
 
@@ -89,7 +88,7 @@ async def test_health_returns_503_when_repository_is_unavailable() -> None:
         return False
 
     app = create_app(
-        settings=_make_settings(repository_mode="graphql"),
+        settings=_make_settings(),
         repository_health_check=failing_repo,
     )
     async with httpx.AsyncClient(
@@ -104,29 +103,15 @@ async def test_health_returns_503_when_repository_is_unavailable() -> None:
     assert body["error"]["message"]
 
 
-async def test_chat_stub_returns_501_uniform_error() -> None:
-    app = create_app(settings=_make_settings())
-    async with httpx.AsyncClient(
-        transport=httpx.ASGITransport(app=app),
-        base_url="http://test",
-    ) as client:
-        response = await client.post("/internal/ai/chat", json={"message": "hola"})
-
-    assert response.status_code == 501
-    assert response.headers[REQUEST_ID_HEADER]
-    body = response.json()
-    assert body["error"]["code"] == "NOT_IMPLEMENTED"
-    assert "asistente" in body["error"]["message"].lower()
-
-
 async def test_not_found_and_method_not_allowed_are_uniform() -> None:
-    app = create_app(settings=_make_settings())
+    app = _make_app()
     async with httpx.AsyncClient(
         transport=httpx.ASGITransport(app=app),
         base_url="http://test",
     ) as client:
         res_404 = await client.get("/internal/ai/no-existe")
-        res_405 = await client.get("/internal/ai/chat")
+        res_405 = await client.get("/internal/ai/translate")
+        res_chat = await client.post("/internal/ai/chat", json={"message": "hola"})
 
     assert res_404.status_code == 404
     assert res_404.json()["error"]["code"] == "ROUTE_NOT_FOUND"
@@ -134,9 +119,13 @@ async def test_not_found_and_method_not_allowed_are_uniform() -> None:
     assert res_405.status_code == 405
     assert res_405.json()["error"]["code"] == "METHOD_NOT_ALLOWED"
 
+    # El chat conversacional está fuera de alcance: la ruta no existe.
+    assert res_chat.status_code == 404
+    assert res_chat.json()["error"]["code"] == "ROUTE_NOT_FOUND"
+
 
 async def test_validation_domain_and_unexpected_errors_are_uniform() -> None:
-    app = create_app(settings=_make_settings())
+    app = _make_app()
 
     @app.post("/_test/validate")
     async def _test_validate(payload: TranslateRequest) -> dict[str, str]:
@@ -179,6 +168,7 @@ async def test_validation_domain_and_unexpected_errors_are_uniform() -> None:
 
     assert res_llm.status_code == 503
     assert res_llm.json()["error"]["code"] == "LLM_UNAVAILABLE"
+    assert res_llm.headers["Retry-After"] == "10"
 
     assert res_boom.status_code == 500
     boom_body = res_boom.json()

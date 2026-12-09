@@ -2,7 +2,6 @@
 
 from collections.abc import Sequence
 from dataclasses import dataclass
-from datetime import UTC, datetime
 from typing import Any, Protocol
 
 import httpx
@@ -216,68 +215,3 @@ class GraphqlTranslationCacheClient:
         if not isinstance(data, dict):
             raise RepositoryCacheError("Respuesta GraphQL sin campo data válido.")
         return data
-
-
-class MockTranslationCacheClient:
-    """Implementación en memoria de TranslationCacheClient para modo mock y pruebas unitarias."""
-
-    def __init__(
-        self,
-        *,
-        initial_entries: Sequence[CachedTranslation] = (),
-        healthy: bool = True,
-        fail_on_read: bool = False,
-        fail_on_write: bool = False,
-    ) -> None:
-        self._store: dict[str, CachedTranslation] = {entry.id: entry for entry in initial_entries}
-        self.healthy = healthy
-        self.fail_on_read = fail_on_read
-        self.fail_on_write = fail_on_write
-        self.get_calls: int = 0
-        self.save_calls: int = 0
-
-    async def check_health(self) -> bool:
-        return self.healthy
-
-    async def get_translations(self, ids: Sequence[str]) -> dict[str, CachedTranslation]:
-        self.get_calls += 1
-        if self.fail_on_read:
-            raise RepositoryCacheError(
-                "Falla simulada al leer caché en repository.",
-                graphql_code="DATABASE_UNAVAILABLE",
-            )
-        return {item_id: self._store[item_id] for item_id in ids if item_id in self._store}
-
-    async def save_translations(self, entries: Sequence[TranslationCacheWrite]) -> int:
-        self.save_calls += 1
-        if self.fail_on_write:
-            raise RepositoryCacheError(
-                "Falla simulada al guardar caché en repository.",
-                graphql_code="DATABASE_UNAVAILABLE",
-            )
-        now = datetime.now(tz=UTC).isoformat()
-        written = 0
-        for entry in entries:
-            entry_id = entry.id.strip()
-            if not entry_id:
-                continue
-            self._store[entry_id] = CachedTranslation(
-                id=entry_id,
-                source_hash=entry.source_hash,
-                language=entry.language,
-                translated=entry.translated,
-                model=entry.model,
-                created_at=now,
-            )
-            written += 1
-        return written
-
-    async def close(self) -> None:
-        return None
-
-
-def build_cache_client(settings: Settings) -> TranslationCacheClient:
-    """Construye el cliente de caché acorde a REPOSITORY_MODE."""
-    if settings.repository_mode == "mock":
-        return MockTranslationCacheClient()
-    return GraphqlTranslationCacheClient(settings)

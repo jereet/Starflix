@@ -3,16 +3,14 @@
 import httpx
 import pytest
 
-from app.clients.repository_cache import MockTranslationCacheClient
 from app.config import Settings
-from app.llm import GeminiTranslationProvider, MockTranslationProvider
+from app.llm import GeminiTranslationProvider
 from app.main import REQUEST_ID_HEADER, create_app
+from tests.doubles import MockTranslationCacheClient, MockTranslationProvider
 
 
 def _make_settings(**overrides: object) -> Settings:
     defaults: dict[str, object] = {
-        "repository_mode": "mock",
-        "llm_provider": "mock",
         "ai_llm_model": "gemma-4-26b-a4b-it",
         "ai_llm_max_batch_size": 5,
         "ai_max_text_length": 500,
@@ -224,7 +222,6 @@ async def test_translate_degrades_with_503_when_gemini_fails_without_breaking_he
         return None
 
     settings = _make_settings(
-        llm_provider="gemini",
         gemini_api_key="test-key",
         ai_llm_max_attempts=2,
     )
@@ -254,5 +251,6 @@ async def test_translate_degrades_with_503_when_gemini_fails_without_breaking_he
 
     assert translate_res.status_code == 503
     assert translate_res.json()["error"]["code"] == "LLM_UNAVAILABLE"
+    assert translate_res.headers["Retry-After"] == "10"
     assert health_res.status_code == 200
     assert health_res.json()["status"] == "ok"

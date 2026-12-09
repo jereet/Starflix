@@ -1,6 +1,8 @@
 # Arquitectura Interna — `ai-service`
 
-Microservicio encargado de las capacidades de IA orientadas al usuario en Starflix, comenzando por la **traducción dinámica multilingüe** de sinopsis y reseñas con caché persistida en `repository` y proveedor LLM desacoplado.
+Microservicio encargado de las capacidades de IA orientadas al usuario en Starflix: la **traducción dinámica multilingüe** de sinopsis y reseñas con caché persistida en `repository` y Gemma 4 vía la API de Gemini.
+
+**Fuera de alcance de la entrega:** el asistente conversacional (chat). El servicio no expone `POST /internal/ai/chat` y `api-gateway` no publica `POST /api/ai/chat`.
 
 ---
 
@@ -12,6 +14,7 @@ Microservicio encargado de las capacidades de IA orientadas al usuario en Starfl
 - **Calidad y pruebas:** `pytest`, `pytest-asyncio` y `ruff`.
 - **Red y aislamiento:** vive exclusivamente en `backend_net` (puerto interno `3005`, sin publicación al host, sin acceso a `data_net` ni a `mongodb`, y sin conexión a RabbitMQ).
 - **Independencia del ciclo de curación:** no consulta `system_state` ni bloquea solicitudes con `423`; sirve traducciones en cualquier estado del catálogo.
+- **Sin modos simulados en runtime:** `create_app()` construye siempre `GraphqlTranslationCacheClient` (repository real) y `GeminiTranslationProvider` (LLM real). Los dobles en memoria (`MockTranslationCacheClient`, `MockTranslationProvider`) viven en `tests/doubles.py` y se inyectan por parámetro en `create_app()` solo desde los tests.
 
 ---
 
@@ -26,24 +29,21 @@ services/ai-service/
 │   ├── main.py                    # Factory create_app(), middleware X-Request-Id y lifespan
 │   ├── api/
 │   │   ├── health.py              # GET /health (repository + estado de configuración LLM)
-│   │   ├── translate.py           # POST /internal/ai/translate
-│   │   └── chat.py                # POST /internal/ai/chat (501 NOT_IMPLEMENTED)
+│   │   └── translate.py           # POST /internal/ai/translate
 │   ├── schemas/
 │   │   └── translate.py           # TranslateRequest y respuestas single/batch en camelCase
 │   ├── clients/
-│   │   └── repository_cache.py    # Puerto TranslationCacheClient (GraphQL + Mock)
+│   │   └── repository_cache.py    # Puerto TranslationCacheClient y cliente GraphQL
 │   ├── llm/
 │   │   ├── base.py                # Puerto TranslationProvider y TranslationOptions
 │   │   ├── prompts.py             # Prompts estructurados y parseo estricto 1:1
-│   │   ├── gemini.py              # Adaptador API nativa de Gemini (Gemma 4)
-│   │   ├── mock.py                # Adaptador determinístico offline
-│   │   └── __init__.py            # Factory build_translation_provider()
+│   │   └── gemini.py              # Adaptador API nativa de Gemini (Gemma 4)
 │   └── services/
 │       └── translation_service.py # Orquestación: hashing, caché parcial y degradación
 ├── docs/
 │   ├── arquitectura.md
 │   └── contrato-http.md
-├── tests/
+├── tests/                         # Suites pytest y doubles.py (dobles en memoria)
 ├── Dockerfile
 ├── .dockerignore
 ├── pyproject.toml
@@ -65,17 +65,19 @@ Toda lectura y escritura en la colección `translations` de MongoDB se realiza �
 5. **Reutilización sin invocar al LLM:** si todos los textos están en caché, `ai-service` responde inmediatamente con `cached: true` y cero llamadas al proveedor LLM. En hits parciales de un lote, envía al LLM únicamente los *misses* y persiste solo los resultados nuevos.
 6. **Degradación controlada:**
    - Si `repository` falla en lectura o escritura de caché, se registra un *warning* estructurado y se continúa devolviendo la traducción generada.
-   - Si el proveedor LLM falla o no está configurado, se devuelve `503 LLM_UNAVAILABLE` en formato uniforme sin afectar `GET /health` ni el resto de la plataforma.
+   - Si el proveedor LLM falla o no está configurado, se devuelve `503 LLM_UNAVAILABLE` en formato uniforme con `Retry-After: 10`, sin afectar `GET /health` ni el resto de la plataforma.
 
 ---
 
-## 4. Proveedor LLM desacoplado (Gemini / Gemma 4)
+## 4. Proveedor LLM (Gemma 4 vía API de Gemini)
 
 El dominio depende únicamente del protocolo `TranslationProvider`. El adaptador `GeminiTranslationProvider` se integra con la API nativa de Gemini (`POST /models/{AI_LLM_MODEL}:generateContent` con header `x-goog-api-key`):
 
 - **Calidad cinematográfica:** instruye explícitamente a conservar nombres propios (actores, personajes, directores, lugares) y el título original (`movieTitle` / `preserveTitle`), y a dejar sin cambios textos que ya estén en el idioma destino.
 - **Control de latencia y salida:** usa `temperature: 0.1`, `responseMimeType: "application/json"` y `thinkingConfig: {"thinkingLevel": "minimal"}`, descartando partes `thought: true` y validando correspondencia 1:1 por `id`.
-- **Presupuesto interactivo:** reintenta solo ante errores transitorios (`429`, `5xx`, timeouts de red o JSON desalineado) hasta `AI_LLM_MAX_ATTEMPTS` dentro de un presupuesto total acotado (`24s`), por debajo del timeout de `api-gateway` (`AI_UPSTREAM_TIMEOUT_MS=30000`). Errores de configuración o autenticación (`401`/`403` o falta de `GEMINI_API_KEY`) fallan de inmediato sin reintentos.
+- **Presupuesto interactivo:** reintenta solo ante errores transitorios (`429`, `5xx`, timeouts de red o JSON desalineado) hasta `AI_LLM_MAX_ATTEMPTS` (default `3`) con backoff exponencial `0,5 s · 2^n` acotado por `AI_LLM_BACKOFF_CAP_S` más jitter, dentro de un presupuesto total de `24 s`, por debajo del timeout de `api-gateway` (`AI_UPSTREAM_TIMEOUT_MS=30000`). Cualquier otro estado (p. ej. `400`/`401`/`403`) o la falta de `GEMINI_API_KEY` falla de inmediato sin reintentos. Al agotar los intentos responde `503 LLM_UNAVAILABLE` con `Retry-After: 10`.
+- **Cuota compartida:** usa la misma `GEMINI_API_KEY` que `cleaning-service`; el límite de la API para Gemma 4 es de 30 solicitudes por minuto por clave, por lo que una traducción puede recibir `429` mientras la curación está en curso. Cada lote de reseñas cuenta como una sola solicitud y los aciertos de caché no consumen cuota.
+- **Si vence el timeout del Gateway:** si la respuesta no llega en 30 s, `api-gateway` corta la llamada y responde `503 UPSTREAM_UNAVAILABLE` (ver [contratos.md](../../../docs/arquitectura/contratos.md)); la traducción que termine después igualmente se persiste en caché y la siguiente solicitud la obtiene con `cached: true`.
 
 ---
 
@@ -85,13 +87,11 @@ El dominio depende únicamente del protocolo `TranslationProvider`. El adaptador
 |---|---|---|
 | `HOST` / `PORT` | `0.0.0.0` / `3005` | Dirección y puerto interno del servidor HTTP. |
 | `LOG_LEVEL` | `info` | Nivel de logging JSON (`debug`, `info`, `warning`, `error`). |
-| `REPOSITORY_MODE` | `graphql` | `graphql` (producción) o `mock` (offline). |
 | `REPOSITORY_URL` | `http://repository:8000` | URL base interna del microservicio `repository`. |
 | `REPOSITORY_TIMEOUT_MS` | `5000` | Timeout HTTP hacia `repository`. |
-| `LLM_PROVIDER` (`AI_LLM_PROVIDER`) | `gemini` | `gemini` o `mock`. |
-| `GEMINI_URL` | `https://generativelanguage.googleapis.com/v1beta` | Endpoint base de la API nativa de Gemini. |
-| `GEMINI_API_KEY` | *(vacío)* | Clave de API (cargada como `SecretStr`, nunca registrada en logs). |
-| `AI_LLM_MODEL` (`LLM_MODEL`) | `gemma-4-26b-a4b-it` | Identificador del modelo en Gemini. |
+| `GEMINI_URL` | `https://generativelanguage.googleapis.com/v1beta` | Endpoint base de la API nativa de Gemini (no se define en `docker-compose.yml`; solo se sobreescribe en pruebas). |
+| `GEMINI_API_KEY` | *(vacío)* | Clave de API compartida con `cleaning-service` (cargada como `SecretStr`, nunca registrada en logs). |
+| `AI_LLM_MODEL` | `gemma-4-26b-a4b-it` | Identificador del modelo en Gemini. |
 | `AI_LLM_TIMEOUT_MS` | `15000` | Timeout por intento hacia el proveedor LLM. |
 | `AI_LLM_MAX_ATTEMPTS` | `3` | Máximo de intentos ante fallas transitorias del proveedor LLM. |
 | `AI_LLM_BACKOFF_CAP_S` | `4.0` | Tope de espera por reintento (en segundos). |
@@ -103,7 +103,7 @@ El dominio depende únicamente del protocolo `TranslationProvider`. El adaptador
 
 ## 6. Pruebas
 
-### Suite unitaria y de contrato (offline)
+### Suite unitaria y de contrato (sin red; dobles de `tests/doubles.py`)
 ```bash
 cd services/ai-service
 pytest -m "not integration" -v

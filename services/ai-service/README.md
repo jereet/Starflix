@@ -1,11 +1,13 @@
 # ai-service
 
-Microservicio de capacidades de IA orientadas al usuario en Starflix (Python 3.12+ / FastAPI, puerto interno `3005` en `backend_net`). Implementa la traducción dinámica multilingüe de sinopsis y reseñas con caché persistida a través de `repository` y proveedor LLM desacoplado (Gemini / Gemma 4 o mock offline).
+Microservicio de capacidades de IA orientadas al usuario en Starflix (Python 3.12+ / FastAPI, puerto interno `3005` en `backend_net`). Implementa la traducción dinámica multilingüe de sinopsis y reseñas con Gemma 4 (API de Gemini, misma `GEMINI_API_KEY` que `cleaning-service`) y caché persistida en la colección `translations` a través de `repository`. En runtime usa siempre el `repository` y el LLM reales; los dobles en memoria existen solo en `tests/`.
+
+El asistente conversacional (chat) queda fuera del alcance de esta entrega: no existe `POST /internal/ai/chat` ni `POST /api/ai/chat`.
 
 ## Documentación
 
 - Ver [arquitectura.md](docs/arquitectura.md) para detalles sobre arquitectura interna, caché determinística, adaptador Gemini, variables de entorno y ejecución de pruebas.
-- Ver [contrato-http.md](docs/contrato-http.md) para detalles sobre `GET /health`, `POST /internal/ai/translate`, `POST /internal/ai/chat` y códigos de error uniformes.
+- Ver [contrato-http.md](docs/contrato-http.md) para detalles sobre `GET /health`, `POST /internal/ai/translate` y códigos de error uniformes.
 - Ver [docs/README.md](../../docs/README.md) para detalles sobre la arquitectura y contratos generales de Starflix.
 
 ## Desarrollo y pruebas rápidas

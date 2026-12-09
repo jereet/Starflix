@@ -1,4 +1,4 @@
-"""Pruebas unitarias de TranslationProvider, prompts, Gemini y Mock (T4)."""
+"""Pruebas unitarias de TranslationProvider, prompts y adaptador Gemini (T4)."""
 
 import json
 from typing import Any
@@ -11,18 +11,16 @@ from app.errors import LLMUnavailableError
 from app.llm import (
     GeminiTranslationProvider,
     LLMResponseError,
-    MockTranslationProvider,
     TranslationOptions,
-    build_translation_provider,
 )
 from app.llm.gemini import extract_answer
 from app.llm.prompts import build_translation_prompt, parse_translations_payload
+from app.main import create_app
+from tests.doubles import MockTranslationCacheClient
 
 
 def _make_settings(**overrides: object) -> Settings:
     defaults: dict[str, object] = {
-        "repository_mode": "mock",
-        "llm_provider": "gemini",
         "gemini_api_key": "fake-gemini-key",
         "ai_llm_model": "gemma-4-26b-a4b-it",
         "ai_llm_timeout_ms": 5000,
@@ -288,26 +286,12 @@ async def test_gemini_provider_empty_batch_makes_no_calls() -> None:
     assert calls == 0
 
 
-async def test_mock_provider_and_factory() -> None:
-    mock_provider = build_translation_provider(_make_settings(llm_provider="mock"))
-    assert isinstance(mock_provider, MockTranslationProvider)
-    assert mock_provider.is_configured is True
-
-    translated = await mock_provider.translate_batch(["Hello"], "es", TranslationOptions())
-    assert translated == ["[es] Hello"]
-    assert mock_provider.calls == 1
-
-    same_lang = await mock_provider.translate_batch(
-        ["Hola"],
-        "es",
-        TranslationOptions(source_language="es"),
+async def test_runtime_provider_is_always_gemini() -> None:
+    app = create_app(
+        settings=_make_settings(),
+        cache_client=MockTranslationCacheClient(),
     )
-    assert same_lang == ["Hola"]
-
-    mock_provider.fail_with_unavailable = True
-    with pytest.raises(LLMUnavailableError):
-        await mock_provider.translate_batch(["Hello"], "es", TranslationOptions())
-
-    gemini_provider = build_translation_provider(_make_settings(llm_provider="gemini"))
-    assert isinstance(gemini_provider, GeminiTranslationProvider)
-    await gemini_provider.close()
+    provider = app.state.translation_provider
+    assert isinstance(provider, GeminiTranslationProvider)
+    assert provider.is_configured is True
+    await provider.close()

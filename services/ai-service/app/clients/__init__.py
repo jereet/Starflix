@@ -1,1 +1,1 @@
-"""Clientes externos (Repository GraphQL y mocks)."""
+"""Clientes externos de ai-service (Repository GraphQL)."""

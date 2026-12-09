@@ -2,10 +2,9 @@
 
 import pytest
 
-from app.clients.repository_cache import MockTranslationCacheClient
 from app.config import Settings
 from app.errors import BadUserInputError, LLMUnavailableError
-from app.llm import MockTranslationProvider, TranslationOptions
+from app.llm import TranslationOptions
 from app.schemas.translate import (
     TranslateBatchResponse,
     TranslateRequest,
@@ -16,12 +15,11 @@ from app.services.translation_service import (
     compute_cache_id,
     compute_source_hash,
 )
+from tests.doubles import MockTranslationCacheClient, MockTranslationProvider
 
 
 def _make_settings(**overrides: object) -> Settings:
     defaults: dict[str, object] = {
-        "repository_mode": "mock",
-        "llm_provider": "mock",
         "ai_llm_model": "gemma-4-26b-a4b-it",
         "ai_llm_max_batch_size": 5,
         "ai_max_text_length": 200,

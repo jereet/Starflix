@@ -14,11 +14,19 @@ logger = logging.getLogger(__name__)
 class ServiceError(Exception):
     """Error controlado serializable al formato uniforme de Starflix."""
 
-    def __init__(self, status_code: int, code: str, message: str) -> None:
+    def __init__(
+        self,
+        status_code: int,
+        code: str,
+        message: str,
+        *,
+        headers: dict[str, str] | None = None,
+    ) -> None:
         super().__init__(message)
         self.status_code = status_code
         self.code = code
         self.message = message
+        self.headers = headers
 
 
 class BadUserInputError(ServiceError):
@@ -26,9 +34,9 @@ class BadUserInputError(ServiceError):
         super().__init__(status.HTTP_400_BAD_REQUEST, "BAD_USER_INPUT", message)
 
 
-class NotImplementedFeatureError(ServiceError):
-    def __init__(self, message: str) -> None:
-        super().__init__(status.HTTP_501_NOT_IMPLEMENTED, "NOT_IMPLEMENTED", message)
+# Sugerencia de espera ante 503 LLM_UNAVAILABLE: deja pasar la ventana de cuota por minuto
+# de la API de Gemini (30 RPM para Gemma 4) antes de que el cliente vuelva a intentar.
+LLM_RETRY_AFTER_SECONDS = 10
 
 
 class LLMUnavailableError(ServiceError):
@@ -36,7 +44,12 @@ class LLMUnavailableError(ServiceError):
         self,
         message: str = "El servicio de traducción no está disponible temporalmente.",
     ) -> None:
-        super().__init__(status.HTTP_503_SERVICE_UNAVAILABLE, "LLM_UNAVAILABLE", message)
+        super().__init__(
+            status.HTTP_503_SERVICE_UNAVAILABLE,
+            "LLM_UNAVAILABLE",
+            message,
+            headers={"Retry-After": str(LLM_RETRY_AFTER_SECONDS)},
+        )
 
 
 class RepositoryUnavailableError(ServiceError):
@@ -82,6 +95,7 @@ def register_exception_handlers(app: FastAPI) -> None:
         return JSONResponse(
             status_code=exc.status_code,
             content=error_payload(exc.code, exc.message),
+            headers=exc.headers,
         )
 
     @app.exception_handler(RequestValidationError)
