@@ -6,7 +6,6 @@ docs/
 .env
 .env.*
 *task.md
-*tasks.md
 .git*
 eslint.config.mjs
 vitest.config.ts
