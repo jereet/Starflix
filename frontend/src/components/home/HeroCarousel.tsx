@@ -12,6 +12,7 @@ import {
   Star,
 } from 'lucide-react'
 import { getGenreLabel } from '../../constants/genres'
+import { prefersReducedMotion } from '../../utils/motion'
 import { getMoviePath } from '../../utils/slug'
 import { HeroSkeleton } from '../ui/Skeleton'
 import { heroSlideLabel, type HeroSlide } from '../../utils/homeCarousel'
@@ -49,7 +50,9 @@ export const HeroCarousel: React.FC<HeroCarouselProps> = ({
 
   const activeIndex = slideState.index
   const movies = slides.map((slide) => slide.movie)
-  const canAutoplay = !isPending && !isError && movies.length > 1
+  // Con `prefers-reduced-motion: reduce` no hay avance automático: solo controles manuales.
+  const [reducedMotion] = useState(prefersReducedMotion)
+  const canAutoplay = !reducedMotion && !isPending && !isError && movies.length > 1
 
   useEffect(() => {
     if (!canAutoplay) return
@@ -306,11 +309,9 @@ export const HeroCarousel: React.FC<HeroCarouselProps> = ({
               </p>
             )}
 
-            {/* CTAs per D11.6 */}
             <div className="flex flex-wrap items-center gap-4 pt-2">
               <Link
                 to={moviePath}
-                state={{ movieId: currentMovie.id }}
                 className="h-12 px-6 rounded-md bg-starflix-accent text-starflix-text font-semibold inline-flex items-center gap-2 hover:bg-starflix-accent/90 transition-colors shadow-lg shadow-[#732EE1]/25 focus:outline-none focus-visible:ring-2 focus-visible:ring-starflix-accent"
               >
                 <Film className="w-4 h-4" aria-hidden="true" />
@@ -318,7 +319,6 @@ export const HeroCarousel: React.FC<HeroCarouselProps> = ({
               </Link>
               <Link
                 to={`${moviePath}#reviews`}
-                state={{ movieId: currentMovie.id }}
                 className="h-12 px-6 rounded-md bg-starflix-text text-starflix-bg font-semibold inline-flex items-center gap-2 hover:bg-starflix-text/90 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-starflix-accent"
               >
                 <MessageSquare className="w-4 h-4" aria-hidden="true" />
@@ -336,7 +336,6 @@ export const HeroCarousel: React.FC<HeroCarouselProps> = ({
               />
               <Link
                 to={moviePath}
-                state={{ movieId: currentMovie.id }}
                 aria-label={`Póster de ${currentMovie.title}`}
                 className="group relative block w-40 sm:w-48 md:w-56 lg:w-64 xl:w-72 aspect-[2/3] rounded-xl overflow-hidden bg-starflix-surface border border-starflix-text/15 shadow-2xl shadow-black/70 transition-transform duration-300 hover:scale-[1.02] motion-reduce:transition-none motion-reduce:hover:scale-100 focus:outline-none focus-visible:ring-2 focus-visible:ring-starflix-accent"
               >
@@ -363,7 +362,7 @@ export const HeroCarousel: React.FC<HeroCarouselProps> = ({
       {/* Bottom carousel controls bar */}
       {hasMultiple && (
         <div className="starflix-container relative z-10 pb-6 md:pb-8 flex flex-wrap items-center justify-between gap-4">
-          {/* Indicators & prev/next controls (bottom-left per D11.6) */}
+          {/* Controles anterior/siguiente e indicadores (abajo a la izquierda) */}
           <div className="flex items-center gap-4">
             <div className="flex items-center gap-2">
               <button
@@ -407,8 +406,14 @@ export const HeroCarousel: React.FC<HeroCarouselProps> = ({
                         {isCurrent && (
                           <span
                             key={`progress-${safeIndex}`}
-                            style={{ animationDuration: `${AUTOPLAY_INTERVAL_MS}ms` }}
-                            className="hero-progress-bar absolute inset-0 rounded-full bg-starflix-accent"
+                            style={
+                              canAutoplay
+                                ? { animationDuration: `${AUTOPLAY_INTERVAL_MS}ms` }
+                                : undefined
+                            }
+                            className={`absolute inset-0 rounded-full bg-starflix-accent ${
+                              canAutoplay ? 'hero-progress-bar' : ''
+                            }`}
                           />
                         )}
                       </span>
@@ -419,7 +424,7 @@ export const HeroCarousel: React.FC<HeroCarouselProps> = ({
             </div>
           </div>
 
-          {/* Context tag (bottom-right per D11.6) */}
+          {/* Etiqueta de contexto (abajo a la derecha) */}
           <p className="font-metadata text-xs uppercase tracking-wider text-starflix-text-secondary hidden sm:block">
             {primaryGenreLabel ? `Destacada · ${primaryGenreLabel}` : 'Destacada del catálogo'}
           </p>

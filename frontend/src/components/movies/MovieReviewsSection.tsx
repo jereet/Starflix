@@ -7,6 +7,7 @@ import { Pagination } from '../ui/Pagination'
 import { ReviewsListSkeleton } from '../ui/Skeleton'
 import type { TranslationSelection } from '../../constants/languages'
 import { TranslatableText } from './TranslatableText'
+import { formatReviewDate } from '../../utils/format'
 
 export interface ReviewsTranslation {
   language: TranslationSelection
@@ -27,16 +28,6 @@ export interface MovieReviewsSectionProps {
   onPageChange: (nextPage: number) => void
   onRetry: () => void
   translation?: ReviewsTranslation
-}
-
-function formatReviewDate(isoDate: string): string {
-  const parsed = new Date(isoDate)
-  if (Number.isNaN(parsed.getTime())) return isoDate
-  return new Intl.DateTimeFormat('es-AR', {
-    day: '2-digit',
-    month: 'short',
-    year: 'numeric',
-  }).format(parsed)
 }
 
 export const MovieReviewsSection: React.FC<MovieReviewsSectionProps> = ({

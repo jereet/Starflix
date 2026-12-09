@@ -35,7 +35,7 @@ body {
   -moz-osx-font-smoothing: grayscale;
 }
 
-/* Typography styles according to design.md D11.3 */
+/* Escala tipográfica: ver frontend/docs/sistema-de-diseno.md §4.2 */
 .font-display-title {
   text-transform: uppercase;
   font-weight: 800;
@@ -84,7 +84,7 @@ body {
   font-variant-numeric: tabular-nums;
 }
 
-/* Shell & Container according to D11.4 */
+/* Contenedor: ver frontend/docs/sistema-de-diseno.md §5.3 */
 .starflix-container {
   width: 100%;
   max-width: 1680px;

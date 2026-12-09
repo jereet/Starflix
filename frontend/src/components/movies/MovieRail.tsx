@@ -1,12 +1,12 @@
 import type React from 'react'
 import { useCallback, useEffect, useId, useRef, useState } from 'react'
-import { ChevronLeft, ChevronRight, Lock } from 'lucide-react'
+import { ChevronLeft, ChevronRight } from 'lucide-react'
 import type { Movie } from '../../types/catalog'
-import { ApiRequestError } from '../../api/client'
 import { EmptyState } from '../ui/EmptyState'
 import { ErrorState } from '../ui/ErrorState'
 import { PosterCard } from '../ui/PosterCard'
 import { PosterCardSkeleton } from '../ui/Skeleton'
+import { prefersReducedMotion } from '../../utils/motion'
 
 export interface MovieRailProps {
   id?: string
@@ -18,20 +18,10 @@ export interface MovieRailProps {
   isError: boolean
   error?: unknown
   onRetry?: () => void
-  disabled?: boolean
-  disabledReason?: string
   hideWhenEmpty?: boolean
   emptyTitle?: string
   emptyDescription?: string
   className?: string
-}
-
-function prefersReducedMotion(): boolean {
-  return (
-    typeof window !== 'undefined' &&
-    typeof window.matchMedia === 'function' &&
-    window.matchMedia('(prefers-reduced-motion: reduce)').matches
-  )
 }
 
 export const MovieRail: React.FC<MovieRailProps> = ({
@@ -44,8 +34,6 @@ export const MovieRail: React.FC<MovieRailProps> = ({
   isError,
   error,
   onRetry,
-  disabled = false,
-  disabledReason = 'Las recomendaciones se habilitarán automáticamente cuando finalice la curación e indexación del catálogo.',
   hideWhenEmpty = false,
   emptyTitle = 'No hay títulos disponibles por ahora',
   emptyDescription = 'Volvé a intentar más tarde o explorá el catálogo completo.',
@@ -54,13 +42,6 @@ export const MovieRail: React.FC<MovieRailProps> = ({
   const headingId = useId()
   const trackRef = useRef<HTMLDivElement>(null)
   const [scrollState, setScrollState] = useState({ canLeft: false, canRight: true })
-
-  const isServiceUnavailableError =
-    isError &&
-    error instanceof ApiRequestError &&
-    (error.status === 423 || error.status === 503)
-
-  const isDisabledState = disabled || isServiceUnavailableError
 
   const updateScrollBounds = useCallback(() => {
     const el = trackRef.current
@@ -77,7 +58,7 @@ export const MovieRail: React.FC<MovieRailProps> = ({
   }, [])
 
   useEffect(() => {
-    if (isPending || isDisabledState || isError || movies.length === 0) return
+    if (isPending || isError || movies.length === 0) return
     const el = trackRef.current
     if (!el) return
 
@@ -90,9 +71,9 @@ export const MovieRail: React.FC<MovieRailProps> = ({
       el.removeEventListener('scroll', updateScrollBounds)
       window.removeEventListener('resize', updateScrollBounds)
     }
-  }, [isPending, isDisabledState, isError, movies.length, updateScrollBounds])
+  }, [isPending, isError, movies.length, updateScrollBounds])
 
-  if (!isPending && !isDisabledState && !isError && movies.length === 0 && hideWhenEmpty) {
+  if (!isPending && !isError && movies.length === 0 && hideWhenEmpty) {
     return null
   }
 
@@ -160,7 +141,7 @@ export const MovieRail: React.FC<MovieRailProps> = ({
     }
   }
 
-  const showArrows = !isPending && !isDisabledState && !isError && movies.length > 0
+  const showArrows = !isPending && !isError && movies.length > 0
 
   return (
     <section
@@ -210,26 +191,7 @@ export const MovieRail: React.FC<MovieRailProps> = ({
       </div>
 
       {/* Content states */}
-      {isDisabledState ? (
-        <div
-          role="status"
-          aria-live="polite"
-          aria-disabled="true"
-          className="p-6 rounded-xl bg-starflix-surface border border-starflix-border opacity-75 flex items-start gap-3"
-        >
-          <Lock className="w-5 h-5 text-amber-400 shrink-0 mt-0.5" aria-hidden="true" />
-          <div className="space-y-1">
-            <p className="text-sm font-semibold text-starflix-text">
-              Recomendaciones temporalmente deshabilitadas
-            </p>
-            <p className="text-xs text-starflix-text-secondary">
-              {isServiceUnavailableError && error instanceof Error
-                ? error.message || disabledReason
-                : disabledReason}
-            </p>
-          </div>
-        </div>
-      ) : isPending ? (
+      {isPending ? (
         <div
           role="status"
           aria-label={`Cargando ${title}`}

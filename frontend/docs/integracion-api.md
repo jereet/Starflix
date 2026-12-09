@@ -107,7 +107,7 @@ La lógica de armado del carrusel vive en `utils/homeCarousel.ts` (funciones pur
 
 ## 8. Nginx
 
-`nginx.conf` define `location = /api/events` antes de `location /api/`, con el mismo `resolver` y `$upstream_gateway`, y además `proxy_http_version 1.1`, `Connection ''`, `proxy_buffering off`, `proxy_cache off`, `gzip off`, `proxy_read_timeout 1h` y `chunked_transfer_encoding on` para que los eventos SSE lleguen sin demoras.
+`nginx.conf` define `location = /api/events` antes de `location /api/`, con el mismo `resolver` y `$upstream_gateway`, y además `proxy_http_version 1.1`, `Connection ''`, `proxy_buffering off`, `proxy_cache off`, `gzip off`, `proxy_read_timeout 1h` y `chunked_transfer_encoding on` para que los eventos SSE lleguen sin demoras. Las cabeceras de seguridad (`X-Frame-Options`, `X-Content-Type-Options`, `Referrer-Policy`) se declaran en el `server` y se repiten en `location /` y `location /assets/`, porque Nginx no hereda los `add_header` en un bloque que define los suyos.
 
 ## 9. Tests
 

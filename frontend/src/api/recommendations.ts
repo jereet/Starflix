@@ -1,5 +1,4 @@
 import { apiFetch } from './client'
-import type { Movie } from '../types/catalog'
 import type {
   RecommendationsResponse,
   SimilarMoviesResponse,
@@ -27,34 +26,14 @@ export async function fetchRecommendations(
   const qs = searchParams.toString()
   const path = qs ? `/recommendations?${qs}` : '/recommendations'
 
-  const response = await apiFetch<RecommendationsResponse | Movie[]>(path, { signal })
-
-  if (Array.isArray(response)) {
-    return {
-      items: response,
-      strategy: normalizedUserId ? 'personalized' : 'popular',
-      userId: normalizedUserId,
-    }
-  }
-
-  return response
+  return apiFetch<RecommendationsResponse>(path, { signal })
 }
 
 export async function fetchSimilarMovies(
   movieId: string,
   signal?: AbortSignal,
 ): Promise<SimilarMoviesResponse> {
-  const response = await apiFetch<SimilarMoviesResponse | Movie[]>(
-    `/movies/${encodeURIComponent(movieId)}/similar`,
-    { signal },
-  )
-
-  if (Array.isArray(response)) {
-    return {
-      items: response,
-      movieId,
-    }
-  }
-
-  return response
+  return apiFetch<SimilarMoviesResponse>(`/movies/${encodeURIComponent(movieId)}/similar`, {
+    signal,
+  })
 }

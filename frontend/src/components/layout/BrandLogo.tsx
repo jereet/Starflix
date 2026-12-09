@@ -1,15 +1,6 @@
 import React, { useState } from 'react'
 import { Film } from 'lucide-react'
-
-// El logo se resuelve en build-time. Si el archivo todavía no existe,
-// el glob devuelve un objeto vacío y se usa el logo de respaldo.
-const logoModules = import.meta.glob<string>('../../assets/logo.png', {
-  eager: true,
-  query: '?url',
-  import: 'default',
-})
-
-const logoUrl = logoModules['../../assets/logo.png']
+import logoUrl from '../../assets/logo.png'
 
 type BrandLogoSize = 'sm' | 'md'
 
@@ -39,7 +30,7 @@ export const BrandLogo: React.FC<BrandLogoProps> = ({ size = 'md', className = '
 
   return (
     <span className={`flex items-center gap-2.5 whitespace-nowrap ${className}`}>
-      {logoUrl && !imageFailed ? (
+      {!imageFailed ? (
         <img
           src={logoUrl}
           alt=""

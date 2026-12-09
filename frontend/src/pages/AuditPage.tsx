@@ -28,6 +28,7 @@ import { Chip } from '../components/ui/Chip'
 import { EmptyState } from '../components/ui/EmptyState'
 import { ErrorState } from '../components/ui/ErrorState'
 import { Pagination } from '../components/ui/Pagination'
+import { parsePageParam } from '../utils/format'
 
 /** Intervalo de refresco mientras `curationStatus` sea `pending` o `running`. */
 export const AUDIT_POLL_INTERVAL_MS = 2_000
@@ -37,12 +38,6 @@ function isCurationInProgress(status: string | undefined): boolean {
 }
 
 const VALID_ANOMALY_TYPES = new Set<string>(AUDIT_ANOMALY_META.map((item) => item.type))
-
-function parsePageParam(raw: string | null): number {
-  if (!raw) return 1
-  const parsed = Number.parseInt(raw, 10)
-  return Number.isFinite(parsed) && parsed >= 1 ? parsed : 1
-}
 
 function parseTypeParam(raw: string | null): AuditAnomalyType | '' {
   if (!raw) return ''
@@ -59,12 +54,6 @@ function formatAuditValue(value: unknown): string {
   } catch {
     return String(value)
   }
-}
-
-function formatConfidence(confidence: number | null): string | null {
-  if (confidence === null || !Number.isFinite(confidence)) return null
-  const percentage = confidence <= 1 ? Math.round(confidence * 100) : Math.round(confidence)
-  return `${percentage}%`
 }
 
 function formatAuditTimestamp(iso: string): string {
@@ -93,7 +82,6 @@ function formatStatusBreakdown(statuses: AuditStatusCounts | undefined): string 
 
 const LlmDetailBlock: React.FC<{ entry: AuditEntry }> = ({ entry }) => {
   if (!entry.llm) return null
-  const confidenceLabel = formatConfidence(entry.llm.confidence)
 
   return (
     <div className="mt-2.5 p-3 rounded-lg bg-starflix-bg border border-starflix-accent/40 space-y-1.5">
@@ -103,11 +91,6 @@ const LlmDetailBlock: React.FC<{ entry: AuditEntry }> = ({ entry }) => {
           <span>Inferencia LLM</span>
         </span>
         <span className="font-mono text-starflix-text-secondary">{entry.llm.model}</span>
-        {confidenceLabel && (
-          <span className="font-metadata text-xs text-emerald-400 tabular-nums">
-            Confianza {confidenceLabel}
-          </span>
-        )}
       </div>
 
       {entry.llm.sourceComment && (

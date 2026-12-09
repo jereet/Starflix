@@ -28,7 +28,7 @@ function renderMovieDetail(initialEntry: string) {
         <TopNotices />
         <Routes>
           <Route
-            path="/movies/:slug"
+            path="/movies/:id"
             element={
               <>
                 <MovieDetailPage />
@@ -78,7 +78,7 @@ describe('MovieDetailPage', () => {
     const user = userEvent.setup()
     vi.spyOn(catalogApi, 'fetchMovieById').mockResolvedValueOnce(fullMovieFixture)
 
-    renderMovieDetail('/movies/blade-runner')
+    renderMovieDetail('/movies/64f000000000000000000001')
 
     expect(await screen.findByRole('heading', { name: 'Blade Runner' })).toBeInTheDocument()
     expect(screen.queryByRole('link', { name: /más de/i })).not.toBeInTheDocument()
@@ -124,7 +124,7 @@ describe('MovieDetailPage', () => {
 
     await waitFor(() => {
       expect(screen.getByTestId('location-full')).toHaveTextContent(
-        '/movies/blade-runner?reviewsPage=2',
+        '/movies/64f000000000000000000001?reviewsPage=2',
       )
     })
     expect(await screen.findByText('Diego Ruiz')).toBeInTheDocument()
@@ -149,7 +149,7 @@ describe('MovieDetailPage', () => {
   })
 
   it('shows brand placeholder when poster is missing and handles image load failure gracefully', async () => {
-    renderMovieDetail('/movies/the-quiet-town')
+    renderMovieDetail('/movies/64f000000000000000000002')
 
     expect(await screen.findByRole('heading', { name: 'The Quiet Town' })).toBeInTheDocument()
     expect(
@@ -161,7 +161,7 @@ describe('MovieDetailPage', () => {
   it('falls back to brand placeholder if poster image errors', async () => {
     vi.spyOn(catalogApi, 'fetchMovieById').mockResolvedValueOnce(fullMovieFixture)
 
-    renderMovieDetail('/movies/blade-runner')
+    renderMovieDetail('/movies/64f000000000000000000001')
 
     const posterImg = await screen.findByRole('img', { name: /póster de blade runner/i })
     fireEvent.error(posterImg)
@@ -172,7 +172,7 @@ describe('MovieDetailPage', () => {
   })
 
   it('renders empty state for reviews when a movie has no reviews', async () => {
-    renderMovieDetail('/movies/the-quiet-town')
+    renderMovieDetail('/movies/64f000000000000000000002')
 
     expect(await screen.findByRole('heading', { name: 'The Quiet Town' })).toBeInTheDocument()
     expect(
@@ -180,9 +180,9 @@ describe('MovieDetailPage', () => {
     ).toBeInTheDocument()
   })
 
-  it('renders 404 state for non-existent movie and navigates back to catalog', async () => {
+  it('renders 404 state for a well-formed id that does not exist and navigates back to catalog', async () => {
     const user = userEvent.setup()
-    renderMovieDetail('/movies/pelicula-inexistente-999')
+    renderMovieDetail('/movies/64f0000000000000000009ff')
 
     expect(
       await screen.findByRole('heading', { name: /película no encontrada/i }),
@@ -194,6 +194,15 @@ describe('MovieDetailPage', () => {
     expect(screen.getByTestId('location-full')).toHaveTextContent('/movies')
   })
 
+  it('shows "Película no encontrada" without calling the API when the id is not an ObjectId', async () => {
+    renderMovieDetail('/movies/blade-runner')
+
+    expect(
+      await screen.findByRole('heading', { name: /película no encontrada/i }),
+    ).toBeInTheDocument()
+    expect(getFakeApi().requestsTo('/api/movies/blade-runner')).toHaveLength(0)
+  })
+
   it('scrolls directly to #reviews when navigated with #reviews hash', async () => {
     const scrollIntoViewMock = vi.fn()
     Object.defineProperty(HTMLElement.prototype, 'scrollIntoView', {
@@ -202,7 +211,7 @@ describe('MovieDetailPage', () => {
       writable: true,
     })
 
-    renderMovieDetail('/movies/blade-runner#reviews')
+    renderMovieDetail('/movies/64f000000000000000000001#reviews')
 
     expect(await screen.findByRole('heading', { name: 'Blade Runner' })).toBeInTheDocument()
 
@@ -217,7 +226,7 @@ describe('MovieDetailPage', () => {
       .spyOn(catalogApi, 'fetchMovieById')
       .mockRejectedValueOnce(new Error('Error temporal de red'))
 
-    renderMovieDetail('/movies/blade-runner')
+    renderMovieDetail('/movies/64f000000000000000000001')
 
     expect(await screen.findByRole('alert')).toBeInTheDocument()
     expect(screen.getByText(/error temporal de red/i)).toBeInTheDocument()
@@ -232,7 +241,7 @@ describe('MovieDetailPage', () => {
     const api = getFakeApi()
     api.locked.recommendations = true
 
-    renderMovieDetail('/movies/blade-runner')
+    renderMovieDetail('/movies/64f000000000000000000001')
 
     expect(await screen.findByRole('heading', { name: 'Blade Runner' })).toBeInTheDocument()
     expect(
@@ -257,7 +266,7 @@ describe('MovieDetailPage', () => {
       JSON.stringify({ id: 'usr_0001', displayName: 'Alice Smith' }),
     )
 
-    renderMovieDetail('/movies/blade-runner')
+    renderMovieDetail('/movies/64f000000000000000000001')
 
     const ownReview = await screen.findByRole('article', { name: 'Tu reseña' })
     expect(within(ownReview).getByText('5/5')).toBeInTheDocument()
@@ -274,7 +283,7 @@ describe('MovieDetailPage', () => {
     )
     getFakeApi().locked.interactions = true
 
-    renderMovieDetail('/movies/blade-runner')
+    renderMovieDetail('/movies/64f000000000000000000001')
 
     expect(
       await screen.findByText(FEATURE_NOTICE_TEXTS.interactions.waiting),

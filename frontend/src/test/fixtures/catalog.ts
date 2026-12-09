@@ -497,8 +497,7 @@ export const FIXTURE_REVIEWS: Review[] = [
     source: 'dataset',
     llmInference: {
       applied: true,
-      model: 'qwen2.5:1.5b-instruct',
-      confidence: 0.89,
+      model: 'gemma-4-26b-a4b-it',
       justification:
         'Valoración positiva sobre ambientación y actuaciones con matiz leve en el ritmo.',
     },

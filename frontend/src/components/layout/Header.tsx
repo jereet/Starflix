@@ -61,7 +61,7 @@ export const Header: React.FC = () => {
         <div className="flex items-center gap-2 sm:gap-4">
           <UserMenu />
 
-          {/* Mobile hamburger button (44px minimum touch area per docs/frontend.md §14) */}
+          {/* Botón de menú móvil: área táctil mínima de 44 px (ver frontend/docs/sistema-de-diseno.md §9) */}
           <button
             type="button"
             className="md:hidden min-w-11 min-h-11 inline-flex items-center justify-center rounded text-starflix-text hover:text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-starflix-accent"

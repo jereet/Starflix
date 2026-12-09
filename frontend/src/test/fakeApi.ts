@@ -3,7 +3,6 @@ import type { AuditAnomalyType, AuditEntry, AuditSummary } from '../types/audit'
 import type { Movie, PaginatedResponse, Review } from '../types/catalog'
 import type { InteractionAcceptedResponse } from '../types/interaction'
 import { createEmptyAuditCounts } from '../constants/audit'
-import { toMovieSlug } from '../utils/slug'
 import { FIXTURE_AUDIT_ENTRIES } from './fixtures/audit'
 import { FIXTURE_MOVIES, FIXTURE_REVIEWS } from './fixtures/catalog'
 import { FIXTURE_USERS } from './fixtures/users'
@@ -75,10 +74,8 @@ function paginate<T>(items: T[], pageRaw: string | null, limitRaw: string | null
   }
 }
 
-function findMovie(idOrSlug: string): Movie | undefined {
-  return FIXTURE_MOVIES.find(
-    (movie) => movie.id === idOrSlug || toMovieSlug(movie.title) === idOrSlug.toLowerCase(),
-  )
+function findMovie(id: string): Movie | undefined {
+  return FIXTURE_MOVIES.find((movie) => movie.id === id)
 }
 
 function queryMovies(search: URLSearchParams): PaginatedResponse<Movie> {

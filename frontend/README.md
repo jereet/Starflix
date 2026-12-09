@@ -21,9 +21,9 @@ SPA del catálogo Starflix, servida por Nginx. Es la única interfaz publicada a
 
 | Ruta | Vista |
 |---|---|
-| `/` | Home con hero, recomendaciones y tiles de género |
+| `/` | Home con carrusel de 10 destacadas (mezcla por motivo), rieles “Recomendados para vos”, “Aclamadas por Starflix” y hasta tres “Porque te gustó…”, y acceso por género |
 | `/movies` | Exploración con búsqueda, filtros y paginación |
-| `/movies/:id` | Detalle, similares, “Tu reseña”, formulario y reseñas de la comunidad |
+| `/movies/:id` | Detalle por ObjectId de la película, similares, “Tu reseña”, formulario y reseñas de la comunidad |
 | `/audit` | Auditoría de curación (fuera de la navegación pública) |
 
 ## Desarrollo y tests

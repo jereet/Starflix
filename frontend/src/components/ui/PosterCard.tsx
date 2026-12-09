@@ -25,7 +25,6 @@ export const PosterCard: React.FC<PosterCardProps> = ({ movie }) => {
   return (
     <Link
       to={getMoviePath(movie)}
-      state={{ movieId: movie.id }}
       className="group flex flex-col rounded-xl focus:outline-none focus-visible:ring-2 focus-visible:ring-starflix-accent"
     >
       {/* Poster container: 2:3 aspect ratio and 12px radius */}

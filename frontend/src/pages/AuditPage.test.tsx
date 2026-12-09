@@ -62,7 +62,7 @@ describe('AuditPage', () => {
     const table = await screen.findByRole('table')
     expect(within(table).getByText('2015è')).toBeInTheDocument()
     expect(within(table).getByText('2015')).toBeInTheDocument()
-    expect(within(table).getAllByText(/qwen2\.5:1\.5b-instruct/i).length).toBeGreaterThanOrEqual(1)
+    expect(within(table).getAllByText(/gemma-4-26b-a4b-it/i).length).toBeGreaterThanOrEqual(1)
     expect(
       within(table).getByText(/falta de profundidad emocional/i),
     ).toBeInTheDocument()

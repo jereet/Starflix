@@ -20,12 +20,14 @@ import { useNotifications } from '../../context/notificationsContext'
 import { useActiveUser } from '../../context/userContext'
 import { useReportLocked } from '../../hooks/useReportLocked'
 import type { Review } from '../../types/catalog'
+import { formatReviewDate } from '../../utils/format'
 import type {
   InteractionAcceptedResponse,
   UserInteractionResponse,
 } from '../../types/interaction'
 
-const MAX_COMMENT_LENGTH = 1000
+// Tope del contrato de `POST /api/interactions`.
+const MAX_COMMENT_LENGTH = 2000
 
 const RATING_LABELS: Record<number, string> = {
   1: 'Muy mala',
@@ -38,22 +40,21 @@ const RATING_LABELS: Record<number, string> = {
 const BLOCKED_REASON =
   'La emisión de reseñas y valoraciones todavía no está habilitada. Te avisaremos arriba de la página cuando esté disponible.'
 
-function formatReviewDate(isoDate: string): string {
-  const parsed = new Date(isoDate)
-  if (Number.isNaN(parsed.getTime())) return isoDate
-  return new Intl.DateTimeFormat('es-AR', {
-    day: '2-digit',
-    month: 'short',
-    year: 'numeric',
-  }).format(parsed)
-}
-
 export interface ReviewFormProps {
   movieId: string
   movieTitle: string
 }
 
-export const ReviewForm: React.FC<ReviewFormProps> = ({ movieId, movieTitle }) => {
+/**
+ * Remonta el formulario por película y usuario activo: al cambiar de usuario se descarta
+ * lo cargado (puntaje, comentario, confirmación de envío) y se precarga la reseña del nuevo.
+ */
+export const ReviewForm: React.FC<ReviewFormProps> = (props) => {
+  const { activeUser } = useActiveUser()
+  return <ReviewFormContent key={`${props.movieId}:${activeUser?.id ?? ''}`} {...props} />
+}
+
+const ReviewFormContent: React.FC<ReviewFormProps> = ({ movieId, movieTitle }) => {
   const { activeUser, openUserMenu } = useActiveUser()
   const { isBlocked } = useNotifications()
   const queryClient = useQueryClient()

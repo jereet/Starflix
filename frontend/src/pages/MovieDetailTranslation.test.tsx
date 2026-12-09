@@ -17,12 +17,12 @@ const FULL_PLOT =
 const FIRST_REVIEW = /^Una obra maestra visual y filosófica/
 const PAGE_TWO_REVIEW = /^Técnicamente impecable/
 
-function renderDetail(initialEntry = '/movies/blade-runner') {
+function renderDetail(initialEntry = '/movies/64f000000000000000000001') {
   return render(
     <TestProviders>
       <MemoryRouter initialEntries={[initialEntry]}>
         <Routes>
-          <Route path="/movies/:slug" element={<MovieDetailPage />} />
+          <Route path="/movies/:id" element={<MovieDetailPage />} />
         </Routes>
       </MemoryRouter>
     </TestProviders>,

@@ -10,7 +10,7 @@ import * as catalogApi from '../api/catalog'
 import { FakeEventSource, getFakeApi } from '../test/fakeApi'
 import { TestProviders } from '../test/TestProviders'
 import type { Review } from '../types/catalog'
-import { toMovieSlug } from '../utils/slug'
+import { FIXTURE_MOVIES } from '../test/fixtures/catalog'
 
 const LocationDisplay = () => {
   const location = useLocation()
@@ -39,7 +39,7 @@ function renderHomePage() {
             }
           />
           <Route path="/movies" element={<LocationDisplay />} />
-          <Route path="/movies/:slug" element={<LocationDisplay />} />
+          <Route path="/movies/:id" element={<LocationDisplay />} />
         </Routes>
       </MemoryRouter>
     </TestProviders>,
@@ -134,13 +134,14 @@ describe('HomePage sin usuario activo', () => {
     expect(getFakeApi().requestsTo('/api/movies')).toHaveLength(0)
 
     const title = currentHeroTitle()
+    const heroMovieId = FIXTURE_MOVIES.find((movie) => movie.title === title)?.id
     expect(screen.getByRole('link', { name: /ver ficha/i })).toHaveAttribute(
       'href',
-      `/movies/${toMovieSlug(title)}`,
+      `/movies/${heroMovieId}`,
     )
     expect(screen.getByRole('link', { name: /ver reseñas/i })).toHaveAttribute(
       'href',
-      `/movies/${toMovieSlug(title)}#reviews`,
+      `/movies/${heroMovieId}#reviews`,
     )
 
     const moodSection = screen.getByRole('region', { name: /según tu estado de ánimo/i })
@@ -218,6 +219,34 @@ describe('HomePage sin usuario activo', () => {
       await vi.advanceTimersByTimeAsync(15_000)
     })
     expect(screen.getByRole('group', { name: /^3 de 10:/ })).toBeInTheDocument()
+  })
+
+  it('no avanza solo con prefers-reduced-motion', async () => {
+    vi.stubGlobal(
+      'matchMedia',
+      vi.fn((query: string) => ({
+        matches: query.includes('prefers-reduced-motion'),
+        media: query,
+        addEventListener: vi.fn(),
+        removeEventListener: vi.fn(),
+      })),
+    )
+    vi.useFakeTimers()
+    try {
+      renderHomePage()
+
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(0)
+      })
+      expect(screen.getByRole('group', { name: /^1 de 10:/ })).toBeInTheDocument()
+
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(45_000)
+      })
+      expect(screen.getByRole('group', { name: /^1 de 10:/ })).toBeInTheDocument()
+    } finally {
+      vi.unstubAllGlobals()
+    }
   })
 
   it('no muestra avisos cuando todo responde 200 en la carga inicial', async () => {

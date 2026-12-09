@@ -1,15 +1,13 @@
 import type { Movie } from '../types/catalog'
 
-export function toMovieSlug(title: string): string {
-  return title
-    .normalize('NFD')
-    .replace(/[\u0300-\u036f]/g, '')
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, '-')
-    .replace(/^-+|-+$/g, '')
+const OBJECT_ID_REGEX = /^[a-f0-9]{24}$/i
+
+/** Indica si el valor tiene formato de ObjectId de MongoDB (24 caracteres hexadecimales). */
+export function isMovieId(value: string): boolean {
+  return OBJECT_ID_REGEX.test(value)
 }
 
-export function getMoviePath(movie: Pick<Movie, 'id' | 'title'>): string {
-  const slug = toMovieSlug(movie.title)
-  return `/movies/${encodeURIComponent(slug || movie.id)}`
+/** Ruta de la ficha de una película: `/movies/<id>`. */
+export function getMoviePath(movie: Pick<Movie, 'id'>): string {
+  return `/movies/${encodeURIComponent(movie.id)}`
 }

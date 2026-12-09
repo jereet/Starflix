@@ -13,8 +13,7 @@ export const FIXTURE_AUDIT_ENTRIES: AuditEntry[] = [
     after: 3,
     reason: 'Calificación faltante inferida semánticamente a partir del comentario.',
     llm: {
-      model: 'qwen2.5:1.5b-instruct',
-      confidence: 0.86,
+      model: 'gemma-4-26b-a4b-it',
       sourceComment:
         'Competently made, yet somewhat forgettable. Visually appealing, but the emotional core is lacking depth.',
       justification:
@@ -35,8 +34,7 @@ export const FIXTURE_AUDIT_ENTRIES: AuditEntry[] = [
     after: 4,
     reason: 'Calificación faltante inferida semánticamente a partir del comentario.',
     llm: {
-      model: 'qwen2.5:1.5b-instruct',
-      confidence: 0.91,
+      model: 'gemma-4-26b-a4b-it',
       sourceComment:
         'Muy sólida en construcción de mundo y actuaciones, aunque exige paciencia en la primera mitad.',
       justification:

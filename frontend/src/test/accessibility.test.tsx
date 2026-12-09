@@ -21,7 +21,7 @@ function renderFullApp(initialEntry: string) {
           <Route path="/" element={<AppShell />}>
             <Route index element={<HomePage />} />
             <Route path="movies" element={<MoviesPage />} />
-            <Route path="movies/:slug" element={<MovieDetailPage />} />
+            <Route path="movies/:id" element={<MovieDetailPage />} />
             <Route path="audit" element={<AuditPage />} />
           </Route>
         </Routes>
@@ -57,7 +57,7 @@ afterEach(() => {
   window.localStorage.clear()
 })
 
-describe('WCAG / axe-core Accessibility Audit (T69)', () => {
+describe('WCAG / axe-core Accessibility Audit', () => {
   it('has zero axe violations on / (HomePage with Header, HeroCarousel, MovieRail, GenreTiles, Footer)', async () => {
     window.localStorage.setItem(
       ACTIVE_USER_STORAGE_KEY,
@@ -98,13 +98,13 @@ describe('WCAG / axe-core Accessibility Audit (T69)', () => {
     await runAxeAudit(container)
   })
 
-  it('has zero axe violations on /movies/blade-runner (MovieDetailPage with active ReviewForm and Similar rail)', async () => {
+  it('has zero axe violations on the movie detail (MovieDetailPage with active ReviewForm and Similar rail)', async () => {
     window.localStorage.setItem(
       ACTIVE_USER_STORAGE_KEY,
       JSON.stringify({ id: 'usr_0001', displayName: 'Alice Smith' }),
     )
 
-    const { container } = renderFullApp('/movies/blade-runner')
+    const { container } = renderFullApp('/movies/64f000000000000000000001')
 
     expect(await screen.findByRole('heading', { level: 1, name: 'Blade Runner' })).toBeInTheDocument()
     expect(
@@ -117,9 +117,9 @@ describe('WCAG / axe-core Accessibility Audit (T69)', () => {
     await runAxeAudit(container)
   })
 
-  it('has zero axe violations on /movies/blade-runner with translated content and the language dropdown open', async () => {
+  it('has zero axe violations on the movie detail with translated content and the language dropdown open', async () => {
     const user = userEvent.setup()
-    const { container } = renderFullApp('/movies/blade-runner')
+    const { container } = renderFullApp('/movies/64f000000000000000000001')
 
     expect(await screen.findByRole('heading', { level: 1, name: 'Blade Runner' })).toBeInTheDocument()
     await user.click(screen.getByRole('button', { name: /^idioma/i }))
@@ -140,7 +140,7 @@ describe('WCAG / axe-core Accessibility Audit (T69)', () => {
       code: 'LLM_UNAVAILABLE',
       message: 'No disponible.',
     }
-    const { container } = renderFullApp('/movies/blade-runner')
+    const { container } = renderFullApp('/movies/64f000000000000000000001')
 
     expect(await screen.findByRole('heading', { level: 1, name: 'Blade Runner' })).toBeInTheDocument()
     await user.click(screen.getByRole('button', { name: /^idioma/i }))
@@ -223,7 +223,7 @@ describe('WCAG / axe-core Accessibility Audit (T69)', () => {
     getFakeApi().locked.recommendations = true
     getFakeApi().locked.interactions = true
 
-    const { container } = renderFullApp('/movies/blade-runner')
+    const { container } = renderFullApp('/movies/64f000000000000000000001')
 
     expect(
       await screen.findByText(FEATURE_NOTICE_TEXTS.recommendations.waiting),

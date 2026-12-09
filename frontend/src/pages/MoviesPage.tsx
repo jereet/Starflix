@@ -12,14 +12,10 @@ import { Pagination } from '../components/ui/Pagination'
 import { PosterCard } from '../components/ui/PosterCard'
 import { SearchField } from '../components/ui/SearchField'
 import { MoviesGridSkeleton } from '../components/ui/Skeleton'
+import { parsePageParam } from '../utils/format'
+import { prefersReducedMotion } from '../utils/motion'
 
 const SEARCH_DEBOUNCE_MS = 250
-
-function parsePageParam(raw: string | null): number {
-  if (!raw) return 1
-  const parsed = Number.parseInt(raw, 10)
-  return Number.isFinite(parsed) && parsed >= 1 ? parsed : 1
-}
 
 function parseGenresParam(raw: string | null): string[] {
   if (!raw) return []
@@ -175,10 +171,7 @@ export const MoviesPage: React.FC = () => {
     })
 
     if (typeof window !== 'undefined' && typeof window.scrollTo === 'function') {
-      const prefersReducedMotion =
-        typeof window.matchMedia === 'function' &&
-        window.matchMedia('(prefers-reduced-motion: reduce)').matches
-      window.scrollTo({ top: 0, behavior: prefersReducedMotion ? 'auto' : 'smooth' })
+      window.scrollTo({ top: 0, behavior: prefersReducedMotion() ? 'auto' : 'smooth' })
     }
   }
 

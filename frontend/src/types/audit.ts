@@ -17,7 +17,6 @@ export type AuditAnomalyType =
 export interface AuditLlmDetails {
   model: string
   justification: string
-  confidence: number | null
   sourceComment?: string | null
 }
 

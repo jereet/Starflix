@@ -3,7 +3,6 @@ import type React from 'react'
 export interface ChipProps {
   label: string
   active?: boolean
-  disabled?: boolean
   onClick?: () => void
   className?: string
 }
@@ -11,7 +10,6 @@ export interface ChipProps {
 export const Chip: React.FC<ChipProps> = ({
   label,
   active = false,
-  disabled = false,
   onClick,
   className = '',
 }) => {
@@ -19,12 +17,8 @@ export const Chip: React.FC<ChipProps> = ({
     <button
       type="button"
       onClick={onClick}
-      disabled={disabled}
       aria-pressed={active}
-      aria-disabled={disabled || undefined}
-      className={`group inline-flex items-center min-h-11 py-1 focus:outline-none ${
-        disabled ? 'opacity-50 cursor-not-allowed' : 'cursor-pointer'
-      } ${className}`}
+      className={`group inline-flex items-center min-h-11 py-1 focus:outline-none cursor-pointer ${className}`}
     >
       <span
         className={`h-9 px-4 rounded-full inline-flex items-center text-xs font-semibold tracking-wide border transition-all motion-reduce:transition-none group-focus-visible:ring-2 group-focus-visible:ring-starflix-accent ${

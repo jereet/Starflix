@@ -5,7 +5,7 @@ import { MemoryRouter } from 'react-router-dom'
 import { ReviewForm } from './ReviewForm'
 import { Header } from '../layout/Header'
 import { TopNotices } from '../layout/TopNotices'
-import { ACTIVE_USER_STORAGE_KEY } from '../../context/userContext'
+import { ACTIVE_USER_STORAGE_KEY, useActiveUser } from '../../context/userContext'
 import { FEATURE_NOTICE_TEXTS } from '../../context/notificationsContext'
 import { getFakeApi } from '../../test/fakeApi'
 import { TestProviders } from '../../test/TestProviders'
@@ -28,6 +28,15 @@ function renderReviewForm(props?: { movieId?: string; movieTitle?: string; withH
         />
       </MemoryRouter>
     </TestProviders>,
+  )
+}
+
+function SwitchUserButton({ id, displayName }: { id: string; displayName: string }) {
+  const { setActiveUser } = useActiveUser()
+  return (
+    <button type="button" onClick={() => setActiveUser({ id, displayName })}>
+      Cambiar a {displayName}
+    </button>
   )
 }
 
@@ -188,5 +197,39 @@ describe('ReviewForm', () => {
     ).toBeInTheDocument()
     expect(screen.queryByText(FEATURE_NOTICE_TEXTS.interactions.waiting)).not.toBeInTheDocument()
     expect(screen.getByRole('button', { name: /enviar reseña/i })).toBeDisabled()
+  })
+
+  it('discards the previous user\'s draft and confirmation and prefills the new user\'s review when switching users', async () => {
+    const user = userEvent.setup()
+    seedActiveUser('usr_0005', 'Elena Paz')
+
+    render(
+      <TestProviders>
+        <MemoryRouter>
+          <SwitchUserButton id="usr_0001" displayName="Alice Smith" />
+          <ReviewForm movieId={RATED_MOVIE_ID} movieTitle="Blade Runner" />
+        </MemoryRouter>
+      </TestProviders>,
+    )
+
+    await waitFor(() => {
+      expect(getFakeApi().requestsTo('/api/interactions', 'GET')).toHaveLength(1)
+    })
+    await user.click(screen.getByRole('radio', { name: /2 estrellas/i }))
+    await user.type(screen.getByLabelText(/comentario \(opcional\)/i), 'Borrador de Elena')
+    await user.click(screen.getByRole('button', { name: /enviar reseña/i }))
+    expect(await screen.findByText('¡Listo! Tu reseña se envió correctamente.')).toBeInTheDocument()
+
+    await user.click(screen.getByRole('button', { name: /cambiar a alice smith/i }))
+
+    expect(screen.queryByText('¡Listo! Tu reseña se envió correctamente.')).not.toBeInTheDocument()
+    await waitFor(() => {
+      expect(screen.getByRole('radio', { name: /5 estrellas/i })).toHaveAttribute(
+        'aria-checked',
+        'true',
+      )
+    })
+    const textarea = screen.getByLabelText(/comentario \(opcional\)/i) as HTMLTextAreaElement
+    expect(textarea.value).toMatch(/una obra maestra visual y filosófica/i)
   })
 })

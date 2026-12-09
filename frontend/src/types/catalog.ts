@@ -51,7 +51,6 @@ export interface GenreOption {
 export interface ReviewLlmInference {
   applied: boolean
   model?: string | null
-  confidence?: number | null
   justification?: string | null
 }
 

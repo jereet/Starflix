@@ -8,10 +8,10 @@ Especificación visual, de rutas, componentes y accesibilidad de la SPA de Starf
 
 | Ruta | Propósito |
 |---|---|
-| `/` | Home con hero destacado, riel de recomendaciones personalizadas y acceso por género. |
+| `/` | Home con carrusel de 10 destacadas (mezcla por motivo), rieles “Recomendados para vos”, “Aclamadas por Starflix” y hasta tres “Porque te gustó…” con usuario activo, y acceso por género. |
 | `/movies` | Exploración completa con búsqueda, filtros por género y paginación (estado reflejado en URL). |
-| `/movies/:id` | Ficha de detalle, sinopsis, reparto, director, reseñas paginadas, formulario de valoración/reseña y películas similares. |
-| `/audit` | Panel de auditoría de curación (fuera de la navegación pública): métricas macro, filtros por tipo y tabla de antes/después con justificación del LLM. |
+| `/movies/:id` | Ficha de detalle por ObjectId de la película (sirve igual por enlace directo o recarga), sinopsis, reparto, director, reseñas paginadas, formulario de valoración/reseña y películas similares. Un id con formato inválido muestra “Película no encontrada” sin consultar la API. |
+| `/audit` | Panel de auditoría de curación (fuera de la navegación pública): métricas macro con desglose por acción (corregidas, inferidas, en cuarentena, eliminadas), filtros por tipo y tabla de antes/después con justificación del LLM. |
 
 - La identidad activa del usuario (`usr_0001`–`usr_2000`) se persiste en `localStorage`.
 - No se incorporan series, favoritos ni reproducción de video: la navegación principal queda en **Inicio** y **Películas**, y el CTA principal del hero es **Ver ficha** (secundario: **Ver reseñas**).
@@ -60,30 +60,30 @@ La paleta base consta de cuatro colores. No se agregan colores de marca; superfi
 
 ## 5. Componentes base
 
-- `Button`: primario (`#732EE1` / `#D8D8D8`), secundario (`#D8D8D8` / `#1E1E1E`) y fantasma; altura `48px`, radio `6px`, foco visible `2px` en `#732EE1`.
+- `Button` (receta de clases, sin componente propio): primario (`#732EE1` / `#D8D8D8`), secundario (`#D8D8D8` / `#1E1E1E`) y fantasma; altura `48px`, radio `6px`, foco visible `2px` en `#732EE1`.
 - `Chip`: pill de `36px`, borde `#656565`, activo `#732EE1` (filtros de género).
 - `Select`: desplegable de selección única con el patrón visual del `UserMenu` (pill de `36px` en área táctil de `44px`, panel con opciones de `44px`) y patrón listbox de WAI-ARIA; se usa como selector de idioma de la ficha.
 - `Toast`: notificaciones transitorias abajo a la derecha (abajo centradas en mobile), con cierre manual y auto-cierre de 6 s.
-- `Badge`: `NEW`, clasificación por edad, calidad y rating solo cuando el dato exista (no se inventan).
+- Badges (receta de clases, sin componente propio): clasificación por edad y rating solo cuando el dato exista (no se inventan `NEW`, `4K` ni `HDR`).
 - `PosterCard`: imagen con scrim inferior, título superpuesto en mayúsculas y metadatos debajo (`año • género`).
-- `SectionHeader`: título, subtítulo opcional y enlace “Ver todo →”.
-- `Carousel`: controles anterior/siguiente, indicador numérico y barras; navegación por teclado; sin autoplay por defecto (si se activa: 8 s, pausa al interactuar y desactivado con `prefers-reduced-motion`).
+- Encabezado de sección (receta de clases, sin componente propio): título, subtítulo opcional y acción a la derecha.
+- `Carousel` (`HeroCarousel`): controles anterior/siguiente, barras indicadoras seleccionables (`aria-current` en la activa), flechas del teclado y avance automático cada 15 s; con `prefers-reduced-motion` no avanza solo (queda en navegación manual).
 - `UserMenu`: pill con avatar, identificador activo y chevron con selector buscable.
-- Otros: `SearchField`, `TopNotices` (banner sticky de avisos), `Skeleton`, `EmptyState`, `ErrorState`, `ReviewForm`, `TranslationNotice`, `Footer`.
+- Otros: `MovieRail`, `GenreTile`, `InfoCard`, `Pagination`, `SearchField`, `TopNotices` (banner sticky de avisos), `Skeleton`, `EmptyState`, `ErrorState`, `ReviewForm`, `TranslationNotice`, `Footer`.
 
 ---
 
 ## 6. Composición de pantallas y estados
 
 - **Home `/`:** header, carrusel principal (hero), rieles de recomendaciones solo con usuario activo, sección “Según tu estado de ánimo” con 4 tiles de género hacia `/movies?genre=...` y footer.
-  - **Carrusel principal:** siempre 10 películas, con backdrop, etiqueta del motivo del slide, título display, metadatos disponibles, sinopsis 2–3 líneas y CTAs “Ver ficha” / “Ver reseñas”. Controles anterior/siguiente, indicadores en barra (botones con `aria-current`), flechas del teclado y avance automático cada 15 s; sin indicador numérico de posición (cada slide se anuncia como “N de 10: Título”). Mientras carga se muestra un skeleton del mismo alto.
+  - **Carrusel principal:** siempre 10 películas, con backdrop, etiqueta del motivo del slide, título display, metadatos disponibles, sinopsis 2–3 líneas y CTAs “Ver ficha” / “Ver reseñas”. Controles anterior/siguiente, indicadores en barra (botones con `aria-current`), flechas del teclado y avance automático cada 15 s (sin avance automático con `prefers-reduced-motion`); sin indicador numérico de posición (cada slide se anuncia como “N de 10: Título”). Mientras carga se muestra un skeleton del mismo alto.
   - **Sin usuario activo:** el carrusel se arma con populares en orden aleatorio: se piden 30 (`GET /api/recommendations?limit=30`) y se eligen 10 al azar con una semilla fija por carga de página (el orden no cambia con re-renders ni refetch). Etiqueta “Aclamada por Starflix”. No se muestran rieles de recomendaciones.
   - **Con usuario activo:** el carrusel mezcla tres motivos sin duplicados: 4 “Recomendada para vos” (personalizadas, `GET /api/recommendations?userId`), 3 “Porque te gustó <Título>” (similares a películas que el usuario calificó con 4–5★, repartidas entre ellas) y 3 “Aclamada por Starflix” (populares al azar). Si una fuente no alcanza se completa con las otras en ese orden de prioridad, y los slides se intercalan (personalizada, porque te gustó, aclamada…). El carrusel se muestra cuando todas las fuentes respondieron, para no reordenarse.
   - **Rieles con usuario activo**, en este orden: “Recomendados para vos” (`GET /api/recommendations?userId`), “Aclamadas por Starflix” (populares) y hasta tres “Porque te gustó <Título>” (`GET /api/movies/{id}/similar`), uno por película con reseña positiva del usuario (`rating >= 4`, 5★ primero y luego las más recientes, sin repetir; `GET /api/users/{userId}/reviews?minRating=4`). Sin reseñas positivas no se muestran. Cada riel se oculta si viene vacío.
   - **Recomendaciones en `423` (arranque en frío):** el carrusel nunca queda vacío: usa 10 películas del catálogo al azar (`GET /api/movies`: primera página para conocer el total y luego una página aleatoria, prefiriendo títulos con póster) con la etiqueta neutra “TU PRÓXIMA OBSESIÓN”. Los rieles de recomendaciones se ocultan y se activa el aviso (ver §7). Si el catálogo de respaldo falla, el hero muestra error con reintento; si viene vacío, una bienvenida con acceso al catálogo.
 - **Exploración `/movies`:** título “Encontrá tu próxima favorita”, subtítulo, chips de género, grilla responsive y paginación accesible.
 - **Detalle `/movies/:id`:** backdrop con scrim, poster, metadatos, sinopsis corta y extendida, reparto y director; CTAs “Escribir reseña” y “Ver similares”; riel de similares, tarjeta “Tu reseña” (si el usuario activo ya votó), formulario de valoración/reseña y listado paginado de reseñas de la comunidad.
-- **Auditoría `/audit`:** tarjetas de métricas con números en acento, filtros por tipo y tabla antes/después + justificación LLM (tarjetas apiladas en mobile). El estado de la curación sale de `curationStatus` en `GET /api/audit/summary`; mientras sea `pending` o `running` la vista se refresca periódicamente y muestra métricas parciales.
+- **Auditoría `/audit`:** tarjetas de métricas con números en acento y, cuando un tipo mezcla acciones, desglose por acción (corregidas, inferidas, en cuarentena, eliminadas); filtros por tipo y tabla antes/después + justificación LLM (tarjetas apiladas en mobile). El estado de la curación sale de `curationStatus` en `GET /api/audit/summary`; mientras sea `pending` o `running` la vista se refresca periódicamente y muestra métricas parciales.
 - **Traducción con IA (ficha):** desplegable de idioma junto al título “Sinopsis” que traduce la sinopsis y las reseñas visibles (ver §8).
 - **Estados:** skeletons, estados vacíos con acción, errores con reintento, placeholders para imágenes faltantes y avisos superiores con `aria-live` (ver §7).
 
@@ -180,8 +180,8 @@ Ante cualquier error del pedido se muestra **un único toast** (aunque fallen si
 - Landmarks semánticos, enlace “Saltar al contenido”, foco visible en `#732EE1` y navegación completa por teclado.
 - Objetivos táctiles `≥44px`; sin desborde horizontal desde `320px`.
 - `alt` descriptivo en posters/backdrops y `aria-label` en controles de icono y carrusel.
-- Contraste mínimo WCAG AA para texto informativo y respeto de `prefers-reduced-motion`.
-- Posters con `loading="lazy"`, `decoding="async"` y dimensiones explícitas; ante error o ausencia se muestra placeholder con el título sobre `#656565` (sin icono de imagen rota).
+- Contraste mínimo WCAG AA para texto informativo y respeto de `prefers-reduced-motion` (sin avance automático del carrusel ni transiciones largas).
+- Posters con `loading="lazy"`, `decoding="async"` y dimensiones explícitas; ante error o ausencia se muestra un placeholder sobre `starflix-surface` con el icono `Film` y el título (sin icono de imagen rota).
 - Iconos con `lucide-react` y tipografía empaquetada sin dependencias de CDN en tiempo de ejecución.
 - Revisión visual objetivo en `1440×900`, `1024×768` y `390×844`, y auditoría de accesibilidad (`axe`) sin violaciones críticas en `/`, `/movies`, `/movies/:id` y `/audit`.
 

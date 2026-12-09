@@ -22,6 +22,7 @@ Documento de referencia para construir y revisar pantallas de Starflix sin inven
 | `frontend/src/context/ToastProvider.tsx` | Estado de los toasts y hook `useToast` (`context/toastContext.ts`). |
 | `frontend/src/components/home/HeroCarousel.tsx` | Carrusel principal de la home (10 slides con etiqueta de motivo: recomendaciones, populares o catálogo como respaldo). |
 | `frontend/src/pages/*.tsx` | Composiciones de home, exploración, detalle, auditoría y 404. |
+| `frontend/src/utils/*.ts` | Helpers compartidos: `getMoviePath`/`isMovieId` (`slug.ts`), `formatReviewDate`/`parsePageParam` (`format.ts`) y `prefersReducedMotion` (`motion.ts`). |
 | `docs/arquitectura/frontend.md` | Arquitectura visual de alto nivel (rutas, tokens, tipografía, layout, componentes y accesibilidad). |
 
 > Si se cambia un token, se actualiza `index.css` **y** este documento en el mismo cambio. Las recetas de clases de este documento son copiables tal cual.
@@ -238,9 +239,9 @@ Objetivos de revisión: **1440×900**, **1024×768** y **390×844**. Soporte mí
 
 ## 7. Componentes base
 
-> Las recetas de esta sección están implementadas como componentes en `frontend/src/components/` (ver §2), salvo `Button` y `SectionHeader`, que siguen como recetas de clases dentro de los componentes y páginas. Cualquier cambio de medidas o estados se hace en el componente **y** en esta sección.
+> Las recetas de esta sección están implementadas como componentes en `frontend/src/components/` (ver §2), salvo `Button`, `SectionHeader` y `Badge`, que son recetas de clases aplicadas dentro de los componentes y páginas (no existen como componentes). Cualquier cambio de medidas o estados se hace en el componente **y** en esta sección.
 
-### 7.1 Button
+### 7.1 Button (receta de clases)
 
 **Primario**
 
@@ -321,7 +322,7 @@ Reglas: un solo primario por bloque de acciones; el secundario no compite en col
 - Hover: borde acento; la imagen puede escalar a 1.05 en 300 ms.
 - Si falta la imagen: placeholder con `bg-starflix-surface`, icono `Film` en `#656565` y el título. Nunca icono de imagen rota.
 
-### 7.5 SectionHeader
+### 7.5 SectionHeader (receta de clases)
 
 ```tsx
 <div className="mb-8">
@@ -385,9 +386,9 @@ Con enlace “Ver todo →” a la derecha, el enlace es fantasma y se alinea al
 - Sinopsis: `.font-body text-sm md:text-base text-starflix-text/80 line-clamp-3`.
 - CTAs: primario “Ver ficha” y secundario “Explorar catálogo” (o “Ver reseñas” según el contexto).
 
-### 7.12 Badge
+### 7.12 Badge (receta de clases)
 
-- Solo cuando el dato existe: `NEW`, clasificación por edad, calidad o rating.
+- Solo cuando el dato existe: clasificación por edad (`rated`) o rating. Se aplica con clases en el hero, la ficha y `PosterCard`; no hay componente propio.
 - Contorno o fondo de acento según el caso; altura y radio de chip.
 - Prohibido inventar `NEW`, `4K`, `HDR` o clasificaciones si el dataset no los provee.
 
@@ -396,7 +397,7 @@ Con enlace “Ver todo →” a la derecha, el enlace es fantasma y se alinea al
 - Carrusel principal de la home con 10 slides (`slides: HeroSlide[]`, ver `utils/homeCarousel.ts`); la composición por usuario y el fallback de catálogo están en [frontend.md](../../docs/arquitectura/frontend.md) §6.
 - Controles anterior/siguiente de 44 px y barras seleccionables (`aria-current` en la activa); sin indicador numérico visible. Cada slide es un `group` con `aria-roledescription="slide"` y nombre “N de 10: Título”.
 - Navegación por teclado con flechas izquierda/derecha.
-- Avance automático cada 15 s; las barras muestran el progreso del intervalo y las transiciones se reducen con `prefers-reduced-motion`.
+- Avance automático cada 15 s; las barras muestran el progreso del intervalo. Con `prefers-reduced-motion` no hay avance automático (la barra activa queda llena, sin animación) ni transiciones de slide; la navegación es solo manual.
 - Eyebrow con el motivo del slide (“Recomendada para vos”, “Porque te gustó <Título>”, “Aclamada por Starflix”) o el neutro “TU PRÓXIMA OBSESIÓN” para el respaldo de catálogo.
 - Estados: skeleton mientras carga, bienvenida de marca si no hay películas y error con “Reintentar”.
 - Controles en acento; el resto en tokens.
@@ -457,7 +458,7 @@ Desplegable de selección única extraído del patrón visual de `UserMenu` (§7
 | Error | Mensaje claro + “Reintentar”. | No exponer stack traces; mantener navegación. |
 | Missing image | Placeholder `bg-starflix-surface` + icono `Film` + título. | `alt` descriptivo; sin icono de imagen rota. |
 | Funcionalidad bloqueada (`423`) | Aviso superior con `aria-live="polite"`; la sección se oculta (rieles) o se deshabilita (reseña). | Solo aviso: la sección no se habilita sola; al estar disponible se pide recargar la página. |
-| Reduced motion | Sin autoplay, sin escalas ni transiciones largas. | Respetar `prefers-reduced-motion`. |
+| Reduced motion | Sin avance automático del carrusel, sin escalas ni transiciones largas. | Respetar `prefers-reduced-motion`. |
 
 ## 9. Accesibilidad
 
@@ -468,7 +469,7 @@ Desplegable de selección única extraído del patrón visual de `UserMenu` (§7
 - `alt` descriptivo en posters y backdrops; `aria-label` en iconos y controles de carrusel.
 - `aria-live` para los avisos superiores y las confirmaciones asincrónicas.
 - Sin desborde horizontal desde 320 px.
-- `prefers-reduced-motion` para carruseles, hover y transiciones.
+- `prefers-reduced-motion`: el carrusel no avanza solo y se omiten escalas en hover y transiciones largas.
 
 ## 10. Assets e imágenes
 
@@ -584,7 +585,7 @@ export function NuevaPagina() {
 
 ## 14. Pendientes conocidos
 
-- `Button` y `SectionHeader` no tienen componente propio: se aplican como recetas de clases (§7.1 y §7.5). Extraerlos cuando haga falta cambiar su receta en más de un lugar.
+- `Button`, `SectionHeader` y `Badge` no tienen componente propio: se aplican como recetas de clases (§7.1, §7.5 y §7.12). Extraerlos cuando haga falta cambiar su receta en más de un lugar.
 
 ---
 

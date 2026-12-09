@@ -1,4 +1,4 @@
-import { apiFetch, ApiRequestError } from './client'
+import { apiFetch } from './client'
 import type {
   Movie,
   MovieReviewsQueryParams,
@@ -6,12 +6,9 @@ import type {
   PaginatedResponse,
   Review,
 } from '../types/catalog'
-import { toMovieSlug } from '../utils/slug'
 
 export const DEFAULT_MOVIES_PAGE_SIZE = 48
 export const DEFAULT_REVIEWS_PAGE_SIZE = 5
-
-const OBJECT_ID_REGEX = /^[a-f0-9]{24}$/i
 
 export async function fetchMovies(
   params: MoviesQueryParams = {},
@@ -33,30 +30,8 @@ export async function fetchMovies(
   return apiFetch<PaginatedResponse<Movie>>(`/movies?${searchParams.toString()}`, { signal })
 }
 
-export async function fetchMovieById(
-  slugOrId: string,
-  signal?: AbortSignal,
-  preferredId?: string,
-): Promise<Movie> {
-  if (preferredId) {
-    return apiFetch<Movie>(`/movies/${encodeURIComponent(preferredId)}`, { signal })
-  }
-
-  if (OBJECT_ID_REGEX.test(slugOrId)) {
-    return apiFetch<Movie>(`/movies/${encodeURIComponent(slugOrId)}`, { signal })
-  }
-
-  // Direct navigation by slug (e.g. /movies/blade-runner): resolve via catalog search
-  const normalizedSlug = toMovieSlug(slugOrId)
-  const searchQuery = normalizedSlug.replace(/-/g, ' ')
-  const results = await fetchMovies({ q: searchQuery, page: 1, limit: 20 }, signal)
-  const match = results.items.find((item) => toMovieSlug(item.title) === normalizedSlug)
-
-  if (!match) {
-    throw new ApiRequestError(404, 'MOVIE_NOT_FOUND', 'La película solicitada no existe.')
-  }
-
-  return apiFetch<Movie>(`/movies/${encodeURIComponent(match.id)}`, { signal })
+export async function fetchMovieById(id: string, signal?: AbortSignal): Promise<Movie> {
+  return apiFetch<Movie>(`/movies/${encodeURIComponent(id)}`, { signal })
 }
 
 export async function fetchMovieReviews(

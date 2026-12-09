@@ -42,12 +42,9 @@ import { EmptyState } from '../components/ui/EmptyState'
 import { ErrorState } from '../components/ui/ErrorState'
 import { InfoCard, type InfoCardRow } from '../components/ui/InfoCard'
 import { MovieDetailSkeleton } from '../components/ui/Skeleton'
-
-function parseReviewsPage(raw: string | null): number {
-  if (!raw) return 1
-  const parsed = Number.parseInt(raw, 10)
-  return Number.isFinite(parsed) && parsed >= 1 ? parsed : 1
-}
+import { parsePageParam } from '../utils/format'
+import { prefersReducedMotion } from '../utils/motion'
+import { isMovieId } from '../utils/slug'
 
 function formatReleaseDate(isoDate: string): string {
   const parsed = new Date(isoDate)
@@ -63,12 +60,9 @@ function formatNumber(value: number): string {
   return new Intl.NumberFormat('es-AR').format(value)
 }
 
-interface MovieDetailLocationState {
-  movieId?: string
-}
-
 export const MovieDetailPage: React.FC = () => {
-  const { slug = '' } = useParams<{ slug: string }>()
+  const { id = '' } = useParams<{ id: string }>()
+  const hasValidId = isMovieId(id)
   const location = useLocation()
   const navigate = useNavigate()
   const [searchParams, setSearchParams] = useSearchParams()
@@ -80,33 +74,28 @@ export const MovieDetailPage: React.FC = () => {
     useState<TranslationSelection>(ORIGINAL_SELECTION)
   const recommendationsBlocked = isBlocked('recommendations')
 
-  const stateMovieId = (location.state as MovieDetailLocationState | null)?.movieId
-  const reviewsPage = parseReviewsPage(searchParams.get('reviewsPage'))
+  const reviewsPage = parsePageParam(searchParams.get('reviewsPage'))
 
+  // Un id con formato inválido no llega al backend: se muestra directamente "Película no encontrada".
   const movieQuery = useQuery({
-    queryKey: ['movie', slug, stateMovieId ?? null],
-    queryFn: ({ signal }) => fetchMovieById(slug, signal, stateMovieId),
-    enabled: Boolean(slug),
+    queryKey: ['movie', id],
+    queryFn: ({ signal }) => fetchMovieById(id, signal),
+    enabled: hasValidId,
   })
 
   const movie = movieQuery.data
   const movieId = movie?.id ?? ''
 
-  // Scroll directly to hash section (e.g. #reviews) once the movie detail renders, or to top on fresh navigation
+  // Al cargar la ficha: desplaza hasta la sección del hash (p. ej. #reviews) o vuelve arriba.
   useEffect(() => {
     if (!movieId) return
-
-    const prefersReducedMotion =
-      typeof window !== 'undefined' &&
-      typeof window.matchMedia === 'function' &&
-      window.matchMedia('(prefers-reduced-motion: reduce)').matches
 
     if (location.hash) {
       const targetId = location.hash.slice(1)
       const targetElement = document.getElementById(targetId)
       if (targetElement && typeof targetElement.scrollIntoView === 'function') {
         targetElement.scrollIntoView({
-          behavior: prefersReducedMotion ? 'auto' : 'smooth',
+          behavior: prefersReducedMotion() ? 'auto' : 'smooth',
           block: 'start',
         })
       }
@@ -230,12 +219,12 @@ export const MovieDetailPage: React.FC = () => {
     })
   }
 
-  if (movieQuery.isPending) {
+  if (hasValidId && movieQuery.isPending) {
     return <MovieDetailSkeleton />
   }
 
   const isNotFound =
-    !slug ||
+    !hasValidId ||
     (movieQuery.isError &&
       movieQuery.error instanceof ApiRequestError &&
       movieQuery.error.status === 404)
@@ -403,7 +392,6 @@ export const MovieDetailPage: React.FC = () => {
                 </div>
               )}
 
-              {/* Action buttons per D11.6 */}
               <div className="flex flex-wrap items-center gap-4 pt-2">
                 <a
                   href="#reviews"

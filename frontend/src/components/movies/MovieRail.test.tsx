@@ -4,7 +4,6 @@ import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router-dom'
 import { MovieRail } from './MovieRail'
 import { FIXTURE_MOVIES } from '../../test/fixtures/catalog'
-import { ApiRequestError } from '../../api/client'
 
 const sampleMovies = FIXTURE_MOVIES.slice(0, 4)
 
@@ -55,39 +54,6 @@ describe('MovieRail', () => {
     )
 
     expect(screen.queryByRole('heading', { name: /recomendadas para vos/i })).not.toBeInTheDocument()
-  })
-
-  it('renders disabled notice when disabled prop or 423/503 error is active', () => {
-    const { rerender } = render(
-      <MemoryRouter>
-        <MovieRail
-          title="Recomendadas para vos"
-          movies={sampleMovies}
-          isPending={false}
-          isError={false}
-          disabled
-          disabledReason="Motor indexando el catálogo."
-        />
-      </MemoryRouter>,
-    )
-
-    expect(screen.getByText(/recomendaciones temporalmente deshabilitadas/i)).toBeInTheDocument()
-    expect(screen.getByText(/motor indexando el catálogo/i)).toBeInTheDocument()
-    expect(screen.queryByRole('link')).not.toBeInTheDocument()
-
-    rerender(
-      <MemoryRouter>
-        <MovieRail
-          title="Recomendadas para vos"
-          movies={[]}
-          isPending={false}
-          isError
-          error={new ApiRequestError(423, 'INDEXING', 'Indexación en curso')}
-        />
-      </MemoryRouter>,
-    )
-
-    expect(screen.getByText(/indexación en curso/i)).toBeInTheDocument()
   })
 
   it('supports keyboard navigation (ArrowRight, ArrowLeft, End, Home) across cards', async () => {
