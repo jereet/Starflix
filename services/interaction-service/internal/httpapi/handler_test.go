@@ -13,7 +13,6 @@ import (
 
 	"github.com/jereet/Starflix/services/interaction-service/internal/interaction"
 	"github.com/jereet/Starflix/services/interaction-service/internal/movies"
-	"github.com/jereet/Starflix/services/interaction-service/internal/users"
 )
 
 const validBody = `{"user_id":"usr_0001","movie_id":"507f1f77bcf86cd799439011","rating":4,"comment":"Muy buena"}`
@@ -28,19 +27,6 @@ type fakeMovieChecker struct {
 func (f *fakeMovieChecker) Exists(_ context.Context, movieID string) (bool, error) {
 	f.calls++
 	f.lastID = movieID
-	return f.exists, f.err
-}
-
-type fakeUserDirectory struct {
-	exists bool
-	err    error
-	calls  int
-	lastID string
-}
-
-func (f *fakeUserDirectory) Exists(_ context.Context, userID string) (bool, error) {
-	f.calls++
-	f.lastID = userID
 	return f.exists, f.err
 }
 
@@ -63,20 +49,16 @@ func (f fakeHealth) Healthy() bool {
 }
 
 type fixturesOptions struct {
-	userExists  bool
-	userErr     error
 	movieExists bool
 	movieErr    error
 	publishErr  error
 	healthy     bool
-	directory   users.Directory
 }
 
 type fixtures struct {
-	handler       http.Handler
-	publisher     *fakePublisher
-	movieChecker  *fakeMovieChecker
-	userDirectory *fakeUserDirectory
+	handler      http.Handler
+	publisher    *fakePublisher
+	movieChecker *fakeMovieChecker
 }
 
 func newFixtures(opts fixturesOptions) *fixtures {
@@ -85,20 +67,9 @@ func newFixtures(opts fixturesOptions) *fixtures {
 		err:    opts.movieErr,
 	}
 
-	userDirectory := &fakeUserDirectory{
-		exists: opts.userExists,
-		err:    opts.userErr,
-	}
-
-	var directory users.Directory = userDirectory
-	if opts.directory != nil {
-		directory = opts.directory
-	}
-
 	publisher := &fakePublisher{err: opts.publishErr}
 	service := interaction.NewService(
 		movieChecker,
-		directory,
 		publisher,
 		interaction.WithClock(func() time.Time {
 			return time.Date(2026, 12, 3, 12, 34, 56, 0, time.UTC)
@@ -112,10 +83,9 @@ func newFixtures(opts fixturesOptions) *fixtures {
 	handler := NewHandler(service, fakeHealth{healthy: opts.healthy}, logger)
 
 	return &fixtures{
-		handler:       handler,
-		publisher:     publisher,
-		movieChecker:  movieChecker,
-		userDirectory: userDirectory,
+		handler:      handler,
+		publisher:    publisher,
+		movieChecker: movieChecker,
 	}
 }
 
@@ -144,7 +114,6 @@ func responseErrorCode(t *testing.T, body []byte) string {
 
 func TestInteractionAccepted(t *testing.T) {
 	f := newFixtures(fixturesOptions{
-		userExists:  true,
 		movieExists: true,
 		healthy:     true,
 	})
@@ -191,14 +160,13 @@ func TestInteractionAccepted(t *testing.T) {
 	if event.OccurredAt != body.QueuedAt {
 		t.Errorf("queuedAt = %q, event occurredAt = %q", body.QueuedAt, event.OccurredAt)
 	}
-	if f.movieChecker.calls != 1 || f.userDirectory.calls != 1 {
-		t.Errorf("dependency calls = movie:%d user:%d, want 1 each", f.movieChecker.calls, f.userDirectory.calls)
+	if f.movieChecker.calls != 1 {
+		t.Errorf("movie checker calls = %d, want 1", f.movieChecker.calls)
 	}
 }
 
 func TestInteractionAcceptedWithoutComment(t *testing.T) {
 	f := newFixtures(fixturesOptions{
-		userExists:  true,
 		movieExists: true,
 		healthy:     true,
 	})
@@ -223,7 +191,6 @@ func TestInteractionAcceptedWithoutComment(t *testing.T) {
 
 func TestInteractionRejectsCamelCaseAliases(t *testing.T) {
 	f := newFixtures(fixturesOptions{
-		userExists:  true,
 		movieExists: true,
 		healthy:     true,
 	})
@@ -405,7 +372,6 @@ func TestInteractionValidationErrors(t *testing.T) {
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
 			f := newFixtures(fixturesOptions{
-				userExists:  true,
 				movieExists: true,
 				healthy:     true,
 			})
@@ -424,64 +390,24 @@ func TestInteractionValidationErrors(t *testing.T) {
 	}
 }
 
-func TestInteractionUserNotFound(t *testing.T) {
-	f := newFixtures(fixturesOptions{
-		userExists:  false,
-		movieExists: true,
-		healthy:     true,
-	})
-
-	response := doRequest(t, f.handler, http.MethodPost, "/internal/interactions", "application/json", validBody)
-	if response.Code != http.StatusBadRequest {
-		t.Fatalf("status = %d, want 400; body=%s", response.Code, response.Body.String())
-	}
-	if code := responseErrorCode(t, response.Body.Bytes()); code != "USER_NOT_FOUND" {
-		t.Errorf("error code = %q, want USER_NOT_FOUND", code)
-	}
-	if f.movieChecker.calls != 0 || len(f.publisher.events) != 0 {
-		t.Error("movie checker or publisher was called for a missing user")
-	}
-}
-
-func TestInteractionLocalUserOutOfRange(t *testing.T) {
+func TestInteractionAcceptsUserOutsideLocalRange(t *testing.T) {
 	f := newFixtures(fixturesOptions{
 		movieExists: true,
 		healthy:     true,
-		directory:   users.NewLocalDirectory(1, 2000),
 	})
 
 	body := `{"user_id":"usr_2001","movie_id":"507f1f77bcf86cd799439011","rating":4}`
 	response := doRequest(t, f.handler, http.MethodPost, "/internal/interactions", "application/json", body)
-	if response.Code != http.StatusBadRequest {
-		t.Fatalf("status = %d, want 400; body=%s", response.Code, response.Body.String())
+	if response.Code != http.StatusAccepted {
+		t.Fatalf("status = %d, want 202; body=%s", response.Code, response.Body.String())
 	}
-	if code := responseErrorCode(t, response.Body.Bytes()); code != "USER_NOT_FOUND" {
-		t.Errorf("error code = %q, want USER_NOT_FOUND", code)
-	}
-	if f.movieChecker.calls != 0 || len(f.publisher.events) != 0 {
-		t.Error("movie checker or publisher was called for an out-of-range user")
-	}
-}
-
-func TestInteractionUserDirectoryUnavailable(t *testing.T) {
-	f := newFixtures(fixturesOptions{
-		userErr:     context.DeadlineExceeded,
-		movieExists: true,
-		healthy:     true,
-	})
-
-	response := doRequest(t, f.handler, http.MethodPost, "/internal/interactions", "application/json", validBody)
-	if response.Code != http.StatusServiceUnavailable {
-		t.Fatalf("status = %d, want 503; body=%s", response.Code, response.Body.String())
-	}
-	if code := responseErrorCode(t, response.Body.Bytes()); code != "CATALOG_UNAVAILABLE" {
-		t.Errorf("error code = %q, want CATALOG_UNAVAILABLE", code)
+	if len(f.publisher.events) != 1 || f.publisher.events[0].Payload.UserID != "usr_2001" {
+		t.Errorf("published events = %+v, want one event for usr_2001", f.publisher.events)
 	}
 }
 
 func TestInteractionMovieNotFound(t *testing.T) {
 	f := newFixtures(fixturesOptions{
-		userExists:  true,
 		movieExists: false,
 		healthy:     true,
 	})
@@ -500,9 +426,8 @@ func TestInteractionMovieNotFound(t *testing.T) {
 
 func TestInteractionSystemNotReady(t *testing.T) {
 	f := newFixtures(fixturesOptions{
-		userExists: true,
-		movieErr:   movies.ErrNotReady,
-		healthy:    true,
+		movieErr: movies.ErrNotReady,
+		healthy:  true,
 	})
 
 	response := doRequest(t, f.handler, http.MethodPost, "/internal/interactions", "application/json", validBody)
@@ -519,9 +444,8 @@ func TestInteractionSystemNotReady(t *testing.T) {
 
 func TestInteractionMovieUnavailable(t *testing.T) {
 	f := newFixtures(fixturesOptions{
-		userExists: true,
-		movieErr:   context.DeadlineExceeded,
-		healthy:    true,
+		movieErr: context.DeadlineExceeded,
+		healthy:  true,
 	})
 
 	response := doRequest(t, f.handler, http.MethodPost, "/internal/interactions", "application/json", validBody)
@@ -538,7 +462,6 @@ func TestInteractionMovieUnavailable(t *testing.T) {
 
 func TestInteractionQueueUnavailable(t *testing.T) {
 	f := newFixtures(fixturesOptions{
-		userExists:  true,
 		movieExists: true,
 		publishErr:  context.DeadlineExceeded,
 		healthy:     true,

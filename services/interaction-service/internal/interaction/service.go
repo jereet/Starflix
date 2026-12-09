@@ -9,7 +9,6 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/jereet/Starflix/services/interaction-service/internal/movies"
-	"github.com/jereet/Starflix/services/interaction-service/internal/users"
 )
 
 // Publisher queues a validated interaction event.
@@ -27,7 +26,6 @@ type Result struct {
 // Service orchestrates validation, existence checks and publication.
 type Service struct {
 	movies    movies.Checker
-	users     users.Directory
 	publisher Publisher
 	now       func() time.Time
 	newID     func() (string, error)
@@ -51,10 +49,9 @@ func WithIDGenerator(newID func() (string, error)) Option {
 }
 
 // NewService wires the interaction use case.
-func NewService(movieChecker movies.Checker, userDirectory users.Directory, publisher Publisher, opts ...Option) *Service {
+func NewService(movieChecker movies.Checker, publisher Publisher, opts ...Option) *Service {
 	service := &Service{
 		movies:    movieChecker,
-		users:     userDirectory,
 		publisher: publisher,
 		now:       time.Now,
 		newID:     newInteractionID,
@@ -69,14 +66,6 @@ func NewService(movieChecker movies.Checker, userDirectory users.Directory, publ
 func (s *Service) Submit(ctx context.Context, input Input) (Result, error) {
 	if validationErr := Validate(&input); validationErr != nil {
 		return Result{}, validationErr
-	}
-
-	userExists, err := s.users.Exists(ctx, input.UserID)
-	if err != nil {
-		return Result{}, fmt.Errorf("%w: user directory: %v", ErrCatalogUnavailable, err)
-	}
-	if !userExists {
-		return Result{}, ErrUserNotFound
 	}
 
 	movieExists, err := s.movies.Exists(ctx, input.MovieID)

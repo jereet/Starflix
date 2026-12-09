@@ -17,7 +17,6 @@ import (
 	"github.com/jereet/Starflix/services/interaction-service/internal/logging"
 	"github.com/jereet/Starflix/services/interaction-service/internal/movies"
 	"github.com/jereet/Starflix/services/interaction-service/internal/queue"
-	"github.com/jereet/Starflix/services/interaction-service/internal/users"
 )
 
 func main() {
@@ -36,7 +35,6 @@ func main() {
 
 	service := interaction.NewService(
 		movies.NewCatalogChecker(cfg.CatalogServiceURL, cfg.CatalogTimeout),
-		users.NewLocalDirectory(1, 2000),
 		manager,
 	)
 

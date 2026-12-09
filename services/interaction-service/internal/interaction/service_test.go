@@ -22,19 +22,6 @@ func (s *stubMovieChecker) Exists(_ context.Context, movieID string) (bool, erro
 	return s.exists, s.err
 }
 
-type stubUserDirectory struct {
-	exists bool
-	err    error
-	calls  int
-	lastID string
-}
-
-func (s *stubUserDirectory) Exists(_ context.Context, userID string) (bool, error) {
-	s.calls++
-	s.lastID = userID
-	return s.exists, s.err
-}
-
 type stubPublisher struct {
 	events []Event
 	err    error
@@ -47,13 +34,11 @@ func (s *stubPublisher) Publish(_ context.Context, event Event) error {
 
 func TestSubmitSuccess(t *testing.T) {
 	movieChecker := &stubMovieChecker{exists: true}
-	userDirectory := &stubUserDirectory{exists: true}
 	publisher := &stubPublisher{}
 	now := time.Date(2026, 12, 3, 12, 34, 56, 789000000, time.UTC)
 
 	service := NewService(
 		movieChecker,
-		userDirectory,
 		publisher,
 		WithClock(func() time.Time { return now }),
 		WithIDGenerator(func() (string, error) { return "int_test", nil }),
@@ -85,9 +70,6 @@ func TestSubmitSuccess(t *testing.T) {
 	if movieChecker.calls != 1 || movieChecker.lastID != "507f1f77bcf86cd799439011" {
 		t.Errorf("movie checker calls = %d, lastID = %q", movieChecker.calls, movieChecker.lastID)
 	}
-	if userDirectory.calls != 1 || userDirectory.lastID != "usr_0001" {
-		t.Errorf("user directory calls = %d, lastID = %q", userDirectory.calls, userDirectory.lastID)
-	}
 	if len(publisher.events) != 1 {
 		t.Fatalf("published events = %d, want 1", len(publisher.events))
 	}
@@ -103,10 +85,9 @@ func TestSubmitSuccess(t *testing.T) {
 
 func TestSubmitValidationError(t *testing.T) {
 	movieChecker := &stubMovieChecker{exists: true}
-	userDirectory := &stubUserDirectory{exists: true}
 	publisher := &stubPublisher{}
 
-	service := NewService(movieChecker, userDirectory, publisher)
+	service := NewService(movieChecker, publisher)
 	_, err := service.Submit(context.Background(), Input{
 		UserID:  "invalid",
 		MovieID: "507f1f77bcf86cd799439011",
@@ -120,49 +101,35 @@ func TestSubmitValidationError(t *testing.T) {
 	if validationErr.Code != CodeInvalidUserID {
 		t.Errorf("code = %q, want %q", validationErr.Code, CodeInvalidUserID)
 	}
-	if movieChecker.calls != 0 || userDirectory.calls != 0 || len(publisher.events) != 0 {
+	if movieChecker.calls != 0 || len(publisher.events) != 0 {
 		t.Fatal("dependencies were called for an invalid input")
 	}
 }
 
-func TestSubmitUserNotFound(t *testing.T) {
+func TestSubmitDoesNotCheckUserExistence(t *testing.T) {
 	movieChecker := &stubMovieChecker{exists: true}
-	userDirectory := &stubUserDirectory{exists: false}
 	publisher := &stubPublisher{}
 
-	service := NewService(movieChecker, userDirectory, publisher)
-	_, err := service.Submit(context.Background(), validInput())
-
-	if !errors.Is(err, ErrUserNotFound) {
-		t.Fatalf("Submit() error = %v, want ErrUserNotFound", err)
+	service := NewService(movieChecker, publisher)
+	input := validInput()
+	input.UserID = "usr_2001"
+	result, err := service.Submit(context.Background(), input)
+	if err != nil {
+		t.Fatalf("Submit() error = %v, want success", err)
 	}
-	if movieChecker.calls != 0 || len(publisher.events) != 0 {
-		t.Fatal("movie checker or publisher was called for a missing user")
+	if result.Input.UserID != "usr_2001" {
+		t.Errorf("result user ID = %q, want usr_2001", result.Input.UserID)
 	}
-}
-
-func TestSubmitUserDirectoryError(t *testing.T) {
-	movieChecker := &stubMovieChecker{exists: true}
-	userDirectory := &stubUserDirectory{err: errors.New("boom")}
-	publisher := &stubPublisher{}
-
-	service := NewService(movieChecker, userDirectory, publisher)
-	_, err := service.Submit(context.Background(), validInput())
-
-	if !errors.Is(err, ErrCatalogUnavailable) {
-		t.Fatalf("Submit() error = %v, want ErrCatalogUnavailable", err)
-	}
-	if movieChecker.calls != 0 || len(publisher.events) != 0 {
-		t.Fatal("movie checker or publisher was called after a user directory error")
+	if len(publisher.events) != 1 || publisher.events[0].Payload.UserID != "usr_2001" {
+		t.Errorf("published events = %+v, want one event for usr_2001", publisher.events)
 	}
 }
 
 func TestSubmitMovieNotFound(t *testing.T) {
 	movieChecker := &stubMovieChecker{exists: false}
-	userDirectory := &stubUserDirectory{exists: true}
 	publisher := &stubPublisher{}
 
-	service := NewService(movieChecker, userDirectory, publisher)
+	service := NewService(movieChecker, publisher)
 	_, err := service.Submit(context.Background(), validInput())
 
 	if !errors.Is(err, ErrMovieNotFound) {
@@ -175,10 +142,9 @@ func TestSubmitMovieNotFound(t *testing.T) {
 
 func TestSubmitMovieCheckerError(t *testing.T) {
 	movieChecker := &stubMovieChecker{err: errors.New("timeout")}
-	userDirectory := &stubUserDirectory{exists: true}
 	publisher := &stubPublisher{}
 
-	service := NewService(movieChecker, userDirectory, publisher)
+	service := NewService(movieChecker, publisher)
 	_, err := service.Submit(context.Background(), validInput())
 
 	if !errors.Is(err, ErrCatalogUnavailable) {
@@ -191,10 +157,9 @@ func TestSubmitMovieCheckerError(t *testing.T) {
 
 func TestSubmitCatalogNotReady(t *testing.T) {
 	movieChecker := &stubMovieChecker{err: movies.ErrNotReady}
-	userDirectory := &stubUserDirectory{exists: true}
 	publisher := &stubPublisher{}
 
-	service := NewService(movieChecker, userDirectory, publisher)
+	service := NewService(movieChecker, publisher)
 	_, err := service.Submit(context.Background(), validInput())
 
 	if !errors.Is(err, ErrSystemNotReady) {
@@ -207,10 +172,9 @@ func TestSubmitCatalogNotReady(t *testing.T) {
 
 func TestSubmitPublisherError(t *testing.T) {
 	movieChecker := &stubMovieChecker{exists: true}
-	userDirectory := &stubUserDirectory{exists: true}
 	publisher := &stubPublisher{err: errors.New("queue down")}
 
-	service := NewService(movieChecker, userDirectory, publisher)
+	service := NewService(movieChecker, publisher)
 	_, err := service.Submit(context.Background(), validInput())
 
 	if !errors.Is(err, ErrQueueUnavailable) {
@@ -223,12 +187,10 @@ func TestSubmitPublisherError(t *testing.T) {
 
 func TestSubmitIDGeneratorError(t *testing.T) {
 	movieChecker := &stubMovieChecker{exists: true}
-	userDirectory := &stubUserDirectory{exists: true}
 	publisher := &stubPublisher{}
 
 	service := NewService(
 		movieChecker,
-		userDirectory,
 		publisher,
 		WithIDGenerator(func() (string, error) { return "", errors.New("no random") }),
 	)

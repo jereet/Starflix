@@ -10,7 +10,6 @@ Go 1.23 con `net/http` (sin framework HTTP) y `github.com/rabbitmq/amqp091-go` c
 
 - Recibir `POST /internal/interactions`.
 - Validar el rango del rating (1–5), el formato del comentario y los identificadores.
-- Validar el usuario contra un directorio local temporal (`usr_0001`–`usr_2000`).
 - Verificar la existencia de la película contra `catalog-service`.
 - Publicar en el exchange `starflix.events` con routing key `interaction.created` y publisher confirms.
 - Responder `202 Accepted` con un `interactionId`.
@@ -40,7 +39,7 @@ Go 1.23 con `net/http` (sin framework HTTP) y `github.com/rabbitmq/amqp091-go` c
 
 | Campo | Tipo | Regla |
 |---|---|---|
-| `user_id` | string | Obligatorio. Formato `usr_XXXX` con cuatro dígitos. Debe existir en el directorio local: número entre `0001` y `2000`. |
+| `user_id` | string | Obligatorio. Formato `usr_XXXX` con cuatro dígitos. |
 | `movie_id` | string | Obligatorio. ObjectId de 24 caracteres hexadecimales. |
 | `rating` | entero | Obligatorio. Estrictamente entre 1 y 5; se rechazan strings, decimales y booleanos. |
 | `comment` | string \| null | Opcional. Se aplica `trim`, máximo 2000 caracteres; vacío se normaliza a `null`. |
@@ -88,7 +87,6 @@ Forma uniforme: `{"error": {"code": "...", "message": "..."}}`.
 | 400 | `INVALID_COMMENT` | Comentario con tipo inválido o mayor a 2000 caracteres. |
 | 400 | `INVALID_USER_ID` | `user_id` ausente o con formato inválido. |
 | 400 | `INVALID_MOVIE_ID` | `movie_id` ausente o con formato inválido. |
-| 400 | `USER_NOT_FOUND` | El identificador tiene formato válido pero está fuera de `usr_0001`–`usr_2000`. |
 | 404 | `MOVIE_NOT_FOUND` | La película no existe en `catalog-service`. |
 | 423 | `SYSTEM_NOT_READY` | El catálogo aún no está curado (`X-Curation-Status: pending`). |
 | 503 | `CATALOG_UNAVAILABLE` | `catalog-service` no responde o devuelve error. |
@@ -96,22 +94,6 @@ Forma uniforme: `{"error": {"code": "...", "message": "..."}}`.
 
 `423 SYSTEM_NOT_READY` lo genera este servicio a partir de la marca de curación del catálogo; el `api-gateway` solo lo retransmite.
 
-## Validación de usuario
-
-La verificación de usuarios es local y temporal. El paquete `internal/users` expone la interfaz:
-
-```go
-type Directory interface {
-    Exists(ctx context.Context, userID string) (bool, error)
-}
-```
-
-La implementación actual (`LocalDirectory`) no hace I/O y acepta únicamente identificadores cuyo sufijo numérico esté entre 1 y 2000. Mientras las identidades sean el conjunto fijo, este rango es la fuente de verdad: pertenecer a él define si el usuario existe, tenga o no reseñas registradas. Cuando `catalog-service` exponga un contrato estable de consulta de usuarios, se reemplaza la implementación sin tocar el handler ni el servicio.
-
-- `usr_0001` → existe.
-- `usr_2000` → existe.
-- `usr_0000` o `usr_2001` → `400 USER_NOT_FOUND`.
-- `usr_abcd`, `usr_1` o `user_0001` → `400 INVALID_USER_ID`.
 
 ## Validación contra catalog-service
 
@@ -192,8 +174,7 @@ interaction-service/
 │   ├── interaction/
 │   ├── logging/
 │   ├── movies/
-│   ├── queue/
-│   └── users/
+│   └── queue/
 ├── Dockerfile
 ├── go.mod
 └── go.sum
