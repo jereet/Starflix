@@ -43,7 +43,7 @@ Se midió contra las calificaciones reales de reseñas del dataset (100 a 250 re
 | Variable del contenedor | Variable en `.env` | Default | Descripción |
 |---|---|---|---|
 | `GEMINI_API_KEY` | `GEMINI_API_KEY` | vacía | Clave de Google AI Studio. Se entrega aparte y no se commitea. Sin clave, la curación queda en `degraded` después de las fases determinísticas. |
-| `LLM_MODEL` | `CLEANING_LLM_MODEL` | `gemma-4-26b-a4b-it` | Alternativas: `gemma-4-31b-it`, `gemini-2.5-flash-lite` (solo 10 RPM en el plan gratuito). |
+| `LLM_MODEL` | `CLEANING_LLM_MODEL` | `gemma-4-26b-a4b-it` | Alternativa: `gemma-4-31b-it`. |
 | `LLM_BATCH_SIZE` | `CLEANING_LLM_BATCH_SIZE` | `25` | Reseñas por solicitud. |
 | `LLM_CONCURRENCY` | `CLEANING_LLM_CONCURRENCY` | `2` | Solicitudes en vuelo a la vez. |
 | `LLM_MAX_ATTEMPTS` | — | `10` | Intentos por solicitud ante `429`/`5xx`. |
