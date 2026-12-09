@@ -1,12 +1,13 @@
 import { describe, expect, it, vi } from 'vitest';
 import { buildApp } from '../src/app.js';
-import { MockRepositoryClient, type RepositoryClient } from '../src/clients/index.js';
+import type { RepositoryClient } from '../src/clients/index.js';
 import { loadConfig } from '../src/config/env.js';
 import { serviceUnavailable } from '../src/errors/httpErrors.js';
 import type { MovieSummary, PaginatedResponse } from '../src/schemas/contracts.js';
+import { MockRepositoryClient } from './support/mockRepositoryClient.js';
 
 function createTestApp(repositoryClient?: RepositoryClient) {
-  const config = loadConfig({ LOG_LEVEL: 'silent', REPOSITORY_MODE: 'mock' });
+  const config = loadConfig({ LOG_LEVEL: 'silent' });
   return buildApp({
     config,
     repositoryClient: repositoryClient ?? new MockRepositoryClient(),
@@ -20,8 +21,7 @@ describe('GET /internal/movies', () => {
     const response = await app.inject({ method: 'GET', url: '/internal/movies' });
 
     expect(response.statusCode).toBe(200);
-    expect(response.headers['x-catalog-partial']).toBe('false');
-    expect(response.headers['x-curation-status']).toBe('done');
+    expect(response.headers['x-catalog-partial']).toBeUndefined();
 
     const body = response.json<PaginatedResponse<MovieSummary>>();
     expect(body.page).toBe(1);
@@ -30,8 +30,6 @@ describe('GET /internal/movies', () => {
     expect(body.totalPages).toBe(1);
     expect(body.hasNextPage).toBe(false);
     expect(body.hasPrevPage).toBe(false);
-    expect(body.partial).toBe(false);
-    expect(body.curationStatus).toBe('done');
     expect(body.items.map((movie) => movie.title)).toEqual([
       'Blade Runner',
       'Interstellar',
@@ -145,18 +143,17 @@ describe('GET /internal/movies', () => {
     await app.close();
   });
 
-  it('explicitly flags partial responses while curation is running', async () => {
-    const client = new MockRepositoryClient({ curationStatus: 'running' });
-    const app = createTestApp(client);
+  it('serves the current data without curation headers or body fields', async () => {
+    const app = createTestApp();
 
     const response = await app.inject({ method: 'GET', url: '/internal/movies' });
-    const body = response.json<PaginatedResponse<MovieSummary>>();
+    const body = response.json<Record<string, unknown>>();
 
     expect(response.statusCode).toBe(200);
-    expect(response.headers['x-catalog-partial']).toBe('true');
-    expect(response.headers['x-curation-status']).toBe('running');
-    expect(body.partial).toBe(true);
-    expect(body.curationStatus).toBe('running');
+    expect(response.headers['x-catalog-partial']).toBeUndefined();
+    expect(response.headers['x-curation-status']).toBeUndefined();
+    expect(body).not.toHaveProperty('partial');
+    expect(body).not.toHaveProperty('curationStatus');
 
     await app.close();
   });

@@ -45,18 +45,28 @@ def test_summary_respeta_contrato_del_frontend():
                     "runId": "run_1",
                     "curationStatus": "running",
                     "totalRecords": 3,
-                    "byType": {"spam_review": 3},
+                    "byType": {"spam_review": 3, "invalid_date": 5},
+                    "byTypeAndStatus": {
+                        "spam_review": {"removed": 3},
+                        "invalid_date": {"fixed": 4, "removed": 1},
+                    },
                     "updatedAt": "2026-12-08T10:00:00Z",
                 }
             }
         )
 
     body = _client(handler).get("/internal/audit/summary").json()
-    assert set(body) == {"runId", "curationStatus", "totalRecords", "byType", "updatedAt"}
+    assert set(body) == {
+        "runId", "curationStatus", "totalRecords", "byType", "byTypeAndStatus", "updatedAt",
+    }
     assert body["curationStatus"] == "running"
     assert set(body["byType"]) == set(ANOMALY_TYPES)
     assert body["byType"]["spam_review"] == 3
     assert body["byType"]["duplicate_movie"] == 0
+    assert body["byType"]["invalid_review_user"] == 0
+    assert set(body["byTypeAndStatus"]) == set(ANOMALY_TYPES)
+    assert body["byTypeAndStatus"]["invalid_date"] == {"fixed": 4, "removed": 1}
+    assert body["byTypeAndStatus"]["duplicate_movie"] == {}
 
 
 def test_summary_sin_registros_devuelve_ceros():
@@ -76,6 +86,7 @@ def test_summary_sin_registros_devuelve_ceros():
     body = _client(handler).get("/internal/audit/summary").json()
     assert body["runId"] is None and body["totalRecords"] == 0
     assert all(count == 0 for count in body["byType"].values())
+    assert all(statuses == {} for statuses in body["byTypeAndStatus"].values())
 
 
 def test_entries_mapea_items_y_paginacion():

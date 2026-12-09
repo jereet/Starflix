@@ -47,7 +47,7 @@ los archivos.
 |---|---:|---|---|
 | `movies` | 19.842 | `movies.json` / `movies.json.gz` | Presente |
 | `reviews` | 61.488 | `reviews.json.gz` | Presente (archivo descomprimido anidado) |
-| `users` | 2.000 esperados | Sin archivo semilla | **Ausente**: solo contrato esperado |
+| `users` | 2.000 esperados | Sin archivo semilla | **Ausente** en la semilla: `Repository` la materializa desde `reviews` |
 
 La base de datos que usa el script de inicialización es
 **`peliculas-proyectos`**.
@@ -203,6 +203,8 @@ los campos aparecen en el 100 % de los 61.488 documentos.
 | `comment` solo puntos | 155 | `"..."` |
 | `comment` `"none"` | 96 | `"none"` |
 | `comment` `"test"` | 78 | `"test"` |
+| `comment` de relleno por tecleo | 268 | `"1234"` (97), `"asdf"` (86), `"asdfghjkl"` (85) |
+| `comment` sin opinión | 429 | `"n/a"`/`"N/A"` (152), `"ok"` (94), `"no comment"` (94), `"idk"` (89) |
 | `comment` corto (< 10 caracteres) | 1.286 | `"ok"`, `"idk"`, `"asdf"`, `"nice"` |
 
 Rango de los valores `date` de tipo `Date`: **2023-07-19T00:02:12Z** a
@@ -229,14 +231,15 @@ vienen desnormalizadas dentro de `reviews` mediante `user_id`, `user_name` y `us
 Notas:
 - `usr_0000` (231 reseñas) y `""` (228 reseñas) aparecen en `reviews` pero **no**
   pertenecen al rango válido `usr_0001`…`usr_2000` y deben tratarse como anomalías.
-- Si se decide materializar una colección `users` separada para acelerar `GET /api/users`,
-  debe derivarse de `reviews` durante el arranque o la curación (ver [modelo-datos.md](modelo-datos.md)).
+- `Repository` materializa la colección `users` desde `reviews` de forma perezosa cuando la
+  colección está vacía (y `cleaning-service` la refresca al cerrar la curación), filtrando el rango
+  válido. Ver [modelo-datos.md](modelo-datos.md) para detalles sobre el esquema de `users`.
 
 ---
 
 ## 6. Colecciones derivadas (post-curación)
 
-El detalle de las colecciones creadas por la aplicación (`users` opcional, `audit_logs`,
+El detalle de las colecciones creadas por la aplicación (`users`, `audit_logs`,
 `system_state`, `translations`, `movies_quarantine`) se documenta en
 [modelo-datos.md](modelo-datos.md).
 

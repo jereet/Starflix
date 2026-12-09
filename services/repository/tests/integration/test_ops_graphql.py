@@ -176,6 +176,7 @@ async def test_audit_logs_idempotency_summary_and_entries(
         curationStatus
         totalRecords
         byType
+        byTypeAndStatus
         counts {
           anomalyType
           count
@@ -190,14 +191,19 @@ async def test_audit_logs_idempotency_summary_and_entries(
     assert s_all["runId"] == "run-100"
     assert s_all["totalRecords"] == 3
     assert s_all["updatedAt"] == "2026-06-01T10:02:00Z"
-    assert len(s_all["byType"]) == 11
+    assert len(s_all["byType"]) == len(AuditAnomalyType)
     for anomaly in AuditAnomalyType:
         assert anomaly.value in s_all["byType"]
     assert s_all["byType"]["invalid_year"] == 1
     assert s_all["byType"]["llm_rating_inference"] == 1
     assert s_all["byType"]["spam_review"] == 1
     assert s_all["byType"]["duplicate_movie"] == 0
-    assert len(s_all["counts"]) == 11
+    assert s_all["byType"]["invalid_review_user"] == 0
+    assert len(s_all["counts"]) == len(AuditAnomalyType)
+    assert set(s_all["byTypeAndStatus"]) == {a.value for a in AuditAnomalyType}
+    assert s_all["byTypeAndStatus"]["spam_review"] == {"removed": 1}
+    assert s_all["byTypeAndStatus"]["llm_rating_inference"] == {"inferred": 1}
+    assert s_all["byTypeAndStatus"]["duplicate_movie"] == {}
 
     summary_run = await _gql(graphql_client, query_summary, {"runId": "run-100"})
     assert summary_run["data"]["auditSummary"]["totalRecords"] == 2

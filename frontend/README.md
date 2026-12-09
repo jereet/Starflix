@@ -15,7 +15,7 @@ SPA del catálogo Starflix, servida por Nginx. Es la única interfaz publicada a
 - Renderizar la home, la exploración, la ficha de película y la vista de auditoría.
 - Consumir exclusivamente el `api-gateway` bajo el prefijo `/api`.
 - Mantener la identidad activa del usuario en `localStorage`.
-- Mostrar el estado del sistema y habilitar funcionalidades de forma progresiva.
+- Ocultar o deshabilitar las secciones cuyo endpoint responde `423` y mostrar avisos superiores (espera y disponible), alimentados por SSE (`/api/events`) y un detector silencioso.
 
 ## Rutas
 
@@ -23,8 +23,21 @@ SPA del catálogo Starflix, servida por Nginx. Es la única interfaz publicada a
 |---|---|
 | `/` | Home con hero, recomendaciones y tiles de género |
 | `/movies` | Exploración con búsqueda, filtros y paginación |
-| `/movies/:id` | Detalle, reseñas, formulario y similares |
+| `/movies/:id` | Detalle, similares, “Tu reseña”, formulario y reseñas de la comunidad |
 | `/audit` | Auditoría de curación (fuera de la navegación pública) |
+
+## Desarrollo y tests
+
+- No requiere variables de entorno: por defecto consume `/api` en el mismo origen. `VITE_API_BASE_URL` es opcional y solo cambia ese prefijo.
+- No hay datos simulados en la aplicación: siempre se usa el `api-gateway` real.
+- Los tests simulan `fetch` y `EventSource` con un backend falso propio de `src/test/`.
+
+```bash
+npm ci
+npm run lint
+npm test
+npm run build
+```
 
 ## Dependencias
 
@@ -33,6 +46,7 @@ SPA del catálogo Starflix, servida por Nginx. Es la única interfaz publicada a
 
 ## Documentación relacionada
 
+- Ver [integracion-api.md](docs/integracion-api.md) para detalles sobre el cliente HTTP, el manejo de `423`, los avisos, SSE y la estrategia de tests.
 - Ver [sistema-de-diseno.md](docs/sistema-de-diseno.md) para detalles sobre tokens Tailwind, recetas de componentes TSX, checklist de aceptación y deuda técnica de `frontend/src`.
 - Ver [frontend.md](../docs/arquitectura/frontend.md) para detalles sobre la arquitectura visual de alto nivel, rutas y accesibilidad de la SPA.
 - Ver [requerimientos-y-flujo.md](../docs/arquitectura/requerimientos-y-flujo.md) para detalles sobre el flujo funcional del frontend.

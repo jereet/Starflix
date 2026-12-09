@@ -96,6 +96,37 @@ func registerCatalogRoutes(r chi.Router, fwd Forwarder) {
 			Query:   dstQuery,
 		})
 	})
+
+	r.Get("/users/{userId}/reviews", func(w http.ResponseWriter, r *http.Request) {
+		userID := chi.URLParam(r, "userId")
+		if err := validation.ValidateUserID(userID); err != nil {
+			WriteError(w, http.StatusBadRequest, CodeBadUserInput, err.Error())
+			return
+		}
+
+		srcQuery := r.URL.Query()
+		if err := validation.ValidateMinRating(srcQuery); err != nil {
+			WriteError(w, http.StatusBadRequest, CodeBadUserInput, err.Error())
+			return
+		}
+		if err := validation.ValidatePagination(srcQuery, validation.PaginationOptions{
+			AllowPage:  false,
+			AllowLimit: true,
+		}); err != nil {
+			WriteError(w, http.StatusBadRequest, CodeBadUserInput, err.Error())
+			return
+		}
+
+		dstQuery := url.Values{}
+		copyTrimmedParam(dstQuery, srcQuery, "minRating")
+		copyTrimmedParam(dstQuery, srcQuery, "limit")
+
+		fwd.Forward(w, r, proxy.ForwardOptions{
+			Service: proxy.ServiceCatalog,
+			Path:    "/internal/users/" + userID + "/reviews",
+			Query:   dstQuery,
+		})
+	})
 }
 
 func copyTrimmedParam(dst, src url.Values, key string) {

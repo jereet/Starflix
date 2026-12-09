@@ -72,6 +72,7 @@ async def test_rutas_de_auditoria_contra_repository_real():
             summary = await client.get("/internal/audit/summary")
             assert summary.status_code == 200
             assert set(summary.json()["byType"]) == set(ANOMALY_TYPES)
+            assert set(summary.json()["byTypeAndStatus"]) == set(ANOMALY_TYPES)
 
             entries = await client.get("/internal/audit/entries", params={"limit": 5})
             assert entries.status_code == 200

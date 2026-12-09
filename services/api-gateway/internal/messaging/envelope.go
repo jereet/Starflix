@@ -4,15 +4,12 @@ import (
 	"encoding/json"
 	"fmt"
 	"strings"
-	"time"
 )
 
 const (
 	SupportedEnvelopeVersion  = 1
 	EventCatalogCleaned       = "catalog.cleaned"
 	EventRecommendationsReady = "recommendations.ready"
-	QueueCatalogCleaned       = "catalog.cleaned"
-	QueueRecommendationsReady = "recommendations.ready"
 )
 
 // Envelope representa el sobre JSON versionado definido en docs/arquitectura/contratos.md.
@@ -23,51 +20,40 @@ type Envelope struct {
 	Payload    json.RawMessage `json:"payload"`
 }
 
-// ParsedEvent contiene el evento validado y sus campos relevantes extraídos del payload.
-type ParsedEvent struct {
-	Type        string
-	OccurredAt  time.Time
+// Event contiene el evento validado y los campos del payload que el gateway necesita.
+type Event struct {
+	Type string
+	// DataVersion es la versión del catálogo saneado; vacío si el payload no la informa.
 	DataVersion string
-	Version     string
-	Status      string
 }
 
 type eventPayloadFields struct {
 	DataVersion    string `json:"dataVersion"`
 	DataVersionAlt string `json:"data_version"`
-	Version        string `json:"version"`
-	Status         string `json:"status"`
 }
 
-// ParseEnvelope valida la versión, tipo y formato del sobre JSON recibido desde RabbitMQ.
-func ParseEnvelope(raw []byte) (ParsedEvent, error) {
+// ParseEnvelope valida la versión, el tipo y el formato del sobre JSON recibido desde RabbitMQ.
+// Acepta la versión de datos tanto en `data_version` (catalog.cleaned) como en `dataVersion`
+// (recommendations.ready).
+func ParseEnvelope(raw []byte) (Event, error) {
 	var env Envelope
 	if err := json.Unmarshal(raw, &env); err != nil {
-		return ParsedEvent{}, fmt.Errorf("JSON de evento inválido: %w", err)
+		return Event{}, fmt.Errorf("JSON de evento inválido: %w", err)
 	}
 
 	if env.Version != SupportedEnvelopeVersion {
-		return ParsedEvent{}, fmt.Errorf("versión de sobre no soportada: %d", env.Version)
+		return Event{}, fmt.Errorf("versión de sobre no soportada: %d", env.Version)
 	}
 
 	evType := strings.TrimSpace(env.Type)
 	if evType != EventCatalogCleaned && evType != EventRecommendationsReady {
-		return ParsedEvent{}, fmt.Errorf("tipo de evento desconocido: %q", evType)
-	}
-
-	var occurredAt time.Time
-	if rawTS := strings.TrimSpace(env.OccurredAt); rawTS != "" {
-		parsed, err := time.Parse(time.RFC3339Nano, rawTS)
-		if err != nil {
-			return ParsedEvent{}, fmt.Errorf("occurredAt no es ISO-8601 válido (%q): %w", rawTS, err)
-		}
-		occurredAt = parsed.UTC()
+		return Event{}, fmt.Errorf("tipo de evento desconocido: %q", evType)
 	}
 
 	var fields eventPayloadFields
 	if len(env.Payload) > 0 && string(env.Payload) != "null" {
 		if err := json.Unmarshal(env.Payload, &fields); err != nil {
-			return ParsedEvent{}, fmt.Errorf("payload de evento inválido: %w", err)
+			return Event{}, fmt.Errorf("payload de evento inválido: %w", err)
 		}
 	}
 
@@ -76,11 +62,5 @@ func ParseEnvelope(raw []byte) (ParsedEvent, error) {
 		dataVersion = strings.TrimSpace(fields.DataVersionAlt)
 	}
 
-	return ParsedEvent{
-		Type:        evType,
-		OccurredAt:  occurredAt,
-		DataVersion: dataVersion,
-		Version:     strings.TrimSpace(fields.Version),
-		Status:      strings.TrimSpace(fields.Status),
-	}, nil
+	return Event{Type: evType, DataVersion: dataVersion}, nil
 }

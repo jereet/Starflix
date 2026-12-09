@@ -17,7 +17,6 @@ Microservicio de consulta de solo lectura del catálogo cinematográfico de Star
 | `PORT` | `3001` | Puerto de escucha HTTP interno |
 | `HOST` | `0.0.0.0` | Interfaz de red de escucha |
 | `LOG_LEVEL` | `info` | Nivel de log (`fatal`, `error`, `warn`, `info`, `debug`, `trace`, `silent`) |
-| `REPOSITORY_MODE` | `graphql` | `graphql` (producción / integración) o `mock` (desarrollo offline) |
 | `REPOSITORY_URL` | `http://repository:8000` | URL base del microservicio `repository` |
 | `REPOSITORY_TIMEOUT_MS` | `5000` | Timeout en milisegundos hacia `repository` (`100..60000`) |
 
@@ -37,8 +36,8 @@ docker compose exec -T catalog-service node -e "fetch('http://127.0.0.1:3001/hea
 cd services/catalog-service
 npm ci
 
-# Levantar en modo mock (sin Docker)
-REPOSITORY_MODE=mock npm run dev
+# Levantar en modo desarrollo (requiere una instancia de repository accesible)
+REPOSITORY_URL=http://127.0.0.1:8000 npm run dev
 
 # Validación estática, compilación y pruebas unitarias + contrato HTTP
 npm run typecheck
@@ -53,6 +52,6 @@ REPOSITORY_URL=http://127.0.0.1:8000 npm run test:integration
 
 ## Documentación
 
-- Ver [docs/arquitectura.md](docs/arquitectura.md) para detalles sobre diseño interno, consultas combinadas GraphQL, respuesta parcial y estrategia de pruebas.
+- Ver [docs/arquitectura.md](docs/arquitectura.md) para detalles sobre diseño interno, consultas GraphQL, independencia del estado de curación y estrategia de pruebas.
 - Ver [docs/contrato-http.md](docs/contrato-http.md) para detalles sobre los endpoints internos, parámetros, ejemplos JSON y códigos de error.
 - Ver [../../docs/README.md](../../docs/README.md) para detalles sobre la arquitectura general de Starflix.

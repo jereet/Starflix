@@ -15,9 +15,9 @@ import (
 	"github.com/jereet/Starflix/services/interaction-service/internal/httpapi"
 	"github.com/jereet/Starflix/services/interaction-service/internal/interaction"
 	"github.com/jereet/Starflix/services/interaction-service/internal/logging"
-	"github.com/jereet/Starflix/services/interaction-service/internal/movies"
 	"github.com/jereet/Starflix/services/interaction-service/internal/queue"
-	"github.com/jereet/Starflix/services/interaction-service/internal/users"
+	"github.com/jereet/Starflix/services/interaction-service/internal/readiness"
+	"github.com/jereet/Starflix/services/interaction-service/internal/repository"
 )
 
 func main() {
@@ -30,17 +30,18 @@ func main() {
 	logger := logging.New(cfg.LogLevel)
 	slog.SetDefault(logger)
 
+	repo := repository.New(cfg.RepositoryURL, cfg.RepositoryTimeout)
+	tracker := readiness.NewTracker(repo, logger)
+
 	manager := queue.NewManager(cfg.RabbitMQURL, cfg.PublishConfirmTimeout, logger)
+	listener := queue.NewCatalogListener(cfg.RabbitMQURL, tracker, logger)
 	queueCtx, stopQueue := context.WithCancel(context.Background())
 	go manager.Run(queueCtx)
+	go listener.Run(queueCtx)
 
-	service := interaction.NewService(
-		movies.NewCatalogChecker(cfg.CatalogServiceURL, cfg.CatalogTimeout),
-		users.NewLocalDirectory(1, 2000),
-		manager,
-	)
+	service := interaction.NewService(repo, repo, manager)
 
-	handler := httpapi.NewHandler(service, manager, logger)
+	handler := httpapi.NewHandler(service, manager, tracker, logger)
 	server := &http.Server{
 		Addr:              fmt.Sprintf(":%d", cfg.Port),
 		Handler:           handler,
@@ -73,5 +74,6 @@ func main() {
 
 	stopQueue()
 	manager.Wait()
+	listener.Wait()
 	logger.Info("stopped")
 }

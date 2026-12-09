@@ -5,10 +5,12 @@ import pytest
 from app.pipeline.reviews_rules import (
     evaluate_review,
     is_junk_comment,
+    is_no_opinion_comment,
     is_valid_user_id,
     normalize_review_date,
     normalize_review_rating,
     pick_surviving_vote,
+    resolve_canonical,
 )
 
 NOW = datetime(2026, 12, 8, 12, 0, tzinfo=timezone.utc)
@@ -40,14 +42,65 @@ def test_usuarios_invalidos(value):
     assert not is_valid_user_id(value)
 
 
-@pytest.mark.parametrize("value", ["", "   ", "...", "none", "TEST", None])
+@pytest.mark.parametrize("value", ["", "   ", "...", "none", "TEST", "1234", " asdf ", "ASDFGHJKL", 42])
 def test_comentarios_basura(value):
     assert is_junk_comment(value)
 
 
-@pytest.mark.parametrize("value", ["ok", "awful", "great movie"])
-def test_comentarios_cortos_reales_no_son_basura(value):
+@pytest.mark.parametrize("value", ["ok", "awful", "great movie", "n/a", "movie", "1234 stars", None])
+def test_comentarios_cortos_reales_y_vaciados_no_son_basura(value):
     assert not is_junk_comment(value)
+
+
+@pytest.mark.parametrize("value", ["ok", " OK ", "idk", "n/a", "N/A", "No Comment"])
+def test_comentarios_sin_opinion(value):
+    assert is_no_opinion_comment(value)
+
+
+@pytest.mark.parametrize("value", ["okay movie", "good", "nice", "", None, "none"])
+def test_comentarios_con_opinion_o_basura_no_son_sin_opinion(value):
+    assert not is_no_opinion_comment(value)
+
+
+def test_comentario_ausente_sigue_siendo_basura():
+    raw = _review()
+    del raw["comment"]
+    evaluation = evaluate_review(raw, {MOVIE}, NOW)
+    assert (evaluation.removal.anomaly_type, evaluation.removal.field) == ("spam_review", "comment")
+
+
+@pytest.mark.parametrize(("rating", "after_rating"), [(4, 4), ("3", 3), (2.0, 2)])
+def test_sin_opinion_con_rating_valido_se_clasifica(rating, after_rating):
+    evaluation = evaluate_review(_review(comment=" N/A ", rating=rating), {MOVIE}, NOW)
+    assert evaluation.removal is None
+    spam = evaluation.changes[0]
+    assert (spam.anomaly_type, spam.field, spam.before, spam.after) == ("spam_review", "comment", " N/A ", None)
+    patch = evaluation.to_patch()
+    assert patch["comment"] is None
+    assert patch.get("rating", rating) == after_rating
+
+
+@pytest.mark.parametrize("rating", [None, 999, "bad"])
+def test_sin_opinion_sin_rating_recuperable_se_elimina(rating):
+    evaluation = evaluate_review(_review(comment="idk", rating=rating), {MOVIE}, NOW)
+    assert (evaluation.removal.anomaly_type, evaluation.removal.field) == ("spam_review", "comment")
+    assert evaluation.changes == []
+
+
+def test_sin_opinion_con_fecha_invalida_se_audita_solo_la_baja():
+    evaluation = evaluate_review(_review(comment="ok", date="yesterday"), {MOVIE}, NOW)
+    assert evaluation.removal.anomaly_type == "invalid_date"
+    assert evaluation.to_patch() is None
+
+
+def test_resena_ya_clasificada_no_cambia():
+    evaluation = evaluate_review(_review(comment=None), {MOVIE}, NOW)
+    assert evaluation.removal is None and evaluation.changes == []
+
+
+def test_resenas_de_usuarios_no_se_clasifican():
+    evaluation = evaluate_review(_review(comment="ok", source="user"), {MOVIE}, NOW)
+    assert evaluation.removal is None and evaluation.changes == []
 
 
 @pytest.mark.parametrize(
@@ -91,7 +144,7 @@ def test_precedencia_de_bajas():
     assert orphan.removal.anomaly_type == "orphan_review"
 
     bad_user = evaluate_review(_review(user_id="usr_0000", comment="..."), {MOVIE}, NOW)
-    assert (bad_user.removal.anomaly_type, bad_user.removal.field) == ("spam_review", "user_id")
+    assert (bad_user.removal.anomaly_type, bad_user.removal.field) == ("invalid_review_user", "user_id")
 
     junk = evaluate_review(_review(comment="none", date="yesterday"), {MOVIE}, NOW)
     assert (junk.removal.anomaly_type, junk.removal.field) == ("spam_review", "comment")
@@ -114,7 +167,7 @@ def test_correcciones_combinadas_generan_un_parche():
         "dateIso": "2024-04-06T00:00:00Z",
         "rating": 5,
     }
-    assert [c.anomaly_type for c in evaluation.changes] == ["invalid_date", "spam_review"]
+    assert [c.anomaly_type for c in evaluation.changes] == ["invalid_date", "invalid_review_rating"]
 
 
 def test_rating_fuera_de_rango_queda_nulo_para_el_llm():
@@ -122,7 +175,47 @@ def test_rating_fuera_de_rango_queda_nulo_para_el_llm():
     assert evaluation.to_patch() == {"id": "b" * 24, "rating": None}
     assert evaluation.rating_after is None
     change = evaluation.changes[0]
-    assert (change.field, change.before, change.after) == ("rating", 999, None)
+    assert (change.anomaly_type, change.field, change.before, change.after) == (
+        "invalid_review_rating", "rating", 999, None,
+    )
+
+
+DUPLICATE = "d" * 24
+
+
+def test_resena_de_pelicula_duplicada_se_reasigna_a_la_canonica():
+    evaluation = evaluate_review(
+        _review(movie_id={"$oid": DUPLICATE}, rating="4"), {MOVIE}, NOW, {DUPLICATE: MOVIE}
+    )
+    assert evaluation.removal is None
+    assert evaluation.movie_id == MOVIE
+    assert evaluation.to_patch() == {"id": "b" * 24, "movieId": MOVIE, "rating": 4}
+    reassigned = evaluation.changes[0]
+    assert (reassigned.anomaly_type, reassigned.field, reassigned.before, reassigned.after) == (
+        "duplicate_movie_review", "movie_id", DUPLICATE, MOVIE,
+    )
+
+
+def test_resena_reasignada_sigue_sujeta_a_las_demas_bajas():
+    evaluation = evaluate_review(
+        _review(movie_id={"$oid": DUPLICATE}, user_id="usr_0000"), {MOVIE}, NOW, {DUPLICATE: MOVIE}
+    )
+    assert evaluation.removal.anomaly_type == "invalid_review_user"
+    assert evaluation.to_patch() is None
+
+
+def test_canonica_inexistente_deja_la_resena_huerfana():
+    evaluation = evaluate_review(
+        _review(movie_id={"$oid": DUPLICATE}), {MOVIE}, NOW, {DUPLICATE: "e" * 24}
+    )
+    assert evaluation.removal.anomaly_type == "orphan_review"
+
+
+def test_resolve_canonical_sigue_cadenas_y_corta_ciclos():
+    chain = {"a": "b", "b": MOVIE}
+    assert resolve_canonical("a", chain, {MOVIE}) == MOVIE
+    assert resolve_canonical("a", {"a": "b", "b": "a"}, {MOVIE}) is None
+    assert resolve_canonical(MOVIE, chain, {MOVIE}) is None
 
 
 def test_voto_superviviente_prioriza_rating_fecha_comentario_e_id():

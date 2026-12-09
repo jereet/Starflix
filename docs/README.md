@@ -13,32 +13,39 @@ Visión general y diseño de componentes de la plataforma Starflix (DCIC-Flix26)
 ## Flujo general de componentes
 
 * **Frontend y Gateway**:
-  * `Frontend → API Gateway`
-  * `API Gateway → Recommendation Service`
+  * `Frontend → API Gateway` (único punto de entrada, bajo `/api/*`)
   * `API Gateway → Catalog Service`
-  * `API Gateway → AI Service`
-  * `API Gateway → Cleaning Service`
-  * `API Gateway → RabbitMQ`
+  * `API Gateway → Recommendation Service`
   * `API Gateway → Interaction Service`
+  * `API Gateway → Cleaning Service` (auditoría)
+  * `API Gateway → AI Service → LLM`
+  * `RabbitMQ (catalog.cleaned, recommendations.ready) → API Gateway` (solo escucha, con colas temporales)
+  * `API Gateway → Frontend (SSE en GET /api/events)`
 
-* **Catálogo e IA**:
-  * `Catalog Service → AI Service → LLM`
+* **Catálogo**:
   * `Catalog Service → Repository`
 
-* **Recomendaciones**:
-  * `Recommendation Service → Repository`
+* **Interacciones asincrónicas**:
+  * `Interaction Service → Repository` (validación de usuario y película; consulta de la reseña vigente)
+  * `Interaction Service → RabbitMQ (interactions)`
+  * `RabbitMQ (interactions) → Interaction Worker → Repository`
 
 * **Curación y Auditoría**:
-  * `Cleaning Service → Clean LLM → Repository MCP (Repository)`
+  * `Cleaning Service → LLM → Repository MCP (Repository)`
   * `Cleaning Service → Repository`
-  * `Cleaning Service → RabbitMQ`
+  * `Cleaning Service → RabbitMQ (catalog.cleaned)`
 
-* **Interacciones asincrónicas**:
-  * `Interaction Service → RabbitMQ`
-  * `RabbitMQ → Interaction Worker`
+* **Recomendaciones y habilitación progresiva**:
+  * `RabbitMQ (catalog.cleaned) → Recommendation Service` (cola durable)
+  * `RabbitMQ (catalog.cleaned) → Interaction Service / API Gateway` (colas temporales)
+  * `Recommendation Service → Repository`
+  * `Recommendation Service → RabbitMQ (recommendations.ready)`
+
+* **IA para el usuario**:
+  * `AI Service → Repository`
 
 * **Persistencia centralizada**:
-  * `Repository → MongoDB (Movies, Reviews, Audit Logs)`
+  * `Repository → MongoDB (movies, reviews, users, audit_logs, system_state, movies_quarantine, translations)`
 
 ---
 

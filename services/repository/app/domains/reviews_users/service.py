@@ -16,6 +16,7 @@ from app.domains.reviews_users.types import (
     ReviewPage,
     UpsertReviewInput,
     User,
+    UserReview,
     UsersResult,
 )
 from app.errors import bad_user_input, not_found, raise_mongo_error
@@ -120,6 +121,69 @@ async def get_reviews_by_movie(
     items = [map_review(doc) for doc in docs]
     meta = build_page_meta(total, page, limit)
     return ReviewPage(items=items, **meta)
+
+
+async def get_reviews_by_user(
+    db_manager: DatabaseManager,
+    settings: Settings,
+    user_id: str,
+    min_rating: int,
+    limit: int,
+) -> list[UserReview]:
+    """Reseñas de un usuario con `rating >= min_rating`, de mayor a menor calificación.
+
+    Desempata por fecha y `_id` descendentes. Acepta ratings válidos enteros o string
+    numérico (dataset sin curar) y descarta reseñas cuya película ya no existe en
+    `movies` (huérfanas o en cuarentena). Incluye el título de la película.
+    """
+    valid_user_id = require_valid_user_id(user_id, "userId")
+    if min_rating < 1 or min_rating > 5:
+        raise bad_user_input("El parámetro 'minRating' debe estar entre 1 y 5.")
+    if limit < 1 or limit > settings.max_page_limit:
+        raise bad_user_input(
+            f"El parámetro 'limit' debe estar entre 1 y {settings.max_page_limit}."
+        )
+
+    accepted = list(range(min_rating, 6))
+    pipeline: list[dict[str, Any]] = [
+        {
+            "$match": {
+                "user_id": valid_user_id,
+                "rating": {"$in": accepted + [str(value) for value in accepted]},
+            }
+        },
+        {"$addFields": {"_rating_num": {"$toInt": "$rating"}}},
+        {"$sort": {"_rating_num": -1, "date": -1, "_id": -1}},
+        {
+            "$lookup": {
+                "from": "movies",
+                "localField": "movie_id",
+                "foreignField": "_id",
+                "pipeline": [{"$project": {"title": 1}}],
+                "as": "_movie",
+            }
+        },
+        {"$match": {"_movie.0": {"$exists": True}}},
+        {"$limit": limit},
+    ]
+
+    try:
+        cursor = await db_manager.reviews.aggregate(pipeline)
+        docs = await cursor.to_list(length=limit)
+    except PyMongoError as exc:
+        raise_mongo_error(exc)
+
+    items: list[UserReview] = []
+    for doc in docs:
+        review = map_review(doc)
+        raw_title = doc["_movie"][0].get("title")
+        items.append(
+            UserReview(
+                **vars(review),
+                movie_title=raw_title if isinstance(raw_title, str) else "",
+            )
+        )
+    return items
 
 
 async def get_reviews_cursor(
@@ -248,6 +312,32 @@ async def get_user_by_id(
     return map_user(doc)
 
 
+async def get_review_by_user_and_movie(
+    db_manager: DatabaseManager,
+    user_id: str,
+    movie_id: str,
+) -> Review | None:
+    """Obtiene la reseña de un usuario sobre una película; `None` si no existe.
+
+    Si el catálogo aún no fue curado y hay votos duplicados para el par
+    `(user_id, movie_id)`, devuelve el más reciente (por `date` y luego `_id`).
+    """
+    valid_user_id = require_valid_user_id(user_id, "userId")
+    movie_oid = parse_object_id(movie_id, "movieId")
+
+    try:
+        doc = await db_manager.reviews.find_one(
+            {"user_id": valid_user_id, "movie_id": movie_oid},
+            sort=[("date", -1), ("_id", -1)],
+        )
+    except PyMongoError as exc:
+        raise_mongo_error(exc)
+
+    if doc is None:
+        return None
+    return map_review(doc)
+
+
 async def upsert_review(
     db_manager: DatabaseManager,
     input_data: UpsertReviewInput,
@@ -321,6 +411,37 @@ async def upsert_review(
     return map_review(doc)
 
 
+async def _validate_patch_movie_ids(
+    db_manager: DatabaseManager,
+    patches: list[ReviewCurationPatchInput],
+) -> dict[str, Any]:
+    """Valida los `movieId` de reasignación: deben existir en `movies` (nunca en cuarentena)."""
+    requested: dict[str, Any] = {}
+    for patch in patches:
+        if patch.movie_id is strawberry.UNSET:
+            continue
+        if patch.movie_id is None:
+            raise bad_user_input(
+                f"El parche para '{patch.id}' no puede dejar la reseña sin 'movieId'."
+            )
+        requested[str(patch.movie_id)] = parse_object_id(str(patch.movie_id), "movieId")
+    if not requested:
+        return requested
+    try:
+        existing = await db_manager.movies.find(
+            {"_id": {"$in": list(requested.values())}}, {"_id": 1}
+        ).to_list(length=len(requested))
+    except PyMongoError as exc:
+        raise_mongo_error(exc)
+    existing_ids = {doc["_id"] for doc in existing}
+    missing = [raw for raw, oid in requested.items() if oid not in existing_ids]
+    if missing:
+        raise not_found(
+            "No existe una película con id '" + "', '".join(sorted(missing)) + "'."
+        )
+    return requested
+
+
 async def bulk_curate_reviews(
     db_manager: DatabaseManager,
     settings: Settings,
@@ -341,10 +462,15 @@ async def bulk_curate_reviews(
             deleted_count=0,
         )
 
+    target_movie_oids = await _validate_patch_movie_ids(db_manager, patch_list)
+
     ops: list[UpdateOne | DeleteOne] = []
     for patch in patch_list:
         oid = parse_object_id(str(patch.id), "id")
         updates: dict[str, Any] = {}
+
+        if patch.movie_id is not strawberry.UNSET:
+            updates["movie_id"] = target_movie_oids[str(patch.movie_id)]
 
         if patch.rating is not strawberry.UNSET:
             if patch.rating is None:

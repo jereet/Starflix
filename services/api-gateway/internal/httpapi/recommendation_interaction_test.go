@@ -35,7 +35,7 @@ func newRecInteractionRouter(t *testing.T, recURL, interactionURL string, timeou
 	return NewRouter(RouterDeps{
 		Logger:         log,
 		Proxy:          proxyClient,
-		RabbitMQStatus: func() string { return "mock" },
+		RabbitMQStatus: func() string { return "connected" },
 	})
 }
 
@@ -91,6 +91,28 @@ func TestRecommendationRoutes(t *testing.T) {
 		}
 		if gotPath != "/internal/recommendations" || gotQuery.Has("userId") {
 			t.Errorf("upstream recibió path=%q query=%v, esperaba sin userId", gotPath, gotQuery)
+		}
+	})
+
+	t.Run("GET /api/recommendations reenvía limit y rechaza limit inválido", func(t *testing.T) {
+		req := httptest.NewRequest(http.MethodGet, "/api/recommendations?limit=30", nil)
+		rec := httptest.NewRecorder()
+		router.ServeHTTP(rec, req)
+		if rec.Code != http.StatusOK || gotQuery.Get("limit") != "30" {
+			t.Fatalf("status = %d query=%v, esperaba 200 con limit=30", rec.Code, gotQuery)
+		}
+
+		before := hits.Load()
+		for _, target := range []string{"/api/recommendations?limit=0", "/api/recommendations?limit=abc", "/api/recommendations?limit=101"} {
+			req := httptest.NewRequest(http.MethodGet, target, nil)
+			rec := httptest.NewRecorder()
+			router.ServeHTTP(rec, req)
+			if rec.Code != http.StatusBadRequest {
+				t.Errorf("%s: status = %d, esperaba 400", target, rec.Code)
+			}
+		}
+		if hits.Load() != before {
+			t.Errorf("upstream recibió llamadas ante limit inválido")
 		}
 	})
 
@@ -195,7 +217,7 @@ func TestInteractionRoute(t *testing.T) {
 
 		if returnLocked.Load() {
 			w.WriteHeader(http.StatusLocked)
-			_, _ = w.Write([]byte(`{"error":{"code":"CURATION_IN_PROGRESS","message":"Curación en curso."}}`))
+			_, _ = w.Write([]byte(`{"error":{"code":"SYSTEM_NOT_READY","message":"El catálogo todavía se está curando."}}`))
 			return
 		}
 
@@ -280,4 +302,110 @@ func TestInteractionRoute(t *testing.T) {
 			t.Fatalf("status = %d, esperaba 503", rec.Code)
 		}
 	})
+}
+
+func TestInteractionGetRoute(t *testing.T) {
+	const movieID = "64f000000000000000000001"
+	var hits atomic.Int32
+	var gotMethod, gotPath string
+	var gotQuery url.Values
+	var returnLocked atomic.Bool
+
+	interactionServer := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		hits.Add(1)
+		gotMethod = r.Method
+		gotPath = r.URL.Path
+		gotQuery = r.URL.Query()
+		w.Header().Set("Content-Type", "application/json")
+
+		if returnLocked.Load() {
+			w.Header().Set("Retry-After", "10")
+			w.WriteHeader(http.StatusLocked)
+			_, _ = w.Write([]byte(`{"error":{"code":"SYSTEM_NOT_READY","message":"Las interacciones todavía no están habilitadas."}}`))
+			return
+		}
+		_, _ = w.Write([]byte(`{"review":null}`))
+	}))
+	defer interactionServer.Close()
+
+	router := newRecInteractionRouter(t, "http://127.0.0.1:1", interactionServer.URL, 2*time.Second)
+
+	t.Run("reenvía movieId y userId a GET /internal/interactions", func(t *testing.T) {
+		req := httptest.NewRequest(http.MethodGet, "/api/interactions?movieId="+movieID+"&userId=usr_0042&extra=1", nil)
+		rec := httptest.NewRecorder()
+		router.ServeHTTP(rec, req)
+
+		if rec.Code != http.StatusOK {
+			t.Fatalf("status = %d, esperaba 200 (body: %s)", rec.Code, rec.Body.String())
+		}
+		if gotMethod != http.MethodGet || gotPath != "/internal/interactions" {
+			t.Errorf("upstream = %s %s, esperaba GET /internal/interactions", gotMethod, gotPath)
+		}
+		if gotQuery.Get("movieId") != movieID || gotQuery.Get("userId") != "usr_0042" || gotQuery.Has("extra") {
+			t.Errorf("query reenviada inesperada: %v", gotQuery)
+		}
+		if strings.TrimSpace(rec.Body.String()) != `{"review":null}` {
+			t.Errorf("body = %s", rec.Body.String())
+		}
+	})
+
+	t.Run("propaga 423 con Retry-After", func(t *testing.T) {
+		returnLocked.Store(true)
+		defer returnLocked.Store(false)
+
+		req := httptest.NewRequest(http.MethodGet, "/api/interactions?movieId="+movieID+"&userId=usr_0001", nil)
+		rec := httptest.NewRecorder()
+		router.ServeHTTP(rec, req)
+
+		if rec.Code != http.StatusLocked {
+			t.Fatalf("status = %d, esperaba 423", rec.Code)
+		}
+		if got := rec.Header().Get("Retry-After"); got != "10" {
+			t.Errorf("Retry-After = %q, esperaba 10", got)
+		}
+	})
+
+	t.Run("rechaza parámetros faltantes o malformados en el borde", func(t *testing.T) {
+		before := hits.Load()
+		for _, target := range []string{
+			"/api/interactions",
+			"/api/interactions?movieId=" + movieID,
+			"/api/interactions?userId=usr_0001",
+			"/api/interactions?movieId=malformado&userId=usr_0001",
+			"/api/interactions?movieId=" + movieID + "&userId=usr_9999",
+		} {
+			req := httptest.NewRequest(http.MethodGet, target, nil)
+			rec := httptest.NewRecorder()
+			router.ServeHTTP(rec, req)
+
+			if rec.Code != http.StatusBadRequest {
+				t.Errorf("%s: status = %d, esperaba 400", target, rec.Code)
+			}
+		}
+		if hits.Load() != before {
+			t.Errorf("interaction-service recibió %d llamadas ante entradas inválidas", hits.Load()-before)
+		}
+	})
+}
+
+func TestRecommendationLockedPropagatesRetryAfter(t *testing.T) {
+	recServer := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		w.Header().Set("Retry-After", "10")
+		w.WriteHeader(http.StatusLocked)
+		_, _ = w.Write([]byte(`{"error":{"code":"RECOMMENDATIONS_INDEXING","message":"El recomendador aún está indexando."}}`))
+	}))
+	defer recServer.Close()
+
+	router := newRecInteractionRouter(t, recServer.URL, "http://127.0.0.1:1", 2*time.Second)
+	req := httptest.NewRequest(http.MethodGet, "/api/recommendations?userId=usr_0001", nil)
+	rec := httptest.NewRecorder()
+	router.ServeHTTP(rec, req)
+
+	if rec.Code != http.StatusLocked {
+		t.Fatalf("status = %d, esperaba 423", rec.Code)
+	}
+	if got := rec.Header().Get("Retry-After"); got != "10" {
+		t.Errorf("Retry-After = %q, esperaba 10", got)
+	}
 }

@@ -1,13 +1,11 @@
 import { z } from 'zod';
 
 const logLevels = ['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent'] as const;
-const repositoryModes = ['graphql', 'mock'] as const;
 
 const envSchema = z.object({
   PORT: z.coerce.number().int().min(1).max(65535).default(3001),
   HOST: z.string().trim().min(1).default('0.0.0.0'),
   LOG_LEVEL: z.enum(logLevels).default('info'),
-  REPOSITORY_MODE: z.enum(repositoryModes).default('graphql'),
   REPOSITORY_URL: z
     .string()
     .trim()
@@ -18,7 +16,6 @@ const envSchema = z.object({
 });
 
 export type AppConfig = z.infer<typeof envSchema>;
-export type RepositoryMode = AppConfig['REPOSITORY_MODE'];
 
 export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
   const result = envSchema.safeParse(env);

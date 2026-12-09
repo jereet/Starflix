@@ -1,5 +1,4 @@
-import { apiFetch, USE_MOCKS } from './client'
-import { getMockAuditSummary, queryMockAuditEntries } from '../mocks/audit'
+import { apiFetch } from './client'
 import type {
   AuditEntriesQueryParams,
   AuditEntry,
@@ -10,10 +9,6 @@ import type { PaginatedResponse } from '../types/catalog'
 export const DEFAULT_AUDIT_PAGE_SIZE = 8
 
 export async function fetchAuditSummary(signal?: AbortSignal): Promise<AuditSummary> {
-  if (USE_MOCKS) {
-    return getMockAuditSummary()
-  }
-
   return apiFetch<AuditSummary>('/audit/summary', { signal })
 }
 
@@ -25,10 +20,6 @@ export async function fetchAuditEntries(
     type: params.type || undefined,
     page: Math.max(1, params.page ?? 1),
     limit: params.limit ?? DEFAULT_AUDIT_PAGE_SIZE,
-  }
-
-  if (USE_MOCKS) {
-    return queryMockAuditEntries(normalized)
   }
 
   const searchParams = new URLSearchParams()

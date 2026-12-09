@@ -17,6 +17,9 @@ ANOMALY_TYPES: tuple[str, ...] = (
     "invalid_imdb_rating",
     "title_whitespace",
     "spam_review",
+    "invalid_review_user",
+    "invalid_review_rating",
+    "duplicate_movie_review",
     "invalid_date",
     "orphan_review",
     "duplicate_vote",
@@ -31,6 +34,9 @@ AnomalyType = Literal[
     "invalid_imdb_rating",
     "title_whitespace",
     "spam_review",
+    "invalid_review_user",
+    "invalid_review_rating",
+    "duplicate_movie_review",
     "invalid_date",
     "orphan_review",
     "duplicate_vote",
@@ -55,6 +61,7 @@ def build_audit_router(repository: RepositoryGraphQLClient) -> APIRouter:
             "curationStatus": raw.get("curationStatus") or "pending",
             "totalRecords": int(raw.get("totalRecords") or 0),
             "byType": {anomaly: int(by_type.get(anomaly, 0)) for anomaly in ANOMALY_TYPES},
+            "byTypeAndStatus": _by_type_and_status(raw.get("byTypeAndStatus")),
             "updatedAt": raw.get("updatedAt"),
         }
 
@@ -81,6 +88,20 @@ def build_audit_router(repository: RepositoryGraphQLClient) -> APIRouter:
         }
 
     return router
+
+
+def _by_type_and_status(raw: Any) -> dict[str, dict[str, int]]:
+    """Desglose por acción (`fixed`, `removed`, ...) de cada tipo; `{}` si no hay registros."""
+    source = raw if isinstance(raw, dict) else {}
+    result: dict[str, dict[str, int]] = {}
+    for anomaly in ANOMALY_TYPES:
+        statuses = source.get(anomaly)
+        result[anomaly] = (
+            {str(status): int(count) for status, count in statuses.items() if int(count) > 0}
+            if isinstance(statuses, dict)
+            else {}
+        )
+    return result
 
 
 async def _call(awaitable):

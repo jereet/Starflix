@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"log/slog"
+	"sync"
 	"sync/atomic"
 	"time"
 
@@ -12,27 +13,39 @@ import (
 	"starflix/api-gateway/internal/config"
 )
 
-// AMQPSubscriber consume catalog.cleaned y recommendations.ready desde RabbitMQ con reconexión automática.
-type AMQPSubscriber struct {
-	cfg        config.RabbitMQConfig
-	dispatcher *Dispatcher
-	logger     *slog.Logger
-	status     atomic.Value
+const (
+	StatusConnected    = "connected"
+	StatusReconnecting = "reconnecting"
+)
+
+// Handler recibe cada evento válido. Se invoca concurrentemente desde una goroutine
+// por routing key, por lo que debe ser seguro para uso concurrente.
+type Handler func(Event)
+
+// Subscriber escucha routing keys del exchange topic mediante colas temporales exclusivas
+// (una por routing key) y reconecta automáticamente ante caídas del broker.
+type Subscriber struct {
+	cfg         config.RabbitMQConfig
+	routingKeys []string
+	handler     Handler
+	logger      *slog.Logger
+	status      atomic.Value
 }
 
-// NewAMQPSubscriber construye un consumidor AMQP listo para iniciarse con Start(ctx).
-func NewAMQPSubscriber(cfg config.RabbitMQConfig, sink EventSink, log *slog.Logger) *AMQPSubscriber {
-	s := &AMQPSubscriber{
-		cfg:        cfg,
-		dispatcher: NewDispatcher(sink, log),
-		logger:     log,
+// NewSubscriber construye un suscriptor listo para iniciarse con Start(ctx).
+func NewSubscriber(cfg config.RabbitMQConfig, routingKeys []string, handler Handler, log *slog.Logger) *Subscriber {
+	s := &Subscriber{
+		cfg:         cfg,
+		routingKeys: append([]string(nil), routingKeys...),
+		handler:     handler,
+		logger:      log,
 	}
 	s.status.Store(StatusReconnecting)
 	return s
 }
 
 // Status devuelve el estado actual de conectividad con RabbitMQ ("connected" o "reconnecting").
-func (s *AMQPSubscriber) Status() string {
+func (s *Subscriber) Status() string {
 	v, _ := s.status.Load().(string)
 	if v == "" {
 		return StatusReconnecting
@@ -41,7 +54,7 @@ func (s *AMQPSubscriber) Status() string {
 }
 
 // Start mantiene la conexión y el consumo hasta que ctx sea cancelado.
-func (s *AMQPSubscriber) Start(ctx context.Context) {
+func (s *Subscriber) Start(ctx context.Context) {
 	delay := s.cfg.ReconnectDelay
 	if delay <= 0 {
 		delay = 3 * time.Second
@@ -54,7 +67,6 @@ func (s *AMQPSubscriber) Start(ctx context.Context) {
 
 		err := s.consumeOnce(ctx)
 		s.status.Store(StatusReconnecting)
-
 		if ctx.Err() != nil {
 			return
 		}
@@ -78,7 +90,7 @@ func (s *AMQPSubscriber) Start(ctx context.Context) {
 	}
 }
 
-func (s *AMQPSubscriber) consumeOnce(ctx context.Context) error {
+func (s *Subscriber) consumeOnce(ctx context.Context) error {
 	conn, err := amqp.Dial(s.cfg.URL)
 	if err != nil {
 		return fmt.Errorf("dial AMQP: %w", err)
@@ -95,109 +107,93 @@ func (s *AMQPSubscriber) consumeOnce(ctx context.Context) error {
 		return fmt.Errorf("configurar QoS: %w", err)
 	}
 
-	// Exchange durable topic según docs/arquitectura/contratos.md.
-	if err := ch.ExchangeDeclare(
-		s.cfg.Exchange,
-		"topic",
-		true,  // durable
-		false, // auto-deleted
-		false, // internal
-		false, // no-wait
-		nil,
-	); err != nil {
+	// Declaración idempotente del exchange durable topic (docs/arquitectura/contratos.md).
+	if err := ch.ExchangeDeclare(s.cfg.Exchange, "topic", true, false, false, false, nil); err != nil {
 		return fmt.Errorf("declarar exchange %q: %w", s.cfg.Exchange, err)
 	}
 
-	// Asegurar las colas durables del contrato y sus bindings al exchange.
-	if err := declareAndBindDurableQueue(ch, s.cfg.Exchange, QueueCatalogCleaned, EventCatalogCleaned); err != nil {
-		return err
-	}
-	if err := declareAndBindDurableQueue(ch, s.cfg.Exchange, QueueRecommendationsReady, EventRecommendationsReady); err != nil {
-		return err
-	}
-
-	// Para catalog.cleaned (compartido con recommendation-service), usamos una cola exclusiva
-	// no durable ligada al mismo routing key para recibir una copia sin competir por el mensaje.
-	gatewayCleanedQueue, err := ch.QueueDeclare(
-		"",    // nombre efímero generado por RabbitMQ
-		false, // no durable (no agrega una 4ª cola durable)
-		true,  // auto-delete al cerrar conexión
-		true,  // exclusive
-		false, // no-wait
-		nil,
-	)
-	if err != nil {
-		return fmt.Errorf("declarar cola efímera para %s: %w", EventCatalogCleaned, err)
-	}
-	if err := ch.QueueBind(gatewayCleanedQueue.Name, EventCatalogCleaned, s.cfg.Exchange, false, nil); err != nil {
-		return fmt.Errorf("enlazar cola efímera a %s: %w", EventCatalogCleaned, err)
-	}
-
-	cleanedDeliveries, err := ch.Consume(
-		gatewayCleanedQueue.Name,
-		"api-gateway.catalog-cleaned",
-		false, // ack manual
-		true,  // exclusive
-		false,
-		false,
-		nil,
-	)
-	if err != nil {
-		return fmt.Errorf("consumir %s: %w", EventCatalogCleaned, err)
-	}
-
-	recReadyDeliveries, err := ch.Consume(
-		QueueRecommendationsReady,
-		"api-gateway.recommendations-ready",
-		false, // ack manual
-		false,
-		false,
-		false,
-		nil,
-	)
-	if err != nil {
-		return fmt.Errorf("consumir %s: %w", QueueRecommendationsReady, err)
+	streams := make(map[string]<-chan amqp.Delivery, len(s.routingKeys))
+	for _, key := range s.routingKeys {
+		deliveries, err := subscribeTemporary(ch, s.cfg.Exchange, key)
+		if err != nil {
+			return err
+		}
+		streams[key] = deliveries
 	}
 
 	s.status.Store(StatusConnected)
 	if s.logger != nil {
 		s.logger.Info("api-gateway conectado a RabbitMQ y escuchando eventos",
 			"exchange", s.cfg.Exchange,
-			"queues", []string{QueueCatalogCleaned, QueueRecommendationsReady},
+			"routing_keys", s.routingKeys,
 		)
 	}
 
 	connClose := conn.NotifyClose(make(chan *amqp.Error, 1))
 	chClose := ch.NotifyClose(make(chan *amqp.Error, 1))
 
-	for {
-		select {
-		case <-ctx.Done():
-			return nil
-		case amqpErr := <-connClose:
-			return fmt.Errorf("conexión cerrada por broker: %v", amqpErr)
-		case amqpErr := <-chClose:
-			return fmt.Errorf("canal cerrado por broker: %v", amqpErr)
-		case d, ok := <-cleanedDeliveries:
-			if !ok {
-				return fmt.Errorf("canal de deliveries %s cerrado", EventCatalogCleaned)
+	// Una goroutine por routing key; terminan cuando el canal de deliveries se cierra
+	// (cierre del canal AMQP, ya sea por el broker o por el defer de esta función).
+	var wg sync.WaitGroup
+	for key, deliveries := range streams {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			for d := range deliveries {
+				s.handleDelivery(key, d)
 			}
-			s.handleDelivery(d)
-		case d, ok := <-recReadyDeliveries:
-			if !ok {
-				return fmt.Errorf("canal de deliveries %s cerrado", EventRecommendationsReady)
-			}
-			s.handleDelivery(d)
-		}
+		}()
+	}
+	defer wg.Wait()
+
+	select {
+	case <-ctx.Done():
+		_ = ch.Close()
+		return nil
+	case amqpErr := <-connClose:
+		return fmt.Errorf("conexión cerrada por broker: %v", amqpErr)
+	case amqpErr := <-chClose:
+		return fmt.Errorf("canal cerrado por broker: %v", amqpErr)
 	}
 }
 
-func (s *AMQPSubscriber) handleDelivery(d amqp.Delivery) {
-	_, err := s.dispatcher.HandleMessage(d.MessageId, d.Body)
+// subscribeTemporary declara una cola temporal (nombre generado por el broker, no durable,
+// auto-delete y exclusiva), la enlaza a la routing key y comienza a consumirla con ack manual.
+// Cada suscriptor recibe así su propia copia del evento sin competir con las colas durables
+// de otros servicios.
+func subscribeTemporary(ch *amqp.Channel, exchange, routingKey string) (<-chan amqp.Delivery, error) {
+	q, err := ch.QueueDeclare(
+		"",    // nombre generado por RabbitMQ
+		false, // durable
+		true,  // auto-delete
+		true,  // exclusive
+		false, // no-wait
+		nil,
+	)
+	if err != nil {
+		return nil, fmt.Errorf("declarar cola temporal para %q: %w", routingKey, err)
+	}
+
+	if err := ch.QueueBind(q.Name, routingKey, exchange, false, nil); err != nil {
+		return nil, fmt.Errorf("enlazar cola temporal a %q (%q): %w", exchange, routingKey, err)
+	}
+
+	deliveries, err := ch.Consume(q.Name, "api-gateway."+routingKey, false, true, false, false, nil)
+	if err != nil {
+		return nil, fmt.Errorf("consumir cola temporal de %q: %w", routingKey, err)
+	}
+	return deliveries, nil
+}
+
+func (s *Subscriber) handleDelivery(routingKey string, d amqp.Delivery) {
+	ev, err := ParseEnvelope(d.Body)
+	if err == nil && ev.Type != routingKey {
+		err = fmt.Errorf("tipo %q no coincide con la routing key %q", ev.Type, routingKey)
+	}
 	if err != nil {
 		if s.logger != nil {
-			s.logger.Warn("descartando evento RabbitMQ malformado",
-				"routing_key", d.RoutingKey,
+			s.logger.Warn("descartando evento RabbitMQ inválido",
+				"routing_key", routingKey,
 				"message_id", d.MessageId,
 				"error", err.Error(),
 			)
@@ -205,24 +201,15 @@ func (s *AMQPSubscriber) handleDelivery(d amqp.Delivery) {
 		_ = d.Nack(false, false)
 		return
 	}
-	_ = d.Ack(false)
-}
 
-func declareAndBindDurableQueue(ch *amqp.Channel, exchange, queueName, routingKey string) error {
-	if _, err := ch.QueueDeclare(
-		queueName,
-		true,  // durable
-		false, // auto-delete
-		false, // exclusive
-		false, // no-wait
-		nil,
-	); err != nil {
-		return fmt.Errorf("declarar cola durable %q: %w", queueName, err)
+	if s.handler != nil {
+		s.handler(ev)
 	}
-	if err := ch.QueueBind(queueName, routingKey, exchange, false, nil); err != nil {
-		return fmt.Errorf("enlazar cola %q a %q (%q): %w", queueName, exchange, routingKey, err)
+	_ = d.Ack(false)
+
+	if s.logger != nil {
+		s.logger.Info("evento RabbitMQ recibido", "type", ev.Type, "message_id", d.MessageId, "data_version", ev.DataVersion)
 	}
-	return nil
 }
 
 func errString(err error) string {

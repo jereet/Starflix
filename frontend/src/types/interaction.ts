@@ -1,3 +1,5 @@
+import type { Review } from './catalog'
+
 export interface CreateInteractionInput {
   movieId: string
   userId: string
@@ -13,4 +15,8 @@ export interface InteractionAcceptedResponse {
   rating: number
   comment: string
   queuedAt: string
+}
+
+export interface UserInteractionResponse {
+  review: Review | null
 }

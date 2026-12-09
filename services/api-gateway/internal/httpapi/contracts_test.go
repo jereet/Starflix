@@ -11,12 +11,10 @@ import (
 
 	"starflix/api-gateway/internal/config"
 	"starflix/api-gateway/internal/logger"
-	"starflix/api-gateway/internal/messaging"
 	"starflix/api-gateway/internal/proxy"
-	"starflix/api-gateway/internal/state"
 )
 
-// TestFrontendAPIContracts reproduce todas las llamadas de frontend/src/api/* contra los 12 endpoints
+// TestFrontendAPIContracts reproduce las llamadas JSON de frontend/src/api/* contra los endpoints
 // públicos de docs/arquitectura/contratos.md + GET /health y verifica compatibilidad de payloads.
 func TestFrontendAPIContracts(t *testing.T) {
 	const movieID = "573a13c5f29313caabd6ee61"
@@ -25,17 +23,11 @@ func TestFrontendAPIContracts(t *testing.T) {
 		w.Header().Set("Content-Type", "application/json; charset=utf-8")
 		switch r.URL.Path {
 		case "/internal/movies":
-			w.Header().Set("X-Catalog-Partial", "false")
-			w.Header().Set("X-Curation-Status", "done")
-			_, _ = w.Write([]byte(`{"items":[{"id":"` + movieID + `","title":"Inception","year":2010,"runtime":148,"genres":["Action","Sci-Fi"],"directors":["Christopher Nolan"],"cast":["Leonardo DiCaprio"],"plot":"A thief...","fullplot":"Dom Cobb...","poster":"https://example.com/p.jpg","imdb":{"rating":8.8,"votes":1294646},"released":"2010-07-16T00:00:00Z","rated":"PG-13"}],"page":1,"limit":48,"total":1,"totalPages":1,"hasNextPage":false,"hasPrevPage":false,"partial":false,"curationStatus":"done"}`))
+			_, _ = w.Write([]byte(`{"items":[{"id":"` + movieID + `","title":"Inception","year":2010,"runtime":148,"genres":["Action","Sci-Fi"],"directors":["Christopher Nolan"],"cast":["Leonardo DiCaprio"],"plot":"A thief...","fullplot":"Dom Cobb...","poster":"https://example.com/p.jpg","imdb":{"rating":8.8,"votes":1294646},"released":"2010-07-16T00:00:00Z","rated":"PG-13"}],"page":1,"limit":48,"total":1,"totalPages":1,"hasNextPage":false,"hasPrevPage":false}`))
 		case "/internal/movies/" + movieID:
-			w.Header().Set("X-Catalog-Partial", "false")
-			w.Header().Set("X-Curation-Status", "done")
-			_, _ = w.Write([]byte(`{"id":"` + movieID + `","title":"Inception","year":2010,"runtime":148,"genres":["Action","Sci-Fi"],"directors":["Christopher Nolan"],"cast":["Leonardo DiCaprio"],"plot":"A thief...","fullplot":"Dom Cobb...","poster":"https://example.com/p.jpg","imdb":{"rating":8.8,"votes":1294646},"released":"2010-07-16T00:00:00Z","rated":"PG-13","partial":false,"curationStatus":"done"}`))
+			_, _ = w.Write([]byte(`{"id":"` + movieID + `","title":"Inception","year":2010,"runtime":148,"genres":["Action","Sci-Fi"],"directors":["Christopher Nolan"],"cast":["Leonardo DiCaprio"],"plot":"A thief...","fullplot":"Dom Cobb...","poster":"https://example.com/p.jpg","imdb":{"rating":8.8,"votes":1294646},"released":"2010-07-16T00:00:00Z","rated":"PG-13"}`))
 		case "/internal/movies/" + movieID + "/reviews":
-			w.Header().Set("X-Catalog-Partial", "false")
-			w.Header().Set("X-Curation-Status", "done")
-			_, _ = w.Write([]byte(`{"items":[{"id":"64f100000000000000000001","movieId":"` + movieID + `","userId":"usr_0001","userName":"Alice","rating":5,"comment":"Great!","date":"2025-06-02T17:57:32Z","source":"dataset"}],"page":1,"limit":5,"total":1,"totalPages":1,"hasNextPage":false,"hasPrevPage":false,"partial":false,"curationStatus":"done"}`))
+			_, _ = w.Write([]byte(`{"items":[{"id":"64f100000000000000000001","movieId":"` + movieID + `","userId":"usr_0001","userName":"Alice","rating":5,"comment":"Great!","date":"2025-06-02T17:57:32Z","source":"dataset"}],"page":1,"limit":5,"total":1,"totalPages":1,"hasNextPage":false,"hasPrevPage":false}`))
 		case "/internal/users":
 			_, _ = w.Write([]byte(`{"items":[{"id":"usr_0001","displayName":"Alice"}],"total":1}`))
 		default:
@@ -59,6 +51,10 @@ func TestFrontendAPIContracts(t *testing.T) {
 
 	interactionSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json; charset=utf-8")
+		if r.URL.Path == "/internal/interactions" && r.Method == http.MethodGet {
+			_, _ = w.Write([]byte(`{"review":null}`))
+			return
+		}
 		if r.URL.Path == "/internal/interactions" && r.Method == http.MethodPost {
 			w.WriteHeader(http.StatusAccepted)
 			_, _ = w.Write([]byte(`{"interactionId":"int_001","status":"queued","movieId":"` + movieID + `","userId":"usr_0001","rating":5,"comment":"Obra maestra","queuedAt":"2026-12-07T18:00:00Z"}`))
@@ -95,8 +91,6 @@ func TestFrontendAPIContracts(t *testing.T) {
 	defer aiSrv.Close()
 
 	log := logger.New("error", &bytes.Buffer{})
-	store := state.NewStore()
-	sub := messaging.NewMockSubscriber(store, log)
 	proxyClient := proxy.NewClient(proxy.ClientOptions{
 		Upstreams: config.UpstreamsConfig{
 			CatalogURL:        catalogSrv.URL,
@@ -107,15 +101,13 @@ func TestFrontendAPIContracts(t *testing.T) {
 			DefaultTimeout:    2 * time.Second,
 			AITimeout:         5 * time.Second,
 		},
-		Logger:   log,
-		Observer: store.ObserveUpstreamResponse,
+		Logger: log,
 	})
 
 	router := NewRouter(RouterDeps{
 		Logger:         log,
 		Proxy:          proxyClient,
-		RabbitMQStatus: sub.Status,
-		SystemStatus:   store.Snapshot,
+		RabbitMQStatus: func() string { return "connected" },
 	})
 
 	contractCalls := []struct {
@@ -132,13 +124,6 @@ func TestFrontendAPIContracts(t *testing.T) {
 			target:     "/health",
 			wantStatus: http.StatusOK,
 			wantKeys:   []string{"status", "service", "rabbitmq"},
-		},
-		{
-			name:       "GET /api/system/status",
-			method:     http.MethodGet,
-			target:     "/api/system/status",
-			wantStatus: http.StatusOK,
-			wantKeys:   []string{"state", "curation", "recommendations", "features", "updatedAt"},
 		},
 		{
 			name:       "GET /api/movies (frontend/src/api/catalog.ts)",
@@ -189,6 +174,13 @@ func TestFrontendAPIContracts(t *testing.T) {
 			body:       `{"movie_id":"` + movieID + `","user_id":"usr_0001","rating":5,"comment":"Obra maestra"}`,
 			wantStatus: http.StatusAccepted,
 			wantKeys:   []string{"interactionId", "status", "movieId", "userId", "rating", "comment", "queuedAt"},
+		},
+		{
+			name:       "GET /api/interactions (reseña propia del usuario)",
+			method:     http.MethodGet,
+			target:     "/api/interactions?movieId=" + movieID + "&userId=usr_0001",
+			wantStatus: http.StatusOK,
+			wantKeys:   []string{"review"},
 		},
 		{
 			name:       "GET /api/audit/summary",

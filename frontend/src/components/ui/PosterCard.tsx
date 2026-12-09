@@ -3,7 +3,7 @@ import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { Film, Star } from 'lucide-react'
 import type { Movie } from '../../types/catalog'
-import { getGenreLabel } from '../../mocks/catalog'
+import { getGenreLabel } from '../../constants/genres'
 import { getMoviePath } from '../../utils/slug'
 
 export interface PosterCardProps {

@@ -48,7 +48,7 @@ healthcheck:
 ```
 
 - **Sin falsos positivos en frío:** evita que `depends_on: condition: service_healthy` libere a `repository` u otros servicios mientras la importación todavía está a medio camino.
-- **Disponible con datos crudos:** `mongodb` pasa a `healthy` apenas finaliza la importación del dataset semilla, **antes** de que `cleaning-service` ejecute la curación. Así, el sistema puede servir el catálogo con datos crudos (respuestas parciales) en paralelo a la sanitización.
+- **Disponible con datos crudos:** `mongodb` pasa a `healthy` apenas finaliza la importación del dataset semilla, **antes** de que `cleaning-service` ejecute la curación. Así, el sistema puede servir el catálogo con los datos vigentes, aún sin curar, en paralelo a la sanitización.
 
 ---
 

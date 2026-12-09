@@ -67,22 +67,80 @@ La paleta base consta de cuatro colores. No se agregan colores de marca; superfi
 - `SectionHeader`: título, subtítulo opcional y enlace “Ver todo →”.
 - `Carousel`: controles anterior/siguiente, indicador numérico y barras; navegación por teclado; sin autoplay por defecto (si se activa: 8 s, pausa al interactuar y desactivado con `prefers-reduced-motion`).
 - `UserMenu`: pill con avatar, identificador activo y chevron con selector buscable.
-- Otros: `SearchField`, `StatusBanner`, `Skeleton`, `EmptyState`, `ErrorState`, `ReviewForm`, `ChatPanel`, `Footer`.
+- Otros: `SearchField`, `TopNotices` (avisos superiores), `Skeleton`, `EmptyState`, `ErrorState`, `ReviewForm`, `ChatPanel`, `Footer`.
 
 ---
 
 ## 6. Composición de pantallas y estados
 
-- **Home `/`:** header, hero con backdrop, eyebrow (“TU PRÓXIMA OBSESIÓN” / “RECOMENDADO PARA VOS”), título display, metadatos disponibles, sinopsis 2–3 líneas, CTAs “Ver ficha” / “Ver reseñas”; riel “Recomendadas para vos” (se oculta si no hay datos); sección “Según tu estado de ánimo” con 4 tiles de género hacia `/movies?genre=...`; footer.
+- **Home `/`:** header, carrusel principal (hero), rieles de recomendaciones solo con usuario activo, sección “Según tu estado de ánimo” con 4 tiles de género hacia `/movies?genre=...` y footer.
+  - **Carrusel principal:** siempre 10 películas, con backdrop, etiqueta del motivo del slide, título display, metadatos disponibles, sinopsis 2–3 líneas y CTAs “Ver ficha” / “Ver reseñas”. Controles anterior/siguiente, indicadores en barra (botones con `aria-current`), flechas del teclado y avance automático cada 15 s; sin indicador numérico de posición (cada slide se anuncia como “N de 10: Título”). Mientras carga se muestra un skeleton del mismo alto.
+  - **Sin usuario activo:** el carrusel se arma con populares en orden aleatorio: se piden 30 (`GET /api/recommendations?limit=30`) y se eligen 10 al azar con una semilla fija por carga de página (el orden no cambia con re-renders ni refetch). Etiqueta “Aclamada por Starflix”. No se muestran rieles de recomendaciones.
+  - **Con usuario activo:** el carrusel mezcla tres motivos sin duplicados: 4 “Recomendada para vos” (personalizadas, `GET /api/recommendations?userId`), 3 “Porque te gustó <Título>” (similares a películas que el usuario calificó con 4–5★, repartidas entre ellas) y 3 “Aclamada por Starflix” (populares al azar). Si una fuente no alcanza se completa con las otras en ese orden de prioridad, y los slides se intercalan (personalizada, porque te gustó, aclamada…). El carrusel se muestra cuando todas las fuentes respondieron, para no reordenarse.
+  - **Rieles con usuario activo**, en este orden: “Recomendados para vos” (`GET /api/recommendations?userId`), “Aclamadas por Starflix” (populares) y hasta tres “Porque te gustó <Título>” (`GET /api/movies/{id}/similar`), uno por película con reseña positiva del usuario (`rating >= 4`, 5★ primero y luego las más recientes, sin repetir; `GET /api/users/{userId}/reviews?minRating=4`). Sin reseñas positivas no se muestran. Cada riel se oculta si viene vacío.
+  - **Recomendaciones en `423` (arranque en frío):** el carrusel nunca queda vacío: usa 10 películas del catálogo al azar (`GET /api/movies`: primera página para conocer el total y luego una página aleatoria, prefiriendo títulos con póster) con la etiqueta neutra “TU PRÓXIMA OBSESIÓN”. Los rieles de recomendaciones se ocultan y se activa el aviso (ver §7). Si el catálogo de respaldo falla, el hero muestra error con reintento; si viene vacío, una bienvenida con acceso al catálogo.
 - **Exploración `/movies`:** título “Encontrá tu próxima favorita”, subtítulo, chips de género, grilla responsive y paginación accesible.
-- **Detalle `/movies/:id`:** backdrop con scrim, poster, metadatos, sinopsis corta y extendida, reparto y director; CTAs “Escribir reseña” y “Ver similares”; formulario, listado paginado de reseñas y riel de similares.
-- **Auditoría `/audit`:** tarjetas de métricas con números en acento, filtros por tipo y tabla antes/después + justificación LLM (tarjetas apiladas en mobile).
+- **Detalle `/movies/:id`:** backdrop con scrim, poster, metadatos, sinopsis corta y extendida, reparto y director; CTAs “Escribir reseña” y “Ver similares”; riel de similares, tarjeta “Tu reseña” (si el usuario activo ya votó), formulario de valoración/reseña y listado paginado de reseñas de la comunidad.
+- **Auditoría `/audit`:** tarjetas de métricas con números en acento, filtros por tipo y tabla antes/después + justificación LLM (tarjetas apiladas en mobile). El estado de la curación sale de `curationStatus` en `GET /api/audit/summary`; mientras sea `pending` o `running` la vista se refresca periódicamente y muestra métricas parciales.
 - **Asistente y traducción:** chat cinéfilo en panel lateral con historial y estados de carga/error; selector de idioma mediante chip en header o ficha.
-- **Estados:** skeletons, estados vacíos con acción, errores con reintento, placeholders para imágenes faltantes y banner de estado con `aria-live`.
+- **Estados:** skeletons, estados vacíos con acción, errores con reintento, placeholders para imágenes faltantes y avisos superiores con `aria-live` (ver §7).
 
 ---
 
-## 7. Accesibilidad y assets
+## 7. Avisos superiores y funcionalidades bloqueadas (`423`)
+
+El frontend no consulta un estado global del sistema. Descubre si cada funcionalidad está operativa por la respuesta de sus propios endpoints; `recommendation-service` e `interaction-service` responden `423` (con `Retry-After`, por defecto 10 s) mientras no estén listos.
+
+### Sonda global al cargar la app
+
+Para que los avisos de espera aparezcan en cualquier página (también en `/movies`, que no consume esos endpoints), el shell de la app hace una única sonda liviana al cargar:
+
+| Funcionalidad | Sonda | Resultado |
+|---|---|---|
+| Recomendaciones | `GET /api/recommendations` (sin `userId`: populares) | `423` mientras el índice se construye. |
+| Interacciones | `GET /api/interactions?movieId=000000000000000000000000&userId=usr_0001` | `423` mientras no estén habilitadas; ya habilitadas, `200 {"review": null}`. |
+
+- La sonda de interacciones usa identificadores fijos con formato válido para pasar la validación del Gateway (ObjectId de 24 hex y `usr_XXXX`); `interaction-service` responde `423` antes de validar o consultar datos, y la película inexistente no tiene reseñas, así que no depende del dataset.
+- Ante `423`, la funcionalidad pasa a espera exactamente igual que si una sección hubiera recibido ese `423` (mismo aviso, mismo bloqueo de secciones, detector silencioso con esa sonda y SSE). Un `2xx` o un error de red no hacen nada: cada sección sigue reaccionando a su propio endpoint.
+- Los avisos no se duplican: el estado es uno por funcionalidad, sin importar cuántas sondas o secciones reporten el `423`.
+
+### Reglas de bloqueo (solo aviso, sin cambio de layout)
+
+| Sección | Endpoint | Ante `423` |
+|---|---|---|
+| Rieles “Recomendados para vos”, “Aclamadas por Starflix” y “Porque te gustó…” (home) | `GET /api/recommendations` (con y sin `userId`) y `GET /api/movies/{id}/similar` | Se ocultan y se activa el aviso de espera de recomendaciones. |
+| Carrusel principal (home) | `GET /api/recommendations` | No se oculta: si todavía no tenía populares, usa películas del catálogo al azar con etiqueta neutra. |
+| Riel “Películas similares” (ficha) | `GET /api/movies/{id}/similar` | Se oculta y se activa el aviso de espera de recomendaciones. |
+| Reseña del usuario (ficha) | `GET /api/interactions?movieId&userId` | El formulario se muestra deshabilitado y se activa el aviso de espera de interacciones. |
+| Envío de reseña (ficha) | `POST /api/interactions` | No se pierde lo escrito; la sección queda deshabilitada y se activa el aviso de espera de interacciones. |
+
+- Una sección bloqueada por `423` **no se habilita sola**: queda oculta o deshabilitada hasta que el usuario recarga la página, aunque el backend ya esté disponible. El bloqueo aplica a toda la funcionalidad durante la vida de la página (otras fichas tampoco muestran similares hasta recargar).
+- Si en la carga inicial todo responde `200`, no se muestra ningún aviso.
+
+### Avisos
+
+Los avisos se muestran debajo del header, en una región `role="status"` con `aria-live="polite"`. Textos:
+
+| Funcionalidad | Espera | Disponible |
+|---|---|---|
+| Recomendaciones | “Se está trabajando en las recomendaciones, recibirás una notificación cuando estén disponibles.” | “Recomendaciones disponibles: recargá la página para recibir recomendaciones de películas.” |
+| Interacciones | “Se está trabajando en la habilitación de las interacciones, recibirás una notificación cuando estén disponibles.” | “Interacciones disponibles: recargá la página para poder dejar reseñas y valoraciones en las películas” |
+
+- El aviso de disponible reemplaza al de espera de la misma funcionalidad y se puede cerrar; los de espera no se cierran.
+- Todo aviso de disponible ofrece el botón **Recargar**. Si las dos funcionalidades están disponibles a la vez, el botón aparece una sola vez, en el último aviso de la lista, porque una recarga habilita ambas.
+- Fuentes del aviso de disponible:
+  1. **SSE `GET /api/events`** (`text/event-stream`): eventos `recommendations.available` e `interactions.available` con data `{"dataVersion": string|null}` y keep-alive `: ping`. La SPA abre una única conexión `EventSource` para toda la app mientras exista alguna espera activa.
+  2. **Detector silencioso:** mientras haya una espera activa, se reintenta en segundo plano el endpoint que dio `423` respetando `Retry-After`. Cuando responde `2xx` se muestra el aviso de disponible, sin renderizar la sección ni modificar los datos que la pintan.
+- Nginx sirve `/api/events` sin buffering, caché ni compresión para no demorar los eventos.
+
+### “Tu reseña”
+
+- Con un usuario activo, la ficha consulta `GET /api/interactions?movieId&userId` (`200 {"review": Review|null}`). Si existe reseña, se muestra la tarjeta **“Tu reseña”** con calificación, comentario y fecha, y el formulario queda precargado con esos valores.
+- Al enviar (`202`), se muestra una confirmación clara (“¡Listo! Tu reseña se envió correctamente.”), sin mencionar colas ni estados internos, y la tarjeta se actualiza con lo enviado. El listado de reseñas de la comunidad se sigue mostrando debajo.
+
+---
+
+## 8. Accesibilidad y assets
 
 - Landmarks semánticos, enlace “Saltar al contenido”, foco visible en `#732EE1` y navegación completa por teclado.
 - Objetivos táctiles `≥44px`; sin desborde horizontal desde `320px`.
@@ -98,6 +156,7 @@ La paleta base consta de cuatro colores. No se agregan colores de marca; superfi
 
 - Ver [sistema-de-diseno.md](../../frontend/docs/sistema-de-diseno.md) para detalles sobre la implementación concreta en Tailwind/TSX, recetas de componentes y pendientes conocidos de `frontend/src`.
 - Ver [contratos.md](contratos.md) para detalles sobre los endpoints `/api/*` consumidos por el frontend.
+- Ver [integracion-api.md](../../frontend/docs/integracion-api.md) para detalles sobre la implementación del cliente HTTP, los avisos, el detector silencioso, SSE y los tests del frontend.
 - Ver [catalogo.md](../specs/catalogo.md) para detalles sobre requerimientos de exploración, búsqueda, detalle y reseñas.
 - Ver [identidad-usuario.md](../specs/identidad-usuario.md) para detalles sobre el selector de identidad y persistencia en cliente.
 - Ver [auditoria.md](../specs/auditoria.md) para detalles sobre la ruta oculta `/audit`.

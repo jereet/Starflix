@@ -35,23 +35,18 @@ const (
 	defaultMaxResponseBytes = 10 << 20 // 10 MiB
 )
 
+// allowedResponseHeaders son los únicos headers upstream que se reenvían al cliente.
+// Retry-After acompaña a los 423 de recommendation-service e interaction-service.
 var allowedResponseHeaders = []string{
 	"Content-Type",
-	"X-Catalog-Partial",
-	"X-Curation-Status",
 	"Cache-Control",
 	"Retry-After",
 }
-
-// ResponseObserver recibe notificaciones pasivas de las respuestas de microservicios
-// (utilizado para actualizar señales de estado sin consultar a Repository).
-type ResponseObserver func(service Service, statusCode int, headers http.Header)
 
 // ClientOptions configura la instancia del cliente proxy hacia los upstreams.
 type ClientOptions struct {
 	Upstreams        config.UpstreamsConfig
 	Logger           *slog.Logger
-	Observer         ResponseObserver
 	HTTPClient       *http.Client
 	MaxResponseBytes int64
 }
@@ -77,7 +72,6 @@ type Client struct {
 	httpClient       *http.Client
 	endpoints        map[Service]upstreamEndpoint
 	logger           *slog.Logger
-	observer         ResponseObserver
 	maxResponseBytes int64
 }
 
@@ -143,7 +137,6 @@ func NewClient(opts ClientOptions) *Client {
 		httpClient:       httpClient,
 		endpoints:        endpoints,
 		logger:           opts.Logger,
-		observer:         opts.Observer,
 		maxResponseBytes: maxBytes,
 	}
 }
@@ -244,10 +237,6 @@ func (c *Client) Forward(w http.ResponseWriter, r *http.Request, opts ForwardOpt
 		)
 		writeUnavailableError(w, endpoint.displayName)
 		return
-	}
-
-	if c.observer != nil {
-		c.observer(opts.Service, resp.StatusCode, resp.Header.Clone())
 	}
 
 	if resp.StatusCode >= http.StatusInternalServerError {

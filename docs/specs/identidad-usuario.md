@@ -2,7 +2,7 @@
 
 ## Generales
 
-Permitir que el visitante elija una identidad entre los usuarios existentes del catálogo (`usr_0001` a `usr_2000`, presentes desnormalizados en `reviews` o materializados en `users`) y realice acciones en su nombre, sin un sistema de autenticación.
+Permitir que el visitante elija una identidad entre los usuarios existentes del catálogo (`usr_0001` a `usr_2000`, desnormalizados en `reviews` y materializados por `Repository` en `users`) y realice acciones en su nombre, sin un sistema de autenticación.
 
 ## Requerimientos
 
@@ -54,6 +54,6 @@ El sistema DEBE rechazar identificadores que no pertenezcan al conjunto válido 
 ## Referencias
 
 - Ver [dataset.md](../datos/dataset.md) para detalles sobre los usuarios `usr_0001`–`usr_2000` desnormalizados en `reviews` y las anomalías `""` y `"usr_0000"`.
-- Ver [modelo-datos.md](../datos/modelo-datos.md) para detalles sobre la colección derivada/opcional `users`.
+- Ver [modelo-datos.md](../datos/modelo-datos.md) para detalles sobre la colección derivada `users`.
 - Ver [frontend.md](../arquitectura/frontend.md) para detalles sobre el componente `UserMenu` y la persistencia en `localStorage`.
 - Ver [notas-y-propuestas.md](../arquitectura/notas-y-propuestas.md) para detalles sobre propuestas futuras de usuarios dinámicos.

@@ -10,7 +10,6 @@ describe('loadConfig', () => {
       PORT: 3001,
       HOST: '0.0.0.0',
       LOG_LEVEL: 'info',
-      REPOSITORY_MODE: 'graphql',
       REPOSITORY_URL: 'http://repository:8000',
       REPOSITORY_TIMEOUT_MS: 5000,
     });
@@ -21,7 +20,6 @@ describe('loadConfig', () => {
       PORT: '4000',
       HOST: '127.0.0.1',
       LOG_LEVEL: 'debug',
-      REPOSITORY_MODE: 'mock',
       REPOSITORY_URL: 'http://localhost:8000///',
       REPOSITORY_TIMEOUT_MS: '2500',
     });
@@ -30,7 +28,6 @@ describe('loadConfig', () => {
       PORT: 4000,
       HOST: '127.0.0.1',
       LOG_LEVEL: 'debug',
-      REPOSITORY_MODE: 'mock',
       REPOSITORY_URL: 'http://localhost:8000',
       REPOSITORY_TIMEOUT_MS: 2500,
     });
@@ -39,12 +36,6 @@ describe('loadConfig', () => {
   it('rejects invalid port values', () => {
     expect(() => loadConfig({ PORT: '0' })).toThrow(/Invalid environment configuration/);
     expect(() => loadConfig({ PORT: 'not-a-port' })).toThrow(/Invalid environment configuration/);
-  });
-
-  it('rejects unsupported repository modes', () => {
-    expect(() => loadConfig({ REPOSITORY_MODE: 'mongo' })).toThrow(
-      /Invalid environment configuration/,
-    );
   });
 
   it('rejects invalid REPOSITORY_URL and REPOSITORY_TIMEOUT_MS', () => {
@@ -59,7 +50,7 @@ describe('loadConfig', () => {
 
 describe('buildApp', () => {
   it('creates and closes a Fastify instance cleanly', async () => {
-    const config = loadConfig({ LOG_LEVEL: 'silent', REPOSITORY_MODE: 'mock' });
+    const config = loadConfig({ LOG_LEVEL: 'silent' });
     const app = buildApp({ config });
 
     await app.ready();

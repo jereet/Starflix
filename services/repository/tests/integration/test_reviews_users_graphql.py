@@ -479,3 +479,131 @@ async def test_bulk_curate_reviews_patches_and_deletes(
     assert patched_doc["comment"] == "Original"
     assert patched_doc["date"] == datetime(2024, 4, 6, 0, 0, tzinfo=timezone.utc)
     assert await test_db.reviews.find_one({"_id": id_delete}) is None
+
+
+@pytest.mark.asyncio
+async def test_bulk_curate_reviews_reassigns_movie_id(
+    graphql_client: AsyncClient,
+    test_db: DatabaseManager,
+) -> None:
+    canonical_id = ObjectId()
+    duplicate_id = ObjectId()
+    review_id = ObjectId()
+    await test_db.movies.insert_one({"_id": canonical_id, "title": "Heat", "year": 1995})
+    await test_db.reviews.insert_one(
+        {"_id": review_id, "movie_id": duplicate_id, "user_id": "usr_0021", "rating": 4}
+    )
+    mutation = """
+    mutation($patches: [ReviewCurationPatchInput!]) {
+      bulkCurateReviews(patches: $patches) { modifiedCount }
+    }
+    """
+    ok = await _gql(
+        graphql_client,
+        mutation,
+        {"patches": [{"id": str(review_id), "movieId": str(canonical_id)}]},
+    )
+    assert "errors" not in ok
+    assert ok["data"]["bulkCurateReviews"]["modifiedCount"] == 1
+    doc = await test_db.reviews.find_one({"_id": review_id})
+    assert doc is not None and doc["movie_id"] == canonical_id
+
+    missing = await _gql(
+        graphql_client,
+        mutation,
+        {"patches": [{"id": str(review_id), "movieId": str(duplicate_id)}]},
+    )
+    assert missing["errors"][0]["extensions"]["code"] == "NOT_FOUND"
+
+
+@pytest.mark.asyncio
+async def test_review_by_user_and_movie(
+    graphql_client: AsyncClient,
+    test_db: DatabaseManager,
+) -> None:
+    movie_id = ObjectId()
+    await test_db.reviews.insert_many(
+        [
+            {
+                "_id": ObjectId(),
+                "movie_id": movie_id,
+                "user_id": "usr_0001",
+                "rating": 2,
+                "comment": "Voto viejo",
+                "date": datetime(2024, 1, 1, tzinfo=timezone.utc),
+            },
+            {
+                "_id": ObjectId(),
+                "movie_id": movie_id,
+                "user_id": "usr_0001",
+                "rating": 5,
+                "comment": "Voto nuevo",
+                "date": datetime(2024, 6, 1, tzinfo=timezone.utc),
+            },
+        ]
+    )
+
+    query = """
+    query($userId: ID!, $movieId: ID!) {
+      review(userId: $userId, movieId: $movieId) { movieId userId rating comment }
+    }
+    """
+    body = await _gql(graphql_client, query, {"userId": "usr_0001", "movieId": str(movie_id)})
+    assert body["data"]["review"] == {
+        "movieId": str(movie_id),
+        "userId": "usr_0001",
+        "rating": 5,
+        "comment": "Voto nuevo",
+    }
+
+    missing = await _gql(graphql_client, query, {"userId": "usr_0002", "movieId": str(movie_id)})
+    assert missing["data"]["review"] is None
+
+    invalid = await _gql(graphql_client, query, {"userId": "usr_9999", "movieId": str(movie_id)})
+    assert invalid["errors"][0]["extensions"]["code"] == "BAD_USER_INPUT"
+
+
+@pytest.mark.asyncio
+async def test_reviews_by_user_orders_filters_and_includes_title(
+    graphql_client: AsyncClient,
+    test_db: DatabaseManager,
+) -> None:
+    matrix, alien, heat = ObjectId(), ObjectId(), ObjectId()
+    orphan = ObjectId()
+    await test_db.movies.insert_many(
+        [
+            {"_id": matrix, "title": "Matrix"},
+            {"_id": alien, "title": "Alien"},
+            {"_id": heat, "title": "Heat"},
+        ]
+    )
+    base = {"user_id": "usr_0001", "comment": "", "user_name": "Ana"}
+    await test_db.reviews.insert_many(
+        [
+            {**base, "movie_id": matrix, "rating": 4, "date": datetime(2025, 3, 1, tzinfo=timezone.utc)},
+            {**base, "movie_id": alien, "rating": "5", "date": datetime(2024, 1, 1, tzinfo=timezone.utc)},
+            {**base, "movie_id": heat, "rating": 3, "date": datetime(2025, 5, 1, tzinfo=timezone.utc)},
+            {**base, "movie_id": orphan, "rating": 5, "date": datetime(2025, 6, 1, tzinfo=timezone.utc)},
+            {**base, "movie_id": heat, "user_id": "usr_0002", "rating": 5},
+        ]
+    )
+
+    query = """
+    query($userId: ID!, $minRating: Int!, $limit: Int!) {
+      reviewsByUser(userId: $userId, minRating: $minRating, limit: $limit) {
+        movieId
+        movieTitle
+        rating
+      }
+    }
+    """
+    payload = await _gql(
+        graphql_client, query, {"userId": "usr_0001", "minRating": 4, "limit": 5}
+    )
+    assert "errors" not in payload
+    items = payload["data"]["reviewsByUser"]
+    assert [item["movieTitle"] for item in items] == ["Alien", "Matrix"]
+    assert [item["rating"] for item in items] == [5, 4]
+
+    bad = await _gql(graphql_client, query, {"userId": "usr_9999", "minRating": 4, "limit": 5})
+    assert bad["errors"][0]["extensions"]["code"] == "BAD_USER_INPUT"

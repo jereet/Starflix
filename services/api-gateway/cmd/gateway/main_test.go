@@ -15,8 +15,11 @@ func TestRunStartsAndShutsDownGracefully(t *testing.T) {
 		switch key {
 		case "HOST":
 			return "127.0.0.1", true
-		case "RABBITMQ_MODE":
-			return config.RabbitMQModeMock, true
+		case "RABBITMQ_URL":
+			// Broker inexistente: el suscriptor queda reintentando sin bloquear el arranque.
+			return "amqp://guest:guest@127.0.0.1:1/", true
+		case "RABBITMQ_RECONNECT_MS":
+			return "50", true
 		default:
 			return "", false
 		}

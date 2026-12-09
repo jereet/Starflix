@@ -2,6 +2,7 @@ package interaction
 
 import (
 	"regexp"
+	"strconv"
 	"strings"
 	"unicode/utf8"
 )
@@ -13,6 +14,9 @@ const (
 	MinRating = 1
 	// MaxRating is the highest accepted rating.
 	MaxRating = 5
+	// MinUserNumber and MaxUserNumber bound the fixed identity set usr_0001..usr_2000.
+	MinUserNumber = 1
+	MaxUserNumber = 2000
 )
 
 var (
@@ -40,18 +44,8 @@ func (e *ValidationError) Error() string {
 
 // Validate checks the domain rules and normalizes the comment.
 func Validate(input *Input) *ValidationError {
-	if !userIDPattern.MatchString(input.UserID) {
-		return &ValidationError{
-			Code:    CodeInvalidUserID,
-			Message: "user_id must match usr_XXXX",
-		}
-	}
-
-	if !movieIDPattern.MatchString(input.MovieID) {
-		return &ValidationError{
-			Code:    CodeInvalidMovieID,
-			Message: "movie_id must be a 24-character hexadecimal ObjectId",
-		}
+	if err := validateIdentifiers(input.UserID, input.MovieID, "user_id", "movie_id"); err != nil {
+		return err
 	}
 
 	if input.Rating < MinRating || input.Rating > MaxRating {
@@ -76,5 +70,39 @@ func Validate(input *Input) *ValidationError {
 		input.Comment = &trimmed
 	}
 
+	return nil
+}
+
+// ValidateReviewQuery checks only the format of the identifiers used by the
+// review lookup (query params userId and movieId). The usr_0001..usr_2000
+// range is part of the identity format in the public contract, so it is
+// checked locally without asking Repository.
+func ValidateReviewQuery(userID, movieID string) *ValidationError {
+	if err := validateIdentifiers(userID, movieID, "userId", "movieId"); err != nil {
+		return err
+	}
+	if number, _ := strconv.Atoi(userID[len("usr_"):]); number < MinUserNumber || number > MaxUserNumber {
+		return &ValidationError{
+			Code:    CodeInvalidUserID,
+			Message: "userId must be between usr_0001 and usr_2000",
+		}
+	}
+	return nil
+}
+
+func validateIdentifiers(userID, movieID, userField, movieField string) *ValidationError {
+	if !userIDPattern.MatchString(userID) {
+		return &ValidationError{
+			Code:    CodeInvalidUserID,
+			Message: userField + " must match usr_XXXX",
+		}
+	}
+
+	if !movieIDPattern.MatchString(movieID) {
+		return &ValidationError{
+			Code:    CodeInvalidMovieID,
+			Message: movieField + " must be a 24-character hexadecimal ObjectId",
+		}
+	}
 	return nil
 }

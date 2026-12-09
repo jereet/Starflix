@@ -16,6 +16,11 @@ El agente DEBE detectar películas redundantes y conservar una única versión c
 - **Y** mueve los duplicados a cuarentena
 - **Y** registra la decisión en la auditoría
 
+#### Escenario: Reseñas de una película duplicada
+- **CUANDO** una reseña referencia una película movida a cuarentena por duplicada
+- **ENTONCES** el agente la reasigna a la película canónica y registra la reasignación en la auditoría
+- **Y** si con la reasignación el usuario queda con dos votos sobre la canónica, se consolidan como votos duplicados
+
 ### Requerimiento: Normalización de años
 
 El agente DEBE convertir los años corruptos o almacenados como texto a un valor numérico válido.
@@ -66,12 +71,23 @@ El agente DEBE normalizar las calificaciones de IMDb al rango esperado y elimina
 
 ### Requerimiento: Purga de comentarios basura
 
-El agente DEBE detectar comentarios vacíos o sin contenido útil en el dataset semilla, como `"..."`, `""`, `"none"` o `"test"`, y eliminarlos registrando la baja en auditoría.
+El agente DEBE detectar comentarios vacíos o sin contenido útil en el dataset semilla, como `"..."`, `""`, `"none"`, `"test"`, `"1234"`, `"asdf"` o `"asdfghjkl"`, y eliminarlos registrando la baja en auditoría. Los comentarios sin opinión (`"ok"`, `"idk"`, `"n/a"`, `"no comment"`) se clasifican: se conserva el voto si su calificación es válida y se vacía el comentario.
 
 #### Escenario: Comentario sin contenido
 - **CUANDO** una reseña del dataset semilla contiene solo texto vacío o una cadena de relleno conocida
 - **ENTONCES** el agente la elimina y registra la decisión en la auditoría
 - **Y** no se contabiliza como una reseña válida del catálogo
+
+#### Escenario: Comentario sin opinión con calificación válida
+- **CUANDO** una reseña del dataset semilla tiene una calificación válida y un comentario sin opinión, como `"ok"`, `"idk"`, `"n/a"` o `"no comment"`
+- **ENTONCES** el agente conserva el voto y vacía el comentario
+- **Y** registra en la auditoría el texto original como corrección del comentario
+- **Y** una nueva ejecución de la curación no elimina la reseña ya clasificada
+
+#### Escenario: Comentario sin opinión sin calificación recuperable
+- **CUANDO** una reseña del dataset semilla tiene un comentario sin opinión y su calificación es nula o no puede recuperarse
+- **ENTONCES** el agente la elimina y registra la baja en la auditoría
+- **Y** no consulta al LLM para inferir la calificación
 
 ### Requerimiento: Normalización de fechas
 
@@ -89,7 +105,7 @@ El agente DEBE convertir las fechas almacenadas como cadenas dispares o valores 
 
 ### Requerimiento: Eliminación de reseñas huérfanas
 
-El agente DEBE eliminar las reseñas cuyo `movie_id` no corresponda a ninguna película existente.
+El agente DEBE eliminar las reseñas cuyo `movie_id` no corresponda a ninguna película existente ni a un duplicado con película canónica.
 
 #### Escenario: Reseña sin película asociada
 - **CUANDO** una reseña referencia un `movie_id` inexistente en la colección de películas

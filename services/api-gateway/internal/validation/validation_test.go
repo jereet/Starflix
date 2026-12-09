@@ -119,6 +119,26 @@ func TestValidatePagination(t *testing.T) {
 	}
 }
 
+func TestValidateMinRating(t *testing.T) {
+	for raw, wantErr := range map[string]bool{
+		"":            false,
+		"minRating=1": false,
+		"minRating=5": false,
+		"minRating=0": true,
+		"minRating=6": true,
+		"minRating=":  true,
+		"minRating=x": true,
+	} {
+		q, _ := url.ParseQuery(raw)
+		err := ValidateMinRating(q)
+		if wantErr {
+			assertValidationError(t, err)
+		} else if err != nil {
+			t.Fatalf("no esperaba error para %q, obtuvo: %v", raw, err)
+		}
+	}
+}
+
 func TestValidateAuditType(t *testing.T) {
 	validTypes := []string{
 		"",
@@ -129,6 +149,9 @@ func TestValidateAuditType(t *testing.T) {
 		"invalid_imdb_rating",
 		"title_whitespace",
 		"spam_review",
+		"invalid_review_user",
+		"invalid_review_rating",
+		"duplicate_movie_review",
 		"invalid_date",
 		"orphan_review",
 		"duplicate_vote",
@@ -141,7 +164,7 @@ func TestValidateAuditType(t *testing.T) {
 		}
 	}
 
-	for _, invalid := range []string{"unknown_anomaly", "SPAM_REVIEW", "drop_table"} {
+	for _, invalid := range []string{"unknown_anomaly", "SPAM_REVIEW", "drop_table", "reassigned_review"} {
 		assertValidationError(t, ValidateAuditType(invalid))
 	}
 }

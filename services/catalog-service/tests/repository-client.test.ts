@@ -1,11 +1,8 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import {
-  createRepositoryClient,
-  GraphqlRepositoryClient,
-  MockRepositoryClient,
-} from '../src/clients/index.js';
+import { GraphqlRepositoryClient } from '../src/clients/index.js';
 import { loadConfig } from '../src/config/env.js';
 import { AppError } from '../src/errors/httpErrors.js';
+import { MockRepositoryClient } from './support/mockRepositoryClient.js';
 
 function jsonResponse(body: unknown, status = 200): Response {
   return new Response(JSON.stringify(body), {
@@ -13,16 +10,6 @@ function jsonResponse(body: unknown, status = 200): Response {
     headers: { 'Content-Type': 'application/json' },
   });
 }
-
-describe('createRepositoryClient', () => {
-  it('selects client implementation based on REPOSITORY_MODE', () => {
-    const mockClient = createRepositoryClient(loadConfig({ REPOSITORY_MODE: 'mock' }));
-    const graphqlClient = createRepositoryClient(loadConfig({ REPOSITORY_MODE: 'graphql' }));
-
-    expect(mockClient).toBeInstanceOf(MockRepositoryClient);
-    expect(graphqlClient).toBeInstanceOf(GraphqlRepositoryClient);
-  });
-});
 
 describe('GraphqlRepositoryClient', () => {
   afterEach(() => {
@@ -35,11 +22,10 @@ describe('GraphqlRepositoryClient', () => {
     REPOSITORY_TIMEOUT_MS: '1500',
   });
 
-  it('sends listMovies GraphQL query with variables and returns page + curationStatus', async () => {
+  it('sends listMovies GraphQL query with variables and returns the page without querying systemState', async () => {
     const fetchMock = vi.fn<typeof fetch>().mockResolvedValueOnce(
       jsonResponse({
         data: {
-          systemState: { curation: { status: 'running' } },
           movies: {
             items: [
               {
@@ -78,9 +64,9 @@ describe('GraphqlRepositoryClient', () => {
       genres: ['Sci-Fi', 'Thriller'],
     });
 
-    expect(result.curationStatus).toBe('running');
-    expect(result.movies.items).toHaveLength(1);
-    expect(result.movies.items[0]?.title).toBe('Blade Runner');
+    expect(result).not.toHaveProperty('curationStatus');
+    expect(result.items).toHaveLength(1);
+    expect(result.items[0]?.title).toBe('Blade Runner');
 
     const [url, init] = fetchMock.mock.calls[0] ?? [];
     expect(url).toBe('http://repository:8000/internal/graphql');
@@ -90,6 +76,7 @@ describe('GraphqlRepositoryClient', () => {
       query: string;
       variables: Record<string, unknown>;
     };
+    expect(sentBody.query).not.toContain('systemState');
     expect(sentBody.variables).toEqual({
       page: 1,
       limit: 12,
@@ -105,7 +92,6 @@ describe('GraphqlRepositoryClient', () => {
       .mockResolvedValueOnce(
         jsonResponse({
           data: {
-            systemState: { curation: { status: 'done' } },
             movie: {
               id: '64f000000000000000000001',
               title: 'Blade Runner',
@@ -133,7 +119,6 @@ describe('GraphqlRepositoryClient', () => {
       .mockResolvedValueOnce(
         jsonResponse({
           data: {
-            systemState: { curation: { status: 'pending' } },
             movie: null,
             reviewsByMovie: {
               items: [],
@@ -162,8 +147,7 @@ describe('GraphqlRepositoryClient', () => {
     const client = new GraphqlRepositoryClient(config);
 
     const detail = await client.getMovieById('64f000000000000000000001');
-    expect(detail.curationStatus).toBe('done');
-    expect(detail.movie?.metacritic).toBe(88);
+    expect(detail?.metacritic).toBe(88);
 
     const reviews = await client.getMovieReviews({
       movieId: '64f999999999999999999999',
@@ -171,7 +155,6 @@ describe('GraphqlRepositoryClient', () => {
       limit: 5,
     });
     expect(reviews.movieExists).toBe(false);
-    expect(reviews.curationStatus).toBe('pending');
     expect(reviews.reviews.items).toEqual([]);
 
     const users = await client.listUsers({ q: 'usr_0001', limit: 50 });
@@ -179,6 +162,37 @@ describe('GraphqlRepositoryClient', () => {
       items: [{ id: 'usr_0001', displayName: 'Alice Smith' }],
       total: 1,
     });
+  });
+
+  it('sends reviewsByUser query with userId, minRating and limit', async () => {
+    const item = {
+      id: '64f200000000000000000001',
+      movieId: '64f000000000000000000001',
+      movieTitle: 'Blade Runner',
+      userId: 'usr_0001',
+      userName: 'Alice Smith',
+      rating: 5,
+      comment: '',
+      date: '2025-01-01T00:00:00Z',
+      source: 'dataset',
+    };
+    const fetchMock = vi
+      .fn<typeof fetch>()
+      .mockResolvedValueOnce(jsonResponse({ data: { reviewsByUser: [item] } }));
+    vi.stubGlobal('fetch', fetchMock);
+
+    const client = new GraphqlRepositoryClient(config);
+    const result = await client.getUserReviews({ userId: 'usr_0001', minRating: 4, limit: 3 });
+
+    expect(result).toEqual([item]);
+    const [, init] = fetchMock.mock.calls[0] ?? [];
+    const sentBody = JSON.parse(init?.body as string) as {
+      query: string;
+      variables: Record<string, unknown>;
+    };
+    expect(sentBody.query).toContain('reviewsByUser');
+    expect(sentBody.query).toContain('movieTitle');
+    expect(sentBody.variables).toEqual({ userId: 'usr_0001', minRating: 4, limit: 3 });
   });
 
   it('maps GraphQL extension error codes to uniform AppError statuses', async () => {
@@ -247,28 +261,27 @@ describe('GraphqlRepositoryClient', () => {
   });
 });
 
-describe('MockRepositoryClient', () => {
-  it('supports pagination, title search, single and multi genre filtering, and curation status updates', async () => {
-    const client = new MockRepositoryClient({ curationStatus: 'running' });
+describe('MockRepositoryClient (doble de prueba)', () => {
+  it('supports pagination, title search, single and multi genre filtering, ', async () => {
+    const client = new MockRepositoryClient();
 
     const page1 = await client.listMovies({ page: 1, limit: 2 });
-    expect(page1.curationStatus).toBe('running');
-    expect(page1.movies.items).toHaveLength(2);
-    expect(page1.movies.total).toBe(5);
-    expect(page1.movies.totalPages).toBe(3);
-    expect(page1.movies.hasNextPage).toBe(true);
-    expect(page1.movies.hasPrevPage).toBe(false);
+    expect(page1.items).toHaveLength(2);
+    expect(page1.total).toBe(5);
+    expect(page1.totalPages).toBe(3);
+    expect(page1.hasNextPage).toBe(true);
+    expect(page1.hasPrevPage).toBe(false);
 
     const outOfRange = await client.listMovies({ page: 10, limit: 2 });
-    expect(outOfRange.movies.items).toEqual([]);
-    expect(outOfRange.movies.hasNextPage).toBe(false);
-    expect(outOfRange.movies.hasPrevPage).toBe(true);
+    expect(outOfRange.items).toEqual([]);
+    expect(outOfRange.hasNextPage).toBe(false);
+    expect(outOfRange.hasPrevPage).toBe(true);
 
     const searched = await client.listMovies({ page: 1, limit: 10, q: 'BLADE' });
-    expect(searched.movies.items.map((m) => m.title)).toEqual(['Blade Runner']);
+    expect(searched.items.map((m) => m.title)).toEqual(['Blade Runner']);
 
     const byGenre = await client.listMovies({ page: 1, limit: 10, genre: 'Drama' });
-    expect(byGenre.movies.items.map((m) => m.title)).toEqual([
+    expect(byGenre.items.map((m) => m.title)).toEqual([
       'Interstellar',
       'Parasite',
       'The Quiet Town',
@@ -280,26 +293,22 @@ describe('MockRepositoryClient', () => {
       q: 'quiet',
       genres: ['Mystery', 'Sci-Fi'],
     });
-    expect(byMultiGenreAndQuery.movies.items.map((m) => m.title)).toEqual(['The Quiet Town']);
-
-    client.setCurationStatus('done');
-    const afterCuration = await client.listMovies({ page: 1, limit: 1 });
-    expect(afterCuration.curationStatus).toBe('done');
+    expect(byMultiGenreAndQuery.items.map((m) => m.title)).toEqual(['The Quiet Town']);
   });
 
   it('handles movie detail lookup, sparse movie, missing id, and invalid ObjectId', async () => {
     const client = new MockRepositoryClient();
 
     const found = await client.getMovieById('64f000000000000000000001');
-    expect(found.movie?.title).toBe('Blade Runner');
-    expect(found.movie?.writers).toContain('Hampton Fancher');
+    expect(found?.title).toBe('Blade Runner');
+    expect(found?.writers).toContain('Hampton Fancher');
 
     const sparse = await client.getMovieById('64f000000000000000000004');
-    expect(sparse.movie?.fullplot).toBeNull();
-    expect(sparse.movie?.genres).toEqual([]);
+    expect(sparse?.fullplot).toBeNull();
+    expect(sparse?.genres).toEqual([]);
 
     const missing = await client.getMovieById('64f999999999999999999999');
-    expect(missing.movie).toBeNull();
+    expect(missing).toBeNull();
 
     await expect(client.getMovieById('invalid-id')).rejects.toMatchObject({
       statusCode: 400,

@@ -17,13 +17,11 @@ class Settings(BaseSettings):
 
     data_dir: Path = Path("/data")
 
-    repository_mode: Literal["graphql", "mock"] = "graphql"
     repository_url: str = "http://repository:8000"
     repository_timeout_ms: int = Field(default=15000, ge=500, le=120000)
     repository_movies_batch_size: int = Field(default=2000, ge=1, le=5000)
     repository_reviews_batch_size: int = Field(default=4000, ge=1, le=5000)
 
-    rabbitmq_mode: Literal["amqp", "mock"] = "amqp"
     rabbitmq_url: str = "amqp://starflix:starflix@rabbitmq:5672/"
     rabbitmq_exchange: str = "starflix.events"
     rabbitmq_reconnect_ms: int = Field(default=3000, ge=100, le=60000)

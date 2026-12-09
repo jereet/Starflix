@@ -3,10 +3,10 @@ import { render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router-dom'
 import { MovieRail } from './MovieRail'
-import { MOCK_MOVIES } from '../../mocks/catalog'
+import { FIXTURE_MOVIES } from '../../test/fixtures/catalog'
 import { ApiRequestError } from '../../api/client'
 
-const sampleMovies = MOCK_MOVIES.slice(0, 4)
+const sampleMovies = FIXTURE_MOVIES.slice(0, 4)
 
 describe('MovieRail', () => {
   it('renders loading skeleton state while pending', () => {

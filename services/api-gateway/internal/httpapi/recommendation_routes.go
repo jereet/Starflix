@@ -25,6 +25,15 @@ func registerRecommendationRoutes(r chi.Router, fwd Forwarder) {
 			dstQuery.Set("userId", userID)
 		}
 
+		if err := validation.ValidatePagination(srcQuery, validation.PaginationOptions{
+			AllowPage:  false,
+			AllowLimit: true,
+		}); err != nil {
+			WriteError(w, http.StatusBadRequest, CodeBadUserInput, err.Error())
+			return
+		}
+		copyTrimmedParam(dstQuery, srcQuery, "limit")
+
 		fwd.Forward(w, r, proxy.ForwardOptions{
 			Service: proxy.ServiceRecommendation,
 			Path:    "/internal/recommendations",
