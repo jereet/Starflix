@@ -138,6 +138,12 @@ Los `423 RECOMMENDATIONS_INDEXING` se envían con el header `Retry-After: 10` (s
 | `RABBITMQ_RECONNECT_MS` | `3000` | `RABBITMQ_RECONNECT_MS` (compartida) | Espera entre reintentos de conexión AMQP |
 | `DEFAULT_RECOMMENDATIONS_LIMIT` | `12` | — (no se expone en el compose) | Cantidad por defecto en `/internal/recommendations` |
 | `DEFAULT_SIMILAR_LIMIT` | `10` | — (no se expone en el compose) | Cantidad por defecto en `/internal/movies/{id}/similar` |
+| `MAX_LIMIT` | `50` | — (no se expone en el compose) | Tope del parámetro `limit` en ambos endpoints; también dimensiona el pool de populares (`max(150, 3 × MAX_LIMIT)`) |
+| `PRECOMPUTED_USER_TOP_K` | `24` | — (no se expone en el compose) | Recomendaciones precalculadas por usuario en el índice |
+| `PRECOMPUTED_SIMILAR_TOP_K` | `20` | — (no se expone en el compose) | Películas similares precalculadas por película en el índice |
+| `TFIDF_MAX_FEATURES` | `25000` | — (no se expone en el compose) | Vocabulario máximo del TF-IDF sobre la *Metadata Soup* |
+| `LSA_COMPONENTS` | `128` | — (no se expone en el compose) | Dimensiones de la reducción LSA (`TruncatedSVD`) del contenido |
+| `SVD_COMPONENTS` | `48` | — (no se expone en el compose) | Factores latentes del SVD colaborativo sobre la matriz usuario-película |
 | `MIN_USER_REVIEWS_FOR_PERSONALIZED` | `3` | — (no se expone en el compose) | Mínimo de votos válidos para activar estrategia personalizada |
 | `MMR_LAMBDA` | `0.85` | — (no se expone en el compose) | Balance relevancia vs. diversidad en post-ranking (`0..1`) |
 | `MAX_PER_DIRECTOR` | `2` | — (no se expone en el compose) | Tope suave por director principal en un mismo riel |

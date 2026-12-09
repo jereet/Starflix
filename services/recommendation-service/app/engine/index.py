@@ -6,7 +6,6 @@ from app.errors import movie_not_found
 from app.schemas import (
     MovieSummary,
     RecommendationsResponse,
-    RecommendationStrategy,
     SimilarMoviesResponse,
 )
 
@@ -59,8 +58,7 @@ class RecommendationIndex:
         self, user_id: str | None, limit: int = 12
     ) -> RecommendationsResponse:
         if self.movie_count == 0 or limit <= 0:
-            strategy: RecommendationStrategy = "popular" if user_id is None else "popular"
-            return RecommendationsResponse(items=[], strategy=strategy, userId=user_id)
+            return RecommendationsResponse(items=[], strategy="popular", userId=user_id)
 
         if user_id is None or user_id not in self.user_id_to_idx:
             items = self._select_popular(excluded=frozenset(), limit=limit)

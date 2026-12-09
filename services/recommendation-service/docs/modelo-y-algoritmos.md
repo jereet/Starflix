@@ -22,7 +22,7 @@ Al inspeccionar la distribución real de interacciones válidas (`1..5`) sobre e
 ## 2. Alternativas evaluadas y criterios de descarte
 
 1. **LLMs generativos en tiempo de consulta (en la nube o locales):**
-   - *Motivo de descarte:* resulta inviable inyectar ~19.151 películas en la ventana de contexto de un prompt por solicitud HTTP, además de incumplir por órdenes de magnitud la restricción de latencia `< 100 ms` (el diálogo conversacional cinéfilo corresponde a `ai-service`).
+   - *Motivo de descarte:* resulta inviable inyectar ~19.151 películas en la ventana de contexto de un prompt por solicitud HTTP, además de incumplir por órdenes de magnitud la restricción de latencia `< 100 ms`.
 2. **Embeddings semánticos densos en CPU (`ONNX` / `fastembed`):**
    - *Motivo de descarte en el alcance base:* aunque son ejecutables sin GPU en pocos minutos, requieren empaquetar o descargar pesos externos durante `docker compose up` y aumentan el tiempo de arranque en frío y el tamaño de imagen, mientras que **TF-IDF sobre *Metadata Soup* estructurado + LSA (`TruncatedSVD`)** corre 100 % offline en pocos segundos con alta precisión temática.
 3. **`scikit-surprise` (FunkSVD compilado en Cython):**
