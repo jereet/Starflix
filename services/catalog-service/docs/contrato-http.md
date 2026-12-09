@@ -13,15 +13,13 @@ API interna expuesta por **`catalog-service`** en `backend_net` (puerto `3001`, 
 | `GET` | `/internal/movies/:id` | `GET /api/movies/:id` | Detalle completo de una película |
 | `GET` | `/internal/movies/:id/reviews` | `GET /api/movies/:id/reviews` | Reseñas históricas paginadas y ordenadas por fecha descendente |
 | `GET` | `/internal/users` | `GET /api/users` | Listado y búsqueda de identidades válidas (`usr_0001`–`usr_2000`) |
+| `GET` | `/internal/users/:userId/reviews` | `GET /api/users/:userId/reviews` | Reseñas de un usuario con calificación mínima, de mayor a menor calificación (home: “Porque te gustó…”) |
 
 ---
 
-## 2. Headers y metadatos de respuesta parcial
+## 2. Datos vigentes, sin metadatos de curación
 
-Las rutas de películas y reseñas incluyen siempre:
-- **`X-Catalog-Partial`:** `"true"` cuando la curación no terminó (`pending`, `running`, `degraded`); `"false"` cuando `curationStatus === "done"`.
-- **`X-Curation-Status`:** `"pending" | "running" | "done" | "degraded"`.
-- En el cuerpo JSON se incluyen además los campos `partial` (`boolean`) y `curationStatus`.
+`catalog-service` es agnóstico del estado del sistema: no consulta `systemState` y sus respuestas no incluyen headers ni campos sobre la curación. Sirve siempre los datos vigentes en MongoDB (vía `repository`), tanto durante la curación en frío como una vez saneado el catálogo.
 
 ---
 
@@ -38,7 +36,6 @@ Verifica la conectividad con `repository` (`GET ${REPOSITORY_URL}/health`).
   "repository": "connected"
 }
 ```
-*(En modo `REPOSITORY_MODE=mock` devuelve `"repository": "mock"`).*
 
 - **Respuesta `503 Service Unavailable`:**
 ```json
@@ -88,9 +85,7 @@ Query parameters:
   "total": 1,
   "totalPages": 1,
   "hasNextPage": false,
-  "hasPrevPage": false,
-  "partial": false,
-  "curationStatus": "done"
+  "hasPrevPage": false
 }
 ```
 - Si `page` supera `totalPages`, responde `200 OK` con `"items": []` y `"hasNextPage": false`.
@@ -122,9 +117,7 @@ Path parameter: `id` debe ser un `ObjectId` hexadecimal de 24 caracteres (`400` 
   "metacritic": 74,
   "rated": "PG-13",
   "released": "2010-07-16T00:00:00Z",
-  "type": "movie",
-  "partial": false,
-  "curationStatus": "done"
+  "type": "movie"
 }
 ```
 - **Respuesta `404 Not Found`:** `{"error": {"code": "MOVIE_NOT_FOUND", "message": "La película solicitada no existe."}}`.
@@ -162,9 +155,7 @@ Query parameters:
   "total": 24,
   "totalPages": 5,
   "hasNextPage": true,
-  "hasPrevPage": false,
-  "partial": false,
-  "curationStatus": "done"
+  "hasPrevPage": false
 }
 ```
 - Si la película no existe responde `404 MOVIE_NOT_FOUND`. Si existe y no tiene reseñas responde `200 OK` con `"items": []` y `"total": 0`.
@@ -188,6 +179,40 @@ Query parameters:
     { "id": "usr_0002", "displayName": "Emma Rodriguez" }
   ],
   "total": 2000
+}
+```
+
+---
+
+### `GET /internal/users/:userId/reviews`
+
+Path y query parameters:
+
+| Parámetro | Tipo | Default | Reglas |
+|---|---|---|---|
+| `userId` (path) | string | — | `usr_0001`..`usr_2000` |
+| `minRating` | entero | `1` | `1..5`; solo reseñas con `rating >= minRating` |
+| `limit` | entero | `10` | `1..100` |
+
+- Ordena por `rating` descendente, luego fecha descendente. Descarta reseñas cuya película ya no existe en el catálogo (huérfanas o en cuarentena), así cada `movieId` sirve para pedir la ficha o similares.
+- Cada elemento tiene la forma de las reseñas de `GET /internal/movies/:id/reviews` más `movieTitle`.
+- No valida que el usuario exista: un usuario sin reseñas que cumplan el filtro devuelve `200 {"items": []}`.
+- **Respuesta `200 OK`:**
+```json
+{
+  "items": [
+    {
+      "id": "64f200000000000000000002",
+      "movieId": "573a13b8f29313caabd4c241",
+      "movieTitle": "Interstellar",
+      "userId": "usr_0007",
+      "userName": "Gabriela Nunez",
+      "rating": 5,
+      "comment": "Increíble.",
+      "date": "2025-01-20T10:00:00Z",
+      "source": "dataset"
+    }
+  ]
 }
 ```
 

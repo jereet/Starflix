@@ -74,6 +74,14 @@ query($afterId: ID, $limit: Int!, $filter: ExtendedJSON) {
 }
 """
 
+_Q_QUARANTINED_MOVIES = """
+query($page: Int!, $limit: Int!) {
+  quarantinedMovies(page: $page, limit: $limit) {
+    items { id raw } page totalPages hasNextPage
+  }
+}
+"""
+
 _M_BULK_MOVIES = f"""
 mutation($patches: [MovieCurationPatchInput!]!) {{
   bulkCurateMovies(patches: $patches) {{ {_BULK_RESULT_FIELDS} }}
@@ -103,7 +111,7 @@ _M_INDEXES = "mutation { ensurePostCurationIndexes { createdIndexes } }"
 _M_MATERIALIZE_USERS = "mutation { materializeUsers { materializedCount } }"
 
 _Q_AUDIT_SUMMARY = """
-query { auditSummary { runId curationStatus totalRecords byType updatedAt } }
+query { auditSummary { runId curationStatus totalRecords byType byTypeAndStatus updatedAt } }
 """
 
 _Q_AUDIT_ENTRIES = """
@@ -186,6 +194,11 @@ class RepositoryGraphQLClient:
             _Q_RAW_REVIEWS, {"afterId": after_id, "limit": limit, "filter": filter}
         )
         return _to_batch(data["rawReviewsBatch"])
+
+    async def quarantined_movies(self, page: int, limit: int) -> dict[str, Any]:
+        """Página de `movies_quarantine` (para reasignar reseñas a la película canónica)."""
+        data = await self.execute(_Q_QUARANTINED_MOVIES, {"page": page, "limit": limit})
+        return data["quarantinedMovies"]
 
     # --- Escrituras en lote ---
 

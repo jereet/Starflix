@@ -13,6 +13,7 @@ from app.domains.reviews_users.types import (
     ReviewPage,
     UpsertReviewInput,
     User,
+    UserReview,
     UsersResult,
 )
 from app.pagination import BulkWriteResult, RawDocumentBatch, extract_mongo_projection
@@ -39,6 +40,22 @@ class ReviewUserQuery:
             page=page,
             limit=limit,
             projection=projection,
+        )
+
+    @strawberry.field
+    async def reviews_by_user(
+        self,
+        info: strawberry.Info[GraphQLContext, Any],
+        user_id: strawberry.ID,
+        min_rating: int = 1,
+        limit: int = 10,
+    ) -> list[UserReview]:
+        return await service.get_reviews_by_user(
+            db_manager=get_db(info),
+            settings=get_settings_from_info(info),
+            user_id=str(user_id),
+            min_rating=min_rating,
+            limit=limit,
         )
 
     @strawberry.field
@@ -98,6 +115,19 @@ class ReviewUserQuery:
         return await service.get_user_by_id(
             db_manager=get_db(info),
             user_id=str(id),
+        )
+
+    @strawberry.field
+    async def review(
+        self,
+        info: strawberry.Info[GraphQLContext, Any],
+        user_id: strawberry.ID,
+        movie_id: strawberry.ID,
+    ) -> Review | None:
+        return await service.get_review_by_user_and_movie(
+            db_manager=get_db(info),
+            user_id=str(user_id),
+            movie_id=str(movie_id),
         )
 
 

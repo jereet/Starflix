@@ -4,8 +4,10 @@ import json
 import httpx
 import pytest
 
+from app.clients import messaging as messaging_module
 from app.clients.messaging import (
     EVENT_RECOMMENDATIONS_READY,
+    AMQPMessagingBus,
     SUPPORTED_ENVELOPE_VERSION,
     EnvelopeValidationError,
     build_recommendations_ready_envelope,
@@ -68,6 +70,101 @@ def test_build_recommendations_ready_envelope_matches_gateway_parser() -> None:
         "version": "rec-v1",
         "dataVersion": "curated-v1",
     }
+
+
+class _FakeQueueIterator:
+    async def __aenter__(self) -> "_FakeQueueIterator":
+        return self
+
+    async def __aexit__(self, *_exc: object) -> None:
+        return None
+
+    def __aiter__(self) -> "_FakeQueueIterator":
+        return self
+
+    async def __anext__(self) -> object:
+        raise StopAsyncIteration
+
+
+class _FakeQueue:
+    def __init__(self, name: str, log: list[tuple[str, object]]) -> None:
+        self.name = name
+        self._log = log
+
+    async def bind(self, exchange: object, routing_key: str) -> None:
+        self._log.append(("bind", (self.name, routing_key)))
+
+    def iterator(self) -> _FakeQueueIterator:
+        return _FakeQueueIterator()
+
+
+class _FakeExchange:
+    def __init__(self, log: list[tuple[str, object]]) -> None:
+        self._log = log
+
+    async def publish(self, message: object, routing_key: str) -> None:
+        self._log.append(("publish", (routing_key, message)))
+
+
+class _FakeChannel:
+    def __init__(self, log: list[tuple[str, object]]) -> None:
+        self._log = log
+
+    async def set_qos(self, prefetch_count: int) -> None:
+        return None
+
+    async def declare_exchange(self, name: str, kind: object, durable: bool) -> _FakeExchange:
+        self._log.append(("declare_exchange", (name, durable)))
+        return _FakeExchange(self._log)
+
+    async def declare_queue(self, name: str, durable: bool) -> _FakeQueue:
+        self._log.append(("declare_queue", (name, durable)))
+        return _FakeQueue(name, self._log)
+
+
+class _FakeConnection:
+    def __init__(self, log: list[tuple[str, object]]) -> None:
+        self._log = log
+
+    async def __aenter__(self) -> "_FakeConnection":
+        return self
+
+    async def __aexit__(self, *_exc: object) -> None:
+        return None
+
+    async def channel(self, publisher_confirms: bool) -> _FakeChannel:
+        return _FakeChannel(self._log)
+
+
+async def test_amqp_bus_only_declares_catalog_cleaned_queue_and_publishes_ready_to_exchange(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    log: list[tuple[str, object]] = []
+
+    async def fake_connect(_url: str) -> _FakeConnection:
+        return _FakeConnection(log)
+
+    monkeypatch.setattr(messaging_module.aio_pika, "connect", fake_connect)
+
+    bus = AMQPMessagingBus(Settings())
+    # Publicación previa a la conexión: queda pendiente y se envía al conectar.
+    await bus.publish_recommendations_ready("rec-v1", "curated-v1")
+    await bus._consume_once()
+
+    declared_queues = [args for kind, args in log if kind == "declare_queue"]
+    assert declared_queues == [("catalog.cleaned", True)]
+    bindings = [args for kind, args in log if kind == "bind"]
+    assert bindings == [("catalog.cleaned", "catalog.cleaned")]
+    assert not hasattr(messaging_module, "QUEUE_RECOMMENDATIONS_READY")
+
+    published = [args for kind, args in log if kind == "publish"]
+    assert len(published) == 1
+    routing_key, message = published[0]
+    assert routing_key == EVENT_RECOMMENDATIONS_READY
+    assert message.message_id.startswith("rec-ready-")
+    body = json.loads(message.body.decode("utf-8"))
+    assert body["type"] == EVENT_RECOMMENDATIONS_READY
+    assert body["payload"] == {"version": "rec-v1", "dataVersion": "curated-v1"}
 
 
 async def test_graphql_repository_client_sweeps_cursors_across_pages() -> None:

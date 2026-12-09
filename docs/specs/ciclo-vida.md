@@ -49,12 +49,12 @@ Al finalizar la curación, el Cleaning Service DEBE publicar el evento `catalog.
 
 ### Requerimiento: Evento de recomendador operativo
 
-Al finalizar su indexación inicial, el Recommendation Service DEBE publicar el evento `recommendations.ready` en RabbitMQ.
+Al activar un índice nuevo, el Recommendation Service DEBE publicar el evento `recommendations.ready` en RabbitMQ. No lo republica al cargar un índice previo en arranque en caliente ni ante un `catalog.cleaned` con el mismo `dataVersion`.
 
 #### Escenario: Publicación del evento de recomendaciones listas
-- **CUANDO** el recomendador completa la indexación inicial
+- **CUANDO** el recomendador construye y activa un índice nuevo
 - **ENTONCES** publica `recommendations.ready` en RabbitMQ
-- **Y** el API Gateway expone el aviso al frontend para habilitar o refrescar las vistas de recomendaciones
+- **Y** el API Gateway lo traduce en el evento SSE `recommendations.available` para que el frontend avise que hay recomendaciones disponibles
 
 ### Requerimiento: Disponibilidad progresiva durante el arranque
 
@@ -63,16 +63,17 @@ El frontend DEBE mantener siempre disponible la exploración del catálogo y la 
 #### Escenario: Funcionalidades durante la curación
 - **CUANDO** el sistema está en arranque en frío mientras la curación está en curso
 - **ENTONCES** el catálogo, los posters, las descripciones y las reseñas previas son visibles según los datos actuales en MongoDB
-- **Y** las recomendaciones y el envío de nuevas valoraciones están deshabilitados (`423`) y advertidos en el frontend mediante `GET /api/system/status`
+- **Y** las recomendaciones y el envío de nuevas valoraciones responden `423` con `Retry-After`, y el frontend oculta o deshabilita esas secciones mostrando un aviso de espera
 
 #### Escenario: Recomendador indexando
 - **CUANDO** la curación terminó pero el recomendador aún se está indexando
 - **ENTONCES** el catálogo y las interacciones quedan habilitados
-- **Y** el recomendador responde `423` mientras `GET /api/system/status` indica que la indexación sigue en preparación
+- **Y** el recomendador responde `423` con `Retry-After` mientras la indexación sigue en preparación
 
 #### Escenario: Sistema plenamente operativo
 - **CUANDO** ambos procesos finalizaron
-- **ENTONCES** todos los microservicios entregan respuestas completas y el frontend habilita recomendaciones e interacciones sin requerir recarga manual
+- **ENTONCES** todos los microservicios entregan respuestas completas
+- **Y** el frontend, al recibir el evento SSE o al detectar en segundo plano que el endpoint bloqueado ya responde, avisa que la funcionalidad está disponible y la habilita al recargar la página, sin intervención sobre el backend
 
 #### Escenario: Curación degradada por indisponibilidad del LLM
 - **CUANDO** la curación pasa a estado `degraded` por indisponibilidad del proveedor de LLM
@@ -85,7 +86,7 @@ El frontend DEBE mantener siempre disponible la exploración del catálogo y la 
 
 #### Escenario: Reinicio del API Gateway
 - **CUANDO** el API Gateway se reinicia después de que el sistema alcanzó el estado operativo
-- **ENTONCES** inicializa su estado en memoria consultando a `Cleaning Service` y `Recommendation Service` y las solicitudes siguen recibiendo respuestas completas sin esperar un nuevo evento de RabbitMQ
+- **ENTONCES** las solicitudes siguen recibiendo respuestas completas, porque el Gateway no guarda estado y cada servicio responde según su propia condición operativa
 
 #### Escenario: Reinicio antes de finalizar la curación
 - **CUANDO** `Cleaning Service` se reinicia antes de que la curación haya alcanzado el estado `done`
@@ -95,7 +96,7 @@ El frontend DEBE mantener siempre disponible la exploración del catálogo y la 
 
 ## Referencias
 
-- Ver [contratos.md](../arquitectura/contratos.md) para detalles sobre las colas `catalog.cleaned` y `recommendations.ready` y la habilitación progresiva en el Gateway.
+- Ver [contratos.md](../arquitectura/contratos.md) para detalles sobre la cola durable `catalog.cleaned`, el evento `recommendations.ready` (sin cola durable) y la habilitación progresiva.
 - Ver [curacion.md](curacion.md) para detalles sobre la idempotencia y el estado degradado de `Cleaning Service`.
 - Ver [recomendaciones.md](recomendaciones.md) para detalles sobre la indexación inicial y disponibilidad condicionada del recomendador.
 - Ver [deploy.md](deploy.md) para detalles sobre arranque en frío (`down -v`) y arranque en caliente (`down` / `up`).

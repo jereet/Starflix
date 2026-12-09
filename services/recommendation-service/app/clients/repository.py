@@ -226,38 +226,3 @@ class GraphQLRepositoryClient:
             after_id = str(next_cursor)
 
         return reviews
-
-
-class MockRepositoryClient:
-    """Cliente en memoria para pruebas unitarias y de contrato sin red."""
-
-    def __init__(
-        self,
-        movies: list[CatalogMovieInput] | None = None,
-        reviews: list[ReviewInput] | None = None,
-        curation_status: str = "pending",
-        data_version: str | None = "v1",
-    ) -> None:
-        self.movies = list(movies or [])
-        self.reviews = list(reviews or [])
-        self.curation_status = curation_status
-        self.data_version = data_version
-        self.fetch_movies_calls = 0
-        self.fetch_reviews_calls = 0
-
-    async def fetch_system_state(self) -> SystemStateSnapshot:
-        return SystemStateSnapshot(
-            curation_status=self.curation_status,
-            data_version=self.data_version,
-        )
-
-    async def fetch_all_movies(self) -> list[CatalogMovieInput]:
-        self.fetch_movies_calls += 1
-        return list(self.movies)
-
-    async def fetch_all_reviews(self) -> list[ReviewInput]:
-        self.fetch_reviews_calls += 1
-        return list(self.reviews)
-
-    async def close(self) -> None:
-        return None

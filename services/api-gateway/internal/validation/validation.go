@@ -37,17 +37,20 @@ func newErr(msg string) error {
 }
 
 var validAuditAnomalyTypes = map[string]struct{}{
-	"duplicate_movie":      {},
-	"invalid_year":         {},
-	"invalid_runtime":      {},
-	"invalid_genres":       {},
-	"invalid_imdb_rating":  {},
-	"title_whitespace":     {},
-	"spam_review":          {},
-	"invalid_date":         {},
-	"orphan_review":        {},
-	"duplicate_vote":       {},
-	"llm_rating_inference": {},
+	"duplicate_movie":        {},
+	"invalid_year":           {},
+	"invalid_runtime":        {},
+	"invalid_genres":         {},
+	"invalid_imdb_rating":    {},
+	"title_whitespace":       {},
+	"spam_review":            {},
+	"invalid_review_user":    {},
+	"invalid_review_rating":  {},
+	"duplicate_movie_review": {},
+	"invalid_date":           {},
+	"orphan_review":          {},
+	"duplicate_vote":         {},
+	"llm_rating_inference":   {},
 }
 
 // ValidateUserID verifica que el identificador pertenezca estrictamente al rango usr_0001 a usr_2000.
@@ -104,6 +107,19 @@ func ValidatePagination(query url.Values, opts PaginationOptions) error {
 		if err != nil || val < 1 || val > MaxLimit {
 			return newErr(fmt.Sprintf("El parámetro 'limit' debe ser un número entero entre 1 y %d.", MaxLimit))
 		}
+	}
+	return nil
+}
+
+// ValidateMinRating valida minRating (entero 1..5) cuando está presente en la query string.
+func ValidateMinRating(query url.Values) error {
+	if !query.Has("minRating") {
+		return nil
+	}
+	raw := strings.TrimSpace(query.Get("minRating"))
+	val, err := strconv.Atoi(raw)
+	if err != nil || val < MinRating || val > MaxRating {
+		return newErr(fmt.Sprintf("El parámetro 'minRating' debe ser un número entero entre %d y %d.", MinRating, MaxRating))
 	}
 	return nil
 }

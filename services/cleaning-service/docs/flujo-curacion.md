@@ -9,7 +9,7 @@ flowchart TD
     B -->|"pending / running / degraded"| C["status = running + MCP get_curation_snapshot"]
     C --> F1["Fase 1 GraphQL: normalización de movies"]
     F1 --> F2["Fase 2 GraphQL: deduplicación y cuarentena"]
-    F2 --> F3["Fase 3 GraphQL: huérfanas, usuarios, spam, fechas y ratings"]
+    F2 --> F3["Fase 3 GraphQL: reasignación, huérfanas, usuarios, spam, fechas y ratings"]
     F3 --> F4["Fase 4 GraphQL: votos duplicados"]
     F4 --> Q{"¿API de Gemini y modelo disponibles?"}
     Q -->|"no"| DG["status = degraded, sin catalog.cleaned, reintento cada 45 s"]
@@ -43,7 +43,7 @@ Con los títulos y años ya normalizados, se agrupan las películas por `(títul
 - **Canónica:** la versión con más campos informativos presentes (`plot`, `fullplot`, `poster`, `released`, créditos, `genres`, `runtime`, `year`, `languages`, `countries`, `rated`, `metacritic`, `tomatoes`). Si empatan, la de más votos en IMDb; si siguen empatadas, la de `_id` menor. La regla es determinística, así que dos corridas eligen siempre la misma.
 - **Copias:** van a `movies_quarantine` con `quarantineMovies` (motivo, `canonicalMovieId` y `runId`) y se eliminan de `movies`.
 - **Auditoría:** `duplicate_movie`, `field: _id`, `status: quarantined`, con el título y el año de la copia en `before` y la película canónica en `after`.
-- **Reseñas de las copias:** quedan sin película y se eliminan en la fase 3 como `orphan_review` (D2).
+- **Reseñas de las copias:** se reasignan a la película canónica en la fase 3 (D2).
 
 ## Fase 3. Saneamiento estructural de `reviews`
 
@@ -51,19 +51,21 @@ Cien por ciento determinística (D1), con funciones puras en `app/pipeline/revie
 
 | Orden | Regla | `anomalyType` / `field` | Resultado |
 |---|---|---|---|
-| 1 | `movie_id` inexistente en `movies` (incluye las copias que la fase 2 mandó a cuarentena). | `orphan_review` / `movie_id` | `removed` |
-| 2 | `user_id` fuera de `usr_0001..usr_2000` (`""`, `"usr_0000"`). | `spam_review` / `user_id` | `removed` |
-| 3 | Comentario del dataset semilla vacío, sin caracteres alfanuméricos (`"..."`), `"none"` o `"test"`. No se aplica a reseñas de usuarios (`source: "user"`) ni a opiniones cortas reales (`"ok"`, `"awful"`). | `spam_review` / `comment` | `removed` |
+| 0 | `movie_id` de una copia en `movies_quarantine` cuya canónica existe → se reasigna a la canónica y se siguen evaluando las reglas 2 a 7 (D2). | `duplicate_movie_review` / `movie_id` | `fixed` |
+| 1 | `movie_id` inexistente en `movies` y sin canónica válida en cuarentena. | `orphan_review` / `movie_id` | `removed` |
+| 2 | `user_id` fuera de `usr_0001..usr_2000` (`""`, `"usr_0000"`). | `invalid_review_user` / `user_id` | `removed` |
+| 3 | Comentario del dataset semilla vacío, ausente, sin caracteres alfanuméricos (`"..."`), `"none"`, `"test"` o relleno de tecleo (`"1234"`, `"asdf"`, `"asdfghjkl"`). No se aplica a reseñas de usuarios (`source: "user"`), a opiniones cortas reales (`"awful"`, `"good"`) ni al `null` que deja la regla 3b. | `spam_review` / `comment` | `removed` |
+| 3b | Comentario del dataset semilla sin opinión (`"ok"`, `"idk"`, `"n/a"`, `"no comment"`, comparados con trim y minúsculas) y rating válido o convertible por las reglas 6 y 7 → se conserva el voto y el comentario pasa a `null` (D14). Si el rating es nulo o no recuperable, no hay texto para inferirlo: se elimina la reseña y no llega al LLM. | `spam_review` / `comment` | `fixed` / `removed` |
 | 4 | Fecha no interpretable (`"yesterday"`, `"circa 2023"`, `"31/02/2024"`) o posterior al momento de la curación, incluidas las `BSON Date` futuras (D4). | `invalid_date` / `date` | `removed` |
 | 5 | Fecha epoch (ms o s), `YYYY-MM-DD`, `DD/MM/YYYY` o ISO en texto → `BSON Date`. | `invalid_date` / `date` | `fixed` |
-| 6 | Rating en texto `"1".."5"` → entero. | `spam_review` / `rating` | `fixed` |
-| 7 | Rating fuera de `1..5` (`-1`, `0`, `6`, `10`, `100`, `999`) → `null`, para que lo infiera el LLM en la fase 5b (D3). | `spam_review` / `rating` | `fixed` |
+| 6 | Rating en texto `"1".."5"` → entero. | `invalid_review_rating` / `rating` | `fixed` |
+| 7 | Rating fuera de `1..5` (`-1`, `0`, `6`, `10`, `100`, `999`) → `null`, para que lo infiera el LLM en la fase 5b (D3). | `invalid_review_rating` / `rating` | `fixed` |
 
-Las correcciones 5 a 7 de una misma reseña se aplican en un único parche (`bulkCurateReviews`), con una entrada de auditoría por campo.
+Las correcciones 0, 3b, 5, 6 y 7 de una misma reseña se aplican en un único parche (`bulkCurateReviews`), con una entrada de auditoría por campo. Si la reseña reasignada cae después por otra regla, solo se audita la baja.
 
 ## Fase 4. Consolidación de votos duplicados
 
-Sobre las reseñas que sobrevivieron a la fase 3, se agrupan por `(user_id, movie_id)`. En el dataset semilla hay 458 pares con dos votos cada uno. Por cada grupo se conserva un único voto con esta regla determinística, en orden:
+Sobre las reseñas que sobrevivieron a la fase 3 (con los `movie_id` ya reasignados a la canónica), se agrupan por `(user_id, movie_id)`. En el dataset semilla hay 458 pares con dos votos cada uno. Por cada grupo se conserva un único voto con esta regla determinística, en orden:
 
 1. Rating válido `1..5` antes que uno nulo (pendiente de inferencia).
 2. Fecha más reciente.
@@ -88,5 +90,5 @@ Se ejecutan solo con el modelo disponible y a través de `Repository MCP`. Ver [
 
 ## Referencias
 
-- Ver [decisiones-de-diseno.md](decisiones-de-diseno.md) para detalles sobre las decisiones D1–D11.
+- Ver [decisiones-de-diseno.md](decisiones-de-diseno.md) para detalles sobre las decisiones D1–D13.
 - Ver [curacion.md](../../../docs/specs/curacion.md) para detalles sobre los requerimientos verificables de cada regla.

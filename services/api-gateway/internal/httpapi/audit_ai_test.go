@@ -38,7 +38,7 @@ func newAuditAIRouter(t *testing.T, cleaningURL, aiURL string, defaultTimeout, a
 	return NewRouter(RouterDeps{
 		Logger:         log,
 		Proxy:          proxyClient,
-		RabbitMQStatus: func() string { return "mock" },
+		RabbitMQStatus: func() string { return "connected" },
 	})
 }
 

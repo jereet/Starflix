@@ -4,7 +4,7 @@ from pydantic import BaseModel, Field
 
 RecommendationStrategy = Literal["personalized", "popular", "content"]
 IndexLifecycleStatus = Literal["pending", "indexing", "ready"]
-RabbitMQConnectionStatus = Literal["connected", "reconnecting", "mock"]
+RabbitMQConnectionStatus = Literal["connected", "reconnecting"]
 
 
 class MovieImdb(BaseModel):

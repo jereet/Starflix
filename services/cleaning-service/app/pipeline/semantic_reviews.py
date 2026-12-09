@@ -10,6 +10,7 @@ from app.config import Settings
 from app.llm.base import LLMProvider, LLMResponseError
 from app.llm.cache import InferenceCache, ReviewDecision, normalize_comment
 from app.llm.prompts import build_reviews_prompt, decisions_by_id
+from app.pipeline.reviews_rules import is_no_opinion_comment
 
 logger = logging.getLogger(__name__)
 
@@ -24,6 +25,17 @@ class SemanticReviewsResult:
     llm_calls: int = 0
     cache_hits: int = 0
     rejected: int = 0
+
+
+_NO_TEXT_JUSTIFICATION = (
+    "Comentario vacío o sin opinión y sin calificación: no hay texto para inferirla; "
+    "se elimina sin consultar al LLM."
+)
+
+
+def has_inferable_text(comment: Any) -> bool:
+    """`False` para comentarios vacíos o sin opinión (D14): no se mandan al LLM."""
+    return isinstance(comment, str) and bool(comment.strip()) and not is_no_opinion_comment(comment)
 
 
 def parse_decision(raw: Any) -> ReviewDecision | None:
@@ -86,6 +98,23 @@ class SemanticReviewsStage:
         self, session: McpSession, run_id: str, items: list[dict[str, Any]], result: SemanticReviewsResult
     ) -> None:
         result.reviews += len(items)
+        decisions: list[dict[str, Any]] = []
+        # Sin texto evaluable (D14) no hay nada que inferir: se eliminan sin llamar al LLM.
+        for item in items:
+            if not has_inferable_text(item.get("comment")):
+                decisions.append(
+                    {
+                        "review_id": item["id"],
+                        "action": "remove_review",
+                        "rating": None,
+                        "anomaly_type": "spam_review",
+                        "justification": _NO_TEXT_JUSTIFICATION,
+                        "confidence": None,
+                    }
+                )
+                result.removed += 1
+        items = [item for item in items if has_inferable_text(item.get("comment"))]
+
         missing: dict[str, dict[str, Any]] = {}
         for item in items:
             comment = str(item.get("comment") or "")
@@ -96,7 +125,6 @@ class SemanticReviewsStage:
         result.cache_hits += len(items) - len(missing)
         await self._infer_unique(list(missing.values()), result)
 
-        decisions: list[dict[str, Any]] = []
         for item in items:
             decision = self._cache.get(str(item.get("comment") or ""))
             if decision is None:

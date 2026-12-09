@@ -1,6 +1,6 @@
 import type React from 'react'
 import { useId, useRef, useState } from 'react'
-import { useMutation, useQueryClient } from '@tanstack/react-query'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
   AlertTriangle,
   CheckCircle2,
@@ -10,10 +10,20 @@ import {
   Star,
   User as UserIcon,
 } from 'lucide-react'
-import { submitInteraction } from '../../api/interactions'
-import { ApiRequestError } from '../../api/client'
+import {
+  fetchUserInteraction,
+  submitInteraction,
+  userInteractionQueryKey,
+} from '../../api/interactions'
+import { isLockedError } from '../../api/client'
+import { useNotifications } from '../../context/notificationsContext'
 import { useActiveUser } from '../../context/userContext'
-import type { InteractionAcceptedResponse } from '../../types/interaction'
+import { useReportLocked } from '../../hooks/useReportLocked'
+import type { Review } from '../../types/catalog'
+import type {
+  InteractionAcceptedResponse,
+  UserInteractionResponse,
+} from '../../types/interaction'
 
 const MAX_COMMENT_LENGTH = 1000
 
@@ -25,21 +35,30 @@ const RATING_LABELS: Record<number, string> = {
   5: 'Excelente',
 }
 
+const BLOCKED_REASON =
+  'La emisión de reseñas y valoraciones todavía no está habilitada. Te avisaremos arriba de la página cuando esté disponible.'
+
+function formatReviewDate(isoDate: string): string {
+  const parsed = new Date(isoDate)
+  if (Number.isNaN(parsed.getTime())) return isoDate
+  return new Intl.DateTimeFormat('es-AR', {
+    day: '2-digit',
+    month: 'short',
+    year: 'numeric',
+  }).format(parsed)
+}
+
 export interface ReviewFormProps {
   movieId: string
   movieTitle: string
-  disabled?: boolean
-  disabledReason?: string
 }
 
-export const ReviewForm: React.FC<ReviewFormProps> = ({
-  movieId,
-  movieTitle,
-  disabled = false,
-  disabledReason = 'La emisión de reseñas está temporalmente deshabilitada mientras el catálogo finaliza su curación.',
-}) => {
+export const ReviewForm: React.FC<ReviewFormProps> = ({ movieId, movieTitle }) => {
   const { activeUser, openUserMenu } = useActiveUser()
+  const { isBlocked } = useNotifications()
   const queryClient = useQueryClient()
+  const activeUserId = activeUser?.id ?? null
+  const interactionsBlocked = isBlocked('interactions')
 
   const commentId = useId()
   const headingId = useId()
@@ -49,25 +68,72 @@ export const ReviewForm: React.FC<ReviewFormProps> = ({
   const [hoveredRating, setHoveredRating] = useState<number>(0)
   const [comment, setComment] = useState('')
   const [validationError, setValidationError] = useState<string | null>(null)
-  const [queuedReceipt, setQueuedReceipt] = useState<InteractionAcceptedResponse | null>(null)
+  const [sentReceipt, setSentReceipt] = useState<InteractionAcceptedResponse | null>(null)
+  const [prefilledKey, setPrefilledKey] = useState<string | null>(null)
+
+  // Reseña vigente del usuario activo para esta película (GET /api/interactions).
+  const interactionQuery = useQuery({
+    queryKey: userInteractionQueryKey(movieId, activeUserId),
+    queryFn: ({ signal }) => fetchUserInteraction(movieId, activeUserId ?? '', signal),
+    enabled: Boolean(activeUserId) && !interactionsBlocked,
+    staleTime: 0,
+  })
+
+  const probeInteractions = (signal: AbortSignal) =>
+    fetchUserInteraction(movieId, activeUserId ?? '', signal)
 
   const mutation = useMutation({
     mutationFn: submitInteraction,
     onSuccess: (receipt) => {
-      setQueuedReceipt(receipt)
+      setSentReceipt(receipt)
       setValidationError(null)
-      setRating(0)
       setHoveredRating(0)
-      setComment('')
+      setRating(receipt.rating)
+      setComment(receipt.comment)
+
+      const previous = queryClient.getQueryData<UserInteractionResponse>(
+        userInteractionQueryKey(receipt.movieId, receipt.userId),
+      )?.review
+      const sentReview: Review = {
+        id: previous?.id ?? receipt.interactionId,
+        movieId: receipt.movieId,
+        userId: receipt.userId,
+        userName: previous?.userName ?? activeUser?.displayName ?? receipt.userId,
+        rating: receipt.rating,
+        comment: receipt.comment,
+        date: receipt.queuedAt,
+        source: 'user',
+      }
+      queryClient.setQueryData<UserInteractionResponse>(
+        userInteractionQueryKey(receipt.movieId, receipt.userId),
+        { review: sentReview },
+      )
       void queryClient.invalidateQueries({ queryKey: ['movie-reviews', movieId] })
-      void queryClient.invalidateQueries({ queryKey: ['recommendations'] })
     },
   })
 
+  // Un 423 (en el GET o en el POST) deshabilita la sección hasta recargar y activa el aviso.
+  useReportLocked('interactions', interactionQuery.error, probeInteractions)
+  useReportLocked('interactions', mutation.error, probeInteractions)
+
+  const ownReview = interactionQuery.data?.review ?? null
+  const currentKey = activeUserId ? `${movieId}:${activeUserId}` : null
+
+  // Precarga el formulario con la reseña existente (una vez por película/usuario),
+  // ajustando el estado durante el render en lugar de usar un efecto.
+  if (currentKey && prefilledKey !== currentKey && interactionQuery.isSuccess) {
+    setPrefilledKey(currentKey)
+    if (ownReview) {
+      if (ownReview.rating !== null) setRating(ownReview.rating)
+      setComment(ownReview.comment ?? '')
+    }
+  }
+
   const activeStarValue = hoveredRating || rating
-  const isLockedError =
-    mutation.error instanceof ApiRequestError && mutation.error.status === 423
-  const isFormDisabled = disabled || mutation.isPending
+  const submitLocked = isLockedError(mutation.error)
+  const isBlockedSection =
+    interactionsBlocked || isLockedError(interactionQuery.error) || submitLocked
+  const isFormDisabled = isBlockedSection || mutation.isPending
 
   const handleStarKeyDown = (event: React.KeyboardEvent<HTMLButtonElement>, starValue: number) => {
     if (isFormDisabled) return
@@ -88,7 +154,7 @@ export const ReviewForm: React.FC<ReviewFormProps> = ({
 
   const handleSubmit = (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault()
-    if (disabled || !activeUser || mutation.isPending) return
+    if (isBlockedSection || !activeUser || mutation.isPending) return
 
     if (rating < 1 || rating > 5) {
       setValidationError('Elegí una calificación entre 1 y 5 estrellas antes de enviar.')
@@ -96,7 +162,7 @@ export const ReviewForm: React.FC<ReviewFormProps> = ({
     }
 
     setValidationError(null)
-    setQueuedReceipt(null)
+    setSentReceipt(null)
     mutation.mutate({
       movieId,
       userId: activeUser.id,
@@ -130,16 +196,55 @@ export const ReviewForm: React.FC<ReviewFormProps> = ({
         )}
       </div>
 
-      {/* System disabled notice (e.g. cold-start curation in progress) */}
-      {disabled && (
-        <div
-          role="status"
-          aria-live="polite"
-          className="p-4 rounded-lg bg-starflix-bg border border-starflix-border flex items-start gap-3"
-        >
+      {/* Sección bloqueada por 423: queda deshabilitada hasta recargar la página */}
+      {isBlockedSection && activeUser && !submitLocked && (
+        <div className="p-4 rounded-lg bg-starflix-bg border border-starflix-border flex items-start gap-3">
           <Lock className="w-4 h-4 text-amber-400 shrink-0 mt-0.5" aria-hidden="true" />
-          <p className="text-xs text-starflix-text-secondary">{disabledReason}</p>
+          <p className="text-xs text-starflix-text-secondary">{BLOCKED_REASON}</p>
         </div>
+      )}
+
+      {/* Reseña vigente del usuario activo */}
+      {activeUser && ownReview && (
+        <article
+          aria-labelledby={`${headingId}-own`}
+          className="p-4 rounded-lg bg-starflix-bg border border-starflix-accent/40 space-y-2"
+        >
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h3
+              id={`${headingId}-own`}
+              className="font-card-title text-sm uppercase tracking-wide text-starflix-text"
+            >
+              Tu reseña
+            </h3>
+            <div className="flex items-center gap-3">
+              {ownReview.rating !== null ? (
+                <span
+                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-semibold bg-starflix-surface border border-starflix-border text-starflix-accent tabular-nums"
+                  aria-label={`Tu calificación: ${ownReview.rating} de 5`}
+                >
+                  <Star className="w-3.5 h-3.5 fill-current" aria-hidden="true" />
+                  <span>{ownReview.rating}/5</span>
+                </span>
+              ) : (
+                <span className="text-xs text-starflix-text-secondary">Sin puntaje</span>
+              )}
+              {ownReview.date && (
+                <time
+                  dateTime={ownReview.date}
+                  className="font-metadata text-xs text-starflix-text-secondary tabular-nums"
+                >
+                  {formatReviewDate(ownReview.date)}
+                </time>
+              )}
+            </div>
+          </div>
+          {ownReview.comment.trim() ? (
+            <p className="font-body text-sm text-starflix-text/80">{ownReview.comment}</p>
+          ) : (
+            <p className="text-xs text-starflix-text-secondary">Sin comentario.</p>
+          )}
+        </article>
       )}
 
       {/* No active user selected */}
@@ -280,7 +385,7 @@ export const ReviewForm: React.FC<ReviewFormProps> = ({
               role="alert"
               className="p-4 rounded-lg bg-starflix-bg border border-starflix-border flex items-start gap-3"
             >
-              {isLockedError ? (
+              {submitLocked ? (
                 <Lock className="w-4 h-4 text-amber-400 shrink-0 mt-0.5" aria-hidden="true" />
               ) : (
                 <AlertTriangle
@@ -289,8 +394,8 @@ export const ReviewForm: React.FC<ReviewFormProps> = ({
                 />
               )}
               <p className="text-xs text-starflix-text-secondary">
-                {isLockedError
-                  ? 'La emisión de reseñas está pausada mientras el catálogo completa su curación. Intentá nuevamente en unos instantes.'
+                {submitLocked
+                  ? 'No pudimos enviar tu reseña: las interacciones todavía no están habilitadas. Te avisaremos arriba de la página cuando estén disponibles.'
                   : mutation.error instanceof Error
                     ? mutation.error.message
                     : 'No pudimos enviar tu reseña. Intentá nuevamente.'}
@@ -298,7 +403,7 @@ export const ReviewForm: React.FC<ReviewFormProps> = ({
             </div>
           )}
 
-          {/* Pending / Queued status confirmation */}
+          {/* Estado de envío y confirmación */}
           <div aria-live="polite" aria-atomic="true">
             {mutation.isPending && (
               <div className="p-4 rounded-lg bg-starflix-bg border border-starflix-border flex items-center gap-3">
@@ -307,12 +412,12 @@ export const ReviewForm: React.FC<ReviewFormProps> = ({
                   aria-hidden="true"
                 />
                 <p className="text-xs text-starflix-text-secondary">
-                  Enviando tu reseña a la cola de procesamiento…
+                  Enviando tu reseña…
                 </p>
               </div>
             )}
 
-            {queuedReceipt && !mutation.isPending && (
+            {sentReceipt && !mutation.isPending && (
               <div className="p-4 rounded-lg bg-starflix-bg border border-starflix-border flex items-start gap-3">
                 <CheckCircle2
                   className="w-4 h-4 text-emerald-400 shrink-0 mt-0.5"
@@ -320,11 +425,11 @@ export const ReviewForm: React.FC<ReviewFormProps> = ({
                 />
                 <div className="space-y-0.5">
                   <p className="text-xs font-semibold text-emerald-400">
-                    ¡Recibimos tu reseña! Quedó encolada para publicación.
+                    ¡Listo! Tu reseña se envió correctamente.
                   </p>
                   <p className="font-metadata text-xs text-starflix-text-secondary tabular-nums">
-                    Seguimiento: {queuedReceipt.interactionId} · Calificación {queuedReceipt.rating}
-                    /5
+                    Calificación {sentReceipt.rating}/5
+                    {sentReceipt.comment ? ' · con comentario' : ' · sin comentario'}
                   </p>
                 </div>
               </div>

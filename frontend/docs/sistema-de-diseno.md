@@ -1,6 +1,6 @@
 # Sistema de diseño del frontend
 
-Documento de referencia para construir y revisar pantallas de Starflix sin inventar colores, medidas ni comportamientos. Describe el sistema **tal como está implementado** en `frontend/src` y las decisiones de diseño de [frontend.md](../../docs/arquitectura/frontend.md). Cuando una receta corrige una desviación de accesibilidad del código actual, la deuda queda anotada en §14.
+Documento de referencia para construir y revisar pantallas de Starflix sin inventar colores, medidas ni comportamientos. Describe el sistema **tal como está implementado** en `frontend/src` y las decisiones de diseño de [frontend.md](../../docs/arquitectura/frontend.md). Cuando una receta todavía no tiene componente propio, queda anotada en §14.
 
 ## 1. Principios
 
@@ -14,10 +14,13 @@ Documento de referencia para construir y revisar pantallas de Starflix sin inven
 | Archivo | Contenido |
 |---|---|
 | `frontend/src/index.css` | Tokens de color y tipografía (`@theme`), clases tipográficas, `.starflix-container`, fondo global. |
-| `frontend/src/components/layout/AppShell.tsx` | Shell: header, `main` y footer. |
+| `frontend/src/components/layout/AppShell.tsx` | Shell: header, avisos superiores (`TopNotices`), `main` y footer; lanza la sonda global de disponibilidad. |
 | `frontend/src/components/layout/Header.tsx` | Header sticky, navegación, pill de usuario y menú móvil. |
 | `frontend/src/components/layout/Footer.tsx` | Footer compacto con marca y copyright. |
-| `frontend/src/pages/*.tsx` | Composiciones de home, exploración, detalle y 404. |
+| `frontend/src/components/ui/*.tsx` | Componentes base reutilizables: `Chip`, `SearchField`, `PosterCard`, `GenreTile`, `InfoCard`, `Pagination`, `Skeleton`, `EmptyState` y `ErrorState`. |
+| `frontend/src/components/movies/*.tsx` | `MovieRail` (riel horizontal con título, acción y estados), `MovieReviewsSection` y `ReviewForm`. |
+| `frontend/src/components/home/HeroCarousel.tsx` | Carrusel principal de la home (10 slides con etiqueta de motivo: recomendaciones, populares o catálogo como respaldo). |
+| `frontend/src/pages/*.tsx` | Composiciones de home, exploración, detalle, auditoría y 404. |
 | `docs/arquitectura/frontend.md` | Arquitectura visual de alto nivel (rutas, tokens, tipografía, layout, componentes y accesibilidad). |
 
 > Si se cambia un token, se actualiza `index.css` **y** este documento en el mismo cambio. Las recetas de clases de este documento son copiables tal cual.
@@ -192,6 +195,7 @@ Toda sección de página usa `.starflix-container`. El header y el footer tambi�
 - Padding vertical: `py-16 md:py-24`.
 - Fondo: `#1E1E1E` con scrim vertical y glow radial `rgba(115,46,225,0.22)`–`0.25`.
 - Orden: eyebrow → título display → fila de metadatos → sinopsis → CTAs.
+- Carrusel de la home: el eyebrow muestra el motivo del slide (“Recomendada para vos”, “Porque te gustó <Título>”, “Aclamada por Starflix” o el neutro “TU PRÓXIMA OBSESIÓN”), truncado en una línea con el texto completo en `title`. Controles abajo a la izquierda: anterior/siguiente e indicadores en barra; sin contador numérico.
 - Backdrop de detalle: `h-[360px] md:h-[460px]`, glow radial de acento al 25 % y borde inferior `#656565/30`.
 
 ### 5.6 Grillas
@@ -233,7 +237,7 @@ Objetivos de revisión: **1440×900**, **1024×768** y **390×844**. Soporte mí
 
 ## 7. Componentes base
 
-> Los componentes todavía viven como recetas de clases dentro de las páginas. Al extraerlos a `frontend/src/components/`, deben conservar exactamente estas medidas y estados.
+> Las recetas de esta sección están implementadas como componentes en `frontend/src/components/` (ver §2), salvo `Button` y `SectionHeader`, que siguen como recetas de clases dentro de los componentes y páginas. Cualquier cambio de medidas o estados se hace en el componente **y** en esta sección.
 
 ### 7.1 Button
 
@@ -261,7 +265,7 @@ Objetivos de revisión: **1440×900**, **1024×768** y **390×844**. Soporte mí
 
 Reglas: un solo primario por bloque de acciones; el secundario no compite en color; el fantasma se usa para “Volver”, “Ver todo →” y acciones terciarias. Deshabilitado: `opacity-50 cursor-not-allowed` + `aria-disabled` + motivo visible.
 
-### 7.2 Chip
+### 7.2 Chip (`components/ui/Chip.tsx`)
 
 ```tsx
 <button className="h-9 px-4 rounded-full text-xs font-semibold tracking-wide border bg-starflix-surface text-starflix-text-secondary border-starflix-border hover:border-starflix-accent hover:text-starflix-text transition-all focus:outline-none focus-visible:ring-2 focus-visible:ring-starflix-accent">
@@ -272,7 +276,7 @@ Reglas: un solo primario por bloque de acciones; el secundario no compite en col
 - Se usa para filtros de género y selector de idioma. No para navegación principal.
 - Para uso táctil, el chip debe quedar dentro de un área de toque de 44 px (`min-h-11` en el contenedor o padding vertical adicional).
 
-### 7.3 SearchField
+### 7.3 SearchField (`components/ui/SearchField.tsx`)
 
 ```tsx
 <div className="relative flex-1">
@@ -288,7 +292,7 @@ Reglas: un solo primario por bloque de acciones; el secundario no compite en col
 - Placeholder en `#656565`; texto en `#D8D8D8`.
 - Foco: borde + anillo de 1 px en acento.
 
-### 7.4 PosterCard
+### 7.4 PosterCard (`components/ui/PosterCard.tsx`)
 
 ```tsx
 <Link to={`/movies/${id}`} className="group flex flex-col rounded-xl overflow-hidden focus:outline-none focus-visible:ring-2 focus-visible:ring-starflix-accent">
@@ -325,9 +329,9 @@ Reglas: un solo primario por bloque de acciones; el secundario no compite en col
 </div>
 ```
 
-Con enlace “Ver todo →” a la derecha, el enlace es fantasma y se alinea al baseline del título. En mobile, el enlace baja debajo del subtítulo.
+Con enlace “Ver todo →” a la derecha, el enlace es fantasma y se alinea al baseline del título. En mobile, el enlace baja debajo del subtítulo. No tiene componente propio: `MovieRail` implementa su encabezado (título + `headerAction`) y la sección “Según tu estado de ánimo” de la home usa la receta directamente.
 
-### 7.6 GenreTile
+### 7.6 GenreTile (`components/ui/GenreTile.tsx`)
 
 ```tsx
 <Link className="group relative p-6 rounded-xl bg-starflix-surface border border-starflix-border hover:border-starflix-accent transition-all duration-200 overflow-hidden flex flex-col justify-end min-h-[140px] focus:outline-none focus-visible:ring-2 focus-visible:ring-starflix-accent">
@@ -341,7 +345,7 @@ Con enlace “Ver todo →” a la derecha, el enlace es fantasma y se alinea al
 - Glow decorativo de 96 px con `blur-2xl` (40 px) en la esquina superior derecha.
 - Enlaza a `/movies?genre=...` con el género codificado en la URL.
 
-### 7.7 InfoCard (ficha técnica)
+### 7.7 InfoCard (ficha técnica, `components/ui/InfoCard.tsx`)
 
 - `p-6 rounded-xl bg-starflix-surface border border-starflix-border`.
 - Título `font-card-title text-sm uppercase font-bold`.
@@ -386,22 +390,25 @@ Con enlace “Ver todo →” a la derecha, el enlace es fantasma y se alinea al
 - Contorno o fondo de acento según el caso; altura y radio de chip.
 - Prohibido inventar `NEW`, `4K`, `HDR` o clasificaciones si el dataset no los provee.
 
-### 7.13 Carousel
+### 7.13 Carousel (`components/home/HeroCarousel.tsx`)
 
-- Controles anterior/siguiente de 44 px, indicador numérico y barras.
-- Navegación por teclado; sin autoplay por defecto.
-- Si se habilita autoplay: 8 s, se pausa al interactuar y se desactiva con `prefers-reduced-motion`.
+- Carrusel principal de la home con 10 slides (`slides: HeroSlide[]`, ver `utils/homeCarousel.ts`); la composición por usuario y el fallback de catálogo están en [frontend.md](../../docs/arquitectura/frontend.md) §6.
+- Controles anterior/siguiente de 44 px y barras seleccionables (`aria-current` en la activa); sin indicador numérico visible. Cada slide es un `group` con `aria-roledescription="slide"` y nombre “N de 10: Título”.
+- Navegación por teclado con flechas izquierda/derecha.
+- Avance automático cada 15 s; las barras muestran el progreso del intervalo y las transiciones se reducen con `prefers-reduced-motion`.
+- Eyebrow con el motivo del slide (“Recomendada para vos”, “Porque te gustó <Título>”, “Aclamada por Starflix”) o el neutro “TU PRÓXIMA OBSESIÓN” para el respaldo de catálogo.
+- Estados: skeleton mientras carga, bienvenida de marca si no hay películas y error con “Reintentar”.
 - Controles en acento; el resto en tokens.
 
 ### 7.14 Feedback
 
 | Componente | Receta | Estado |
 |---|---|---|
-| `Skeleton` | Bloque `bg-starflix-surface animate-pulse rounded-xl` con las dimensiones del contenido final. | Especificado; implementar al conectar datos. |
-| `EmptyState` | Icono 32–48 px en `#656565`, título `.font-section-title`, texto secundario y CTA. | Especificado. |
-| `ErrorState` | Igual que vacío + botón “Reintentar” y mensaje del error. | Especificado. |
-| `StatusBanner` | Barra `bg-starflix-surface border border-starflix-border`, texto secundario, `aria-live="polite"`. | Especificado. |
-| `ReviewForm` | Card `bg-starflix-surface`, rating 1–5, textarea, botón primario y estado pendiente/confirmación. | Especificado. |
+| `Skeleton` | Bloque `bg-starflix-surface animate-pulse rounded-xl` con las dimensiones del contenido final (`PosterCardSkeleton`, `MoviesGridSkeleton`, `ReviewsListSkeleton`, `MovieDetailSkeleton`, `HeroSkeleton`). | Implementado (`components/ui/Skeleton.tsx`). |
+| `EmptyState` | Icono 32–48 px en `#656565`, título `.font-section-title`, texto secundario y CTA. | Implementado (`components/ui/EmptyState.tsx`). |
+| `ErrorState` | Igual que vacío + botón “Reintentar” y mensaje del error. | Implementado (`components/ui/ErrorState.tsx`). |
+| `TopNotices` | Lista de avisos bajo el header: barra `bg-starflix-surface border-b border-starflix-border`, punto ámbar en espera, `CheckCircle2` esmeralda en disponible y cerrar (44 px) en los de disponible. Botón “Recargar” (primario chico) en el aviso de disponible; si las dos funcionalidades están disponibles a la vez, aparece una sola vez, en el último aviso de la lista, porque una recarga habilita ambas. Región `role="status"` + `aria-live="polite"`. | Implementado (`components/layout/TopNotices.tsx`). |
+| `ReviewForm` | Card `bg-starflix-surface`, tarjeta “Tu reseña” con borde acento, rating 1–5, textarea, botón primario, estado de envío y confirmación (“¡Listo! Tu reseña se envió correctamente.”). | Implementado (`components/movies/ReviewForm.tsx`). |
 | `ChatPanel` | Panel lateral con burbujas, historial, input y estados de carga/error. | Especificado. |
 
 ## 8. Estados
@@ -417,7 +424,7 @@ Con enlace “Ver todo →” a la derecha, el enlace es fantasma y se alinea al
 | Empty | Icono, título, explicación y acción. | No mostrar una grilla vacía sin contexto. |
 | Error | Mensaje claro + “Reintentar”. | No exponer stack traces; mantener navegación. |
 | Missing image | Placeholder `bg-starflix-surface` + icono `Film` + título. | `alt` descriptivo; sin icono de imagen rota. |
-| System status | Banner con `aria-live="polite"`. | Informa curación/indexación; al completar, habilita acciones sin recargar. |
+| Funcionalidad bloqueada (`423`) | Aviso superior con `aria-live="polite"`; la sección se oculta (rieles) o se deshabilita (reseña). | Solo aviso: la sección no se habilita sola; al estar disponible se pide recargar la página. |
 | Reduced motion | Sin autoplay, sin escalas ni transiciones largas. | Respetar `prefers-reduced-motion`. |
 
 ## 9. Accesibilidad
@@ -427,7 +434,7 @@ Con enlace “Ver todo →” a la derecha, el enlace es fantasma y se alinea al
 - Objetivos táctiles de al menos 44 px. Los botones miden 48 px; los chips de 36 px se envuelven en un área de toque de 44 px.
 - Contraste AA para texto informativo. `#656565` solo en bordes, iconos secundarios, placeholders y deshabilitados; nunca en párrafos ni metadatos.
 - `alt` descriptivo en posters y backdrops; `aria-label` en iconos y controles de carrusel.
-- `aria-live` para el estado del sistema y confirmaciones asincrónicas.
+- `aria-live` para los avisos superiores y las confirmaciones asincrónicas.
 - Sin desborde horizontal desde 320 px.
 - `prefers-reduced-motion` para carruseles, hover y transiciones.
 
@@ -439,13 +446,12 @@ Con enlace “Ver todo →” a la derecha, el enlace es fantasma y se alinea al
 - Si falta la imagen o falla la carga, placeholder de marca con el título.
 - Iconos con `lucide-react`: 12–16 px inline, 20–24 px en controles, 32–48 px en estados vacíos.
 - Tipografía empaquetada; sin CDN en tiempo de ejecución.
-- Las imágenes de `docs/imgs_ejemplo/` **no** se incluyen en el bundle ni se sirven como assets de la aplicación.
+- Los únicos assets propios son `src/assets/logo.png` (logo de header y footer) y `public/favicon.png`.
+- Las imágenes de referencia de diseño (§11) **no** se incluyen en el bundle ni se sirven como assets de la aplicación.
 
-## 11. Criterios de adaptación de `docs/imgs_ejemplo/`
+## 11. Criterios de adaptación de las referencias visuales
 
-Referencias: `docs/imgs_ejemplo/inicio.png`, `docs/imgs_ejemplo/movies.png` y `docs/imgs_ejemplo/banner.png`.
-
-> Si el checkout no incluye las imágenes, los criterios de esta sección siguen siendo la fuente de verdad. Agregarlas a `docs/imgs_ejemplo/` no requiere cambios de código.
+Las referencias visuales usadas para el diseño (pantallas de inicio, exploración y banner de un catálogo de streaming) no forman parte del repositorio; los criterios de esta sección son la fuente de verdad.
 
 ### 11.1 Qué se toma
 
@@ -482,7 +488,7 @@ Referencias: `docs/imgs_ejemplo/inicio.png`, `docs/imgs_ejemplo/movies.png` y `d
 | Tipografía de la referencia | **Inter Variable** empaquetada | Disponibilidad sin CDN y coherencia con el resto del producto. |
 | Acento de la referencia | Acento **violeta `#732EE1`** | Identidad propia de Starflix. |
 | Densidad y cantidad de columnas de la referencia | Contenedor de 1680 px y grilla 2/3/4/5/6 | Adaptación al viewport y al tamaño real del catálogo. |
-| Hero con carrusel | Hero estático en la implementación actual; carrusel especificado para cuando haya datos | No autoplay sin contenido real; el carrusel se habilita con el riel de destacados. |
+| Hero con carrusel | Carrusel con las destacadas reales del catálogo | Sin contenido real se muestra la bienvenida de marca, sin carrusel ni autoplay. |
 | Footer de la referencia | Footer compacto con marca y copyright | Simplicidad y alcance del producto. |
 
 ## 12. Cómo construir una pantalla nueva
@@ -546,14 +552,8 @@ export function NuevaPagina() {
 
 ## 14. Pendientes conocidos
 
-- Las páginas usan clases arbitrarias (`bg-[#732EE1]`) en lugar de las utilidades semánticas; migrar al tocar cada archivo.
-- Las etiquetas de `InfoCard` y el copyright del `Footer` usan `#656565`; migrar a `text-starflix-text-secondary` para cumplir AA.
-- Algunas vistas sobreescriben tamaños de `.font-page-title`, `.font-section-title` y `.font-display-title` (`text-2xl`, `text-3xl`, `text-5xl`, `text-7xl`); para pantallas nuevas usar la escala de §4.2 y corregir al tocar cada vista.
-- El botón hamburguesa (40 px) y el pill de usuario (36 px) no alcanzan el área táctil de 44 px; ampliarla sin cambiar su altura visual.
-- `Header` usa `animate-fadeIn`, que no está definido en `index.css`; definir la animación o reemplazarla por una transición documentada.
-- `Button`, `Chip`, `PosterCard`, `SectionHeader`, `Skeleton`, `EmptyState`, `ErrorState`, `StatusBanner`, `ReviewForm` y `ChatPanel` aún no están extraídos como componentes reutilizables.
-- El carrusel del hero y el riel de recomendaciones están especificados, pero la home actual es estática.
-- Si las imágenes de `docs/imgs_ejemplo/` no están presentes en el checkout, agregarlas no cambia el código; los criterios de §11 siguen vigentes.
+- `Button` y `SectionHeader` no tienen componente propio: se aplican como recetas de clases (§7.1 y §7.5). Extraerlos cuando haga falta cambiar su receta en más de un lugar.
+- `ChatPanel` (§7.14) está especificado pero no implementado.
 
 ---
 

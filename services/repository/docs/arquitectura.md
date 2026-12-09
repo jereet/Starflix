@@ -39,7 +39,7 @@ services/repository/
 
 ### 2.1 Doble vista: dominio tipado vs. `ExtendedJSON` crudo
 Durante el arranque en frío, `movies` y `reviews` contienen anomalías de tipo reales (`year: "2015è"`, `runtime: "120 min"`, `genres: "Action, Drama"`, `imdb.votes: "1,208"`, `rating: "4"`, `date: "yesterday"` o epoch ms). Para compatibilizar el tipado estricto de GraphQL con la disponibilidad temprana y la curación:
-1. **Lecturas tipadas (`movies`, `movie`, `reviewsByMovie`, `reviewsCursor`):** usan mapeadores defensivos en memoria (`map_movie`, `map_review`) sin mutar MongoDB. Convierten representaciones triviales (p. ej. `"1994"` → `1994`, `"Action, Drama"` → `["Action", "Drama"]`) y degradan valores corruptos a `null` o `[]`, evitando fallos de serialización antes de la curación.
+1. **Lecturas tipadas (`movies`, `movie`, `reviewsByMovie`, `reviewsByUser`, `review`, `reviewsCursor`):** usan mapeadores defensivos en memoria (`map_movie`, `map_review`) sin mutar MongoDB. Convierten representaciones triviales (p. ej. `"1994"` → `1994`, `"Action, Drama"` → `["Action", "Drama"]`) y degradan valores corruptos a `null` o `[]`, evitando fallos de serialización antes de la curación.
 2. **Lecturas crudas (`rawMoviesBatch`, `rawMovie`, `rawReviewsBatch`):** exponen el escalar `ExtendedJSON` serializado con `bson.json_util` (*relaxed*), preservando `{"$oid": ...}` y `{"$date": ...}`. Así `cleaning-service` distingue con exactitud un `Date` BSON real de un `string` ISO.
 
 ### 2.2 Proyección MongoDB automática desde GraphQL
@@ -50,13 +50,13 @@ Durante el arranque en frío, `movies` y `reviews` contienen anomalías de tipo 
 - **Cursor por `_id` (`afterId`, `limit <= 5000`):** para barridos completos de `recommendation-service` y `cleaning-service` en `O(log N)` usando el índice `_id_`.
 
 ### 2.4 Mutaciones en lote e idempotencia
-- `bulkCurateMovies` y `bulkCurateReviews` aplican lotes de parches vía `bulk_write(..., ordered=False)`. Los inputs distinguen `strawberry.UNSET` (campo omitido, no se modifica) de `None` explícito (se persiste `null` en MongoDB).
+- `bulkCurateMovies` y `bulkCurateReviews` aplican lotes de parches vía `bulk_write(..., ordered=False)`. Los inputs distinguen `strawberry.UNSET` (campo omitido, no se modifica) de `None` explícito (se persiste `null` en MongoDB). El `movieId` de `ReviewCurationPatchInput` reasigna una reseña a otra película: no admite `null` y cada destino debe existir en `movies` (si no, `NOT_FOUND` y no se escribe nada del lote).
 - `quarantineMovies` respalda primero los documentos en `movies_quarantine` con `ReplaceOne(..., upsert=True)` y recién después ejecuta `delete_many` en `movies`, tolerando reintentos sin pérdida ni duplicación.
 - `insertAuditLogs` genera `_id` determinista (usando `idempotencyKey` o SHA-256 de `runId|collection|documentId|anomalyType|field`) con `ReplaceOne(..., upsert=True)`.
 - `updateCurationState` opera con `$set` en *dot-notation* sobre `_id: "global"` en `system_state`, permitiendo a `cleaning-service` actualizar transiciones parciales (`status`, `startedAt`, `finishedAt`, `metrics`, `dataVersion`) sin pisar los campos omitidos.
 
 ### 2.5 Materialización perezosa de `users`
-Como el dataset semilla no incluye colección `users`, la primera lectura a `users` o `user` (para un identificador válido en `usr_0001`–`usr_2000`) materializa idempotente e incrementalmente la colección `users` mediante agregación sobre `reviews`, excluyendo explícitamente valores anómalos (`""` y `"usr_0000"`). `materializeUsers` permite reconstruirla explícitamente tras la curación.
+Como el dataset semilla no incluye colección `users`, la primera lectura a `users` o `user` (para un identificador válido en `usr_0001`–`usr_2000`) materializa la colección `users` completa (si todavía está vacía) mediante agregación sobre `reviews`, excluyendo explícitamente valores anómalos (`""` y `"usr_0000"`). `materializeUsers` permite reconstruirla explícitamente tras la curación.
 
 ### 2.6 Resiliencia, seguridad interna e índices post-curación
 - **Arranque no bloqueante:** `AsyncMongoClient` no aborta el proceso si MongoDB demora en responder; `/health` devuelve `503` (`DATABASE_UNAVAILABLE`) hasta que `ping()` responde `200`.

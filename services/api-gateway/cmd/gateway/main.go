@@ -16,7 +16,7 @@ import (
 	"starflix/api-gateway/internal/logger"
 	"starflix/api-gateway/internal/messaging"
 	"starflix/api-gateway/internal/proxy"
-	"starflix/api-gateway/internal/state"
+	"starflix/api-gateway/internal/sse"
 )
 
 func main() {
@@ -39,14 +39,18 @@ func main() {
 }
 
 func run(ctx context.Context, cfg config.Config, log *slog.Logger) error {
-	statusStore := state.NewStore()
+	hub := sse.NewHub(log)
 
-	var subscriber messaging.Subscriber
-	if cfg.RabbitMQ.Mode == config.RabbitMQModeMock {
-		subscriber = messaging.NewMockSubscriber(statusStore, log)
-	} else {
-		subscriber = messaging.NewAMQPSubscriber(cfg.RabbitMQ, statusStore, log)
-	}
+	subscriber := messaging.NewSubscriber(
+		cfg.RabbitMQ,
+		[]string{messaging.EventCatalogCleaned, messaging.EventRecommendationsReady},
+		func(ev messaging.Event) {
+			if sseEvent, ok := sse.FromMessage(ev); ok {
+				hub.Broadcast(sseEvent)
+			}
+		},
+		log,
+	)
 
 	subCtx, cancelSub := context.WithCancel(ctx)
 	var subWG sync.WaitGroup
@@ -63,14 +67,13 @@ func run(ctx context.Context, cfg config.Config, log *slog.Logger) error {
 	proxyClient := proxy.NewClient(proxy.ClientOptions{
 		Upstreams: cfg.Upstreams,
 		Logger:    log,
-		Observer:  statusStore.ObserveUpstreamResponse,
 	})
 
 	router := httpapi.NewRouter(httpapi.RouterDeps{
 		Logger:         log,
 		Proxy:          proxyClient,
 		RabbitMQStatus: subscriber.Status,
-		SystemStatus:   statusStore.Snapshot,
+		Events:         sse.Handler(hub, sse.DefaultKeepAlive, log),
 	})
 
 	srv := &http.Server{
@@ -81,13 +84,15 @@ func run(ctx context.Context, cfg config.Config, log *slog.Logger) error {
 		WriteTimeout:      cfg.Upstreams.AITimeout + 5*time.Second,
 		IdleTimeout:       60 * time.Second,
 	}
+	// Los streams SSE no terminan solos: Shutdown espera a las conexiones activas, así que
+	// se cierra el hub para que cada handler de /api/events retorne.
+	srv.RegisterOnShutdown(hub.Close)
 
 	errCh := make(chan error, 1)
 	go func() {
 		log.Info(
 			"api-gateway escuchando",
 			"addr", cfg.Server.Addr(),
-			"rabbitmq_mode", cfg.RabbitMQ.Mode,
 			"rabbitmq_exchange", cfg.RabbitMQ.Exchange,
 		)
 		if err := srv.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {

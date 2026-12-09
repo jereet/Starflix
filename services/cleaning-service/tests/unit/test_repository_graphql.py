@@ -135,3 +135,28 @@ async def test_reviews_sin_parches_envia_null():
     res = await _client(handler).bulk_curate_reviews(delete_ids=["x", "y"])
     assert captured["variables"] == {"patches": None, "deleteIds": ["x", "y"]}
     assert res["deletedCount"] == 2
+
+
+async def test_lee_cuarentena_paginada():
+    captured: dict = {}
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        captured.update(json.loads(request.content))
+        return httpx.Response(
+            200,
+            json={
+                "data": {
+                    "quarantinedMovies": {
+                        "items": [{"id": "x", "raw": {"_quarantine": {"canonicalMovieId": "y"}}}],
+                        "page": 2,
+                        "totalPages": 2,
+                        "hasNextPage": False,
+                    }
+                }
+            },
+        )
+
+    res = await _client(handler).quarantined_movies(2, 100)
+    assert "quarantinedMovies(page: $page, limit: $limit)" in captured["query"]
+    assert captured["variables"] == {"page": 2, "limit": 100}
+    assert res["items"][0]["raw"]["_quarantine"]["canonicalMovieId"] == "y"

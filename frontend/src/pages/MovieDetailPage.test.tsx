@@ -2,11 +2,13 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom'
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { MovieDetailPage } from './MovieDetailPage'
-import { UserProvider } from '../context/UserProvider'
-import { resetMockReviews } from '../mocks/catalog'
+import { TopNotices } from '../components/layout/TopNotices'
+import { ACTIVE_USER_STORAGE_KEY } from '../context/userContext'
+import { FEATURE_NOTICE_TEXTS } from '../context/notificationsContext'
 import * as catalogApi from '../api/catalog'
+import { getFakeApi } from '../test/fakeApi'
+import { TestProviders } from '../test/TestProviders'
 import type { Movie } from '../types/catalog'
 
 const LocationDisplay = () => {
@@ -20,41 +22,32 @@ const LocationDisplay = () => {
 }
 
 function renderMovieDetail(initialEntry: string) {
-  const queryClient = new QueryClient({
-    defaultOptions: {
-      queries: {
-        retry: false,
-      },
-    },
-  })
-
   return render(
-    <QueryClientProvider client={queryClient}>
-      <UserProvider>
-        <MemoryRouter initialEntries={[initialEntry]}>
-          <Routes>
-            <Route
-              path="/movies/:slug"
-              element={
-                <>
-                  <MovieDetailPage />
-                  <LocationDisplay />
-                </>
-              }
-            />
-            <Route
-              path="/movies"
-              element={
-                <>
-                  <h1>Catálogo de películas</h1>
-                  <LocationDisplay />
-                </>
-              }
-            />
-          </Routes>
-        </MemoryRouter>
-      </UserProvider>
-    </QueryClientProvider>,
+    <TestProviders>
+      <MemoryRouter initialEntries={[initialEntry]}>
+        <TopNotices />
+        <Routes>
+          <Route
+            path="/movies/:slug"
+            element={
+              <>
+                <MovieDetailPage />
+                <LocationDisplay />
+              </>
+            }
+          />
+          <Route
+            path="/movies"
+            element={
+              <>
+                <h1>Catálogo de películas</h1>
+                <LocationDisplay />
+              </>
+            }
+          />
+        </Routes>
+      </MemoryRouter>
+    </TestProviders>,
   )
 }
 
@@ -78,7 +71,6 @@ const fullMovieFixture: Movie = {
 afterEach(() => {
   vi.restoreAllMocks()
   window.localStorage.clear()
-  resetMockReviews()
 })
 
 describe('MovieDetailPage', () => {
@@ -114,7 +106,7 @@ describe('MovieDetailPage', () => {
     expect(within(sidebar).getByText('117 min')).toBeInTheDocument()
     expect(within(sidebar).getByText('8.2 / 10')).toBeInTheDocument()
 
-    // Reviews section: 7 mock reviews -> page 1 of 2, sorted newest first
+    // Reviews section: 7 fixture reviews -> page 1 of 2, sorted newest first
     expect(
       await screen.findByText(/7 reseñas · ordenadas por fecha más reciente/i),
     ).toBeInTheDocument()
@@ -234,5 +226,64 @@ describe('MovieDetailPage', () => {
     await user.click(screen.getByRole('button', { name: /reintentar/i }))
 
     expect(await screen.findByRole('heading', { name: 'Blade Runner' })).toBeInTheDocument()
+  })
+
+  it('hides "Películas similares" on 423 and keeps it hidden after the silent detector gets 200', async () => {
+    const api = getFakeApi()
+    api.locked.recommendations = true
+
+    renderMovieDetail('/movies/blade-runner')
+
+    expect(await screen.findByRole('heading', { name: 'Blade Runner' })).toBeInTheDocument()
+    expect(
+      await screen.findByText(FEATURE_NOTICE_TEXTS.recommendations.waiting),
+    ).toBeInTheDocument()
+    expect(screen.queryByRole('heading', { name: /películas similares/i })).not.toBeInTheDocument()
+
+    api.locked.recommendations = false
+    expect(
+      await screen.findByText(FEATURE_NOTICE_TEXTS.recommendations.available),
+    ).toBeInTheDocument()
+    expect(screen.queryByRole('heading', { name: /películas similares/i })).not.toBeInTheDocument()
+    // El listado de reseñas de la película sigue visible
+    expect(
+      await screen.findByText(/7 reseñas · ordenadas por fecha más reciente/i),
+    ).toBeInTheDocument()
+  })
+
+  it('shows "Tu reseña" for the active user alongside the community reviews list', async () => {
+    window.localStorage.setItem(
+      ACTIVE_USER_STORAGE_KEY,
+      JSON.stringify({ id: 'usr_0001', displayName: 'Alice Smith' }),
+    )
+
+    renderMovieDetail('/movies/blade-runner')
+
+    const ownReview = await screen.findByRole('article', { name: 'Tu reseña' })
+    expect(within(ownReview).getByText('5/5')).toBeInTheDocument()
+    expect(
+      await screen.findByRole('region', { name: /reseñas de la comunidad/i }),
+    ).toBeInTheDocument()
+    expect(screen.queryByTestId('notice-interactions')).not.toBeInTheDocument()
+  })
+
+  it('disables the review section and shows the interactions notice when GET /api/interactions returns 423', async () => {
+    window.localStorage.setItem(
+      ACTIVE_USER_STORAGE_KEY,
+      JSON.stringify({ id: 'usr_0001', displayName: 'Alice Smith' }),
+    )
+    getFakeApi().locked.interactions = true
+
+    renderMovieDetail('/movies/blade-runner')
+
+    expect(
+      await screen.findByText(FEATURE_NOTICE_TEXTS.interactions.waiting),
+    ).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /enviar reseña/i })).toBeDisabled()
+    expect(screen.queryByRole('article', { name: 'Tu reseña' })).not.toBeInTheDocument()
+    // Las recomendaciones siguen funcionando con normalidad
+    expect(
+      await screen.findByRole('region', { name: /lista horizontal de películas similares/i }),
+    ).toBeInTheDocument()
   })
 })

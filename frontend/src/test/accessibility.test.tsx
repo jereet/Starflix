@@ -2,44 +2,31 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import axe from 'axe-core'
 import { AppShell } from '../components/layout/AppShell'
-import { SystemStatusProvider } from '../context/SystemStatusProvider'
-import { UserProvider } from '../context/UserProvider'
 import { ACTIVE_USER_STORAGE_KEY } from '../context/userContext'
+import { FEATURE_NOTICE_TEXTS } from '../context/notificationsContext'
 import { HomePage } from '../pages/HomePage'
 import { MoviesPage } from '../pages/MoviesPage'
 import { MovieDetailPage } from '../pages/MovieDetailPage'
 import { AuditPage } from '../pages/AuditPage'
-import { resetMockReviews } from '../mocks/catalog'
-import { resetMockSystemStatus } from '../mocks/system'
+import { getFakeApi } from './fakeApi'
+import { TestProviders } from './TestProviders'
 
 function renderFullApp(initialEntry: string) {
-  const queryClient = new QueryClient({
-    defaultOptions: {
-      queries: { retry: false },
-      mutations: { retry: false },
-    },
-  })
-
   return render(
-    <QueryClientProvider client={queryClient}>
-      <SystemStatusProvider pollIntervalMs={60_000}>
-        <UserProvider>
-          <MemoryRouter initialEntries={[initialEntry]}>
-            <Routes>
-              <Route path="/" element={<AppShell />}>
-                <Route index element={<HomePage />} />
-                <Route path="movies" element={<MoviesPage />} />
-                <Route path="movies/:slug" element={<MovieDetailPage />} />
-                <Route path="audit" element={<AuditPage />} />
-              </Route>
-            </Routes>
-          </MemoryRouter>
-        </UserProvider>
-      </SystemStatusProvider>
-    </QueryClientProvider>,
+    <TestProviders>
+      <MemoryRouter initialEntries={[initialEntry]}>
+        <Routes>
+          <Route path="/" element={<AppShell />}>
+            <Route index element={<HomePage />} />
+            <Route path="movies" element={<MoviesPage />} />
+            <Route path="movies/:slug" element={<MovieDetailPage />} />
+            <Route path="audit" element={<AuditPage />} />
+          </Route>
+        </Routes>
+      </MemoryRouter>
+    </TestProviders>,
   )
 }
 
@@ -64,35 +51,39 @@ async function runAxeAudit(container: HTMLElement) {
 
 beforeEach(() => {
   window.localStorage.clear()
-  resetMockReviews()
-  resetMockSystemStatus()
 })
 
 afterEach(() => {
   window.localStorage.clear()
-  resetMockReviews()
-  resetMockSystemStatus()
 })
 
 describe('WCAG / axe-core Accessibility Audit (T69)', () => {
   it('has zero axe violations on / (HomePage with Header, HeroCarousel, MovieRail, GenreTiles, Footer)', async () => {
+    window.localStorage.setItem(
+      ACTIVE_USER_STORAGE_KEY,
+      JSON.stringify({ id: 'usr_0001', displayName: 'Alice Smith' }),
+    )
     const { container } = renderFullApp('/')
 
+    expect(await screen.findByRole('group', { name: /^1 de 10:/ })).toBeInTheDocument()
     expect(
-      await screen.findByRole('heading', { level: 1, name: 'The Dark Knight' }),
+      await screen.findByRole('region', { name: /lista horizontal de recomendados para vos/i }),
     ).toBeInTheDocument()
     expect(
-      await screen.findByRole('region', { name: /lista horizontal de recomendadas para vos/i }),
+      await screen.findByRole('region', {
+        name: /lista horizontal de porque te gustó blade runner/i,
+      }),
     ).toBeInTheDocument()
 
     await runAxeAudit(container)
-  })
+    // La home completa (carrusel + 3 rieles) hace más lenta la auditoría bajo carga paralela.
+  }, 15_000)
 
   it('has zero axe violations on / with UserMenu dialog open', async () => {
     const user = userEvent.setup()
     const { container } = renderFullApp('/')
 
-    await screen.findByRole('heading', { level: 1, name: 'The Dark Knight' })
+    await screen.findByRole('group', { name: /^1 de 10:/ })
     await user.click(screen.getByRole('button', { name: /elegir identidad de usuario/i }))
     await screen.findByRole('option', { name: /usr_0001/i })
 
@@ -138,7 +129,7 @@ describe('WCAG / axe-core Accessibility Audit (T69)', () => {
     const user = userEvent.setup()
     renderFullApp('/')
 
-    await screen.findByRole('heading', { level: 1, name: 'The Dark Knight' })
+    await screen.findByRole('group', { name: /^1 de 10:/ })
 
     // 1. First Tab reaches the skip link "Saltar al contenido"
     await user.tab()
@@ -185,7 +176,27 @@ describe('WCAG / axe-core Accessibility Audit (T69)', () => {
     await user.keyboard('{Enter}')
 
     expect(
-      await screen.findByText(/recibimos tu reseña.*quedó encolada para publicación/i),
+      await screen.findByText('¡Listo! Tu reseña se envió correctamente.'),
     ).toBeInTheDocument()
+  })
+
+  it('has zero axe violations with waiting notices and a disabled review section (423)', async () => {
+    window.localStorage.setItem(
+      ACTIVE_USER_STORAGE_KEY,
+      JSON.stringify({ id: 'usr_0001', displayName: 'Alice Smith' }),
+    )
+    getFakeApi().locked.recommendations = true
+    getFakeApi().locked.interactions = true
+
+    const { container } = renderFullApp('/movies/blade-runner')
+
+    expect(
+      await screen.findByText(FEATURE_NOTICE_TEXTS.recommendations.waiting),
+    ).toBeInTheDocument()
+    expect(
+      await screen.findByText(FEATURE_NOTICE_TEXTS.interactions.waiting),
+    ).toBeInTheDocument()
+
+    await runAxeAudit(container)
   })
 })

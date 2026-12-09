@@ -6,7 +6,14 @@ from datetime import datetime, timezone
 from typing import Any, Literal
 
 VALID_USER_ID_RE = re.compile(r"^usr_(000[1-9]|00[1-9]\d|0[1-9]\d{2}|1\d{3}|2000)$")
-JUNK_COMMENTS: frozenset[str] = frozenset({"none", "test"})
+# Relleno sin contenido: palabras de prueba y tecleo al azar del dataset semilla.
+JUNK_COMMENTS: frozenset[str] = frozenset({"none", "test", "1234", "asdf", "asdfghjkl"})
+# Comentarios "sin opinión" (D14): el voto vale, el texto no aporta. Comparación con trim + lower.
+NO_OPINION_COMMENTS: frozenset[str] = frozenset({"ok", "idk", "n/a", "no comment"})
+# Valor con el que queda una reseña semilla clasificada: `null` no aparece en el dataset
+# crudo, así que una re-ejecución lo reconoce como "ya clasificada" y no como basura.
+CLEARED_COMMENT = None
+_MISSING = object()
 _ALNUM_RE = re.compile(r"[A-Za-z0-9]")
 _ISO_DAY_RE = re.compile(r"^(\d{4})-(\d{2})-(\d{2})$")
 _DMY_RE = re.compile(r"^(\d{1,2})/(\d{1,2})/(\d{4})$")
@@ -18,11 +25,22 @@ def is_valid_user_id(value: Any) -> bool:
 
 
 def is_junk_comment(value: Any) -> bool:
-    """Comentarios de relleno del dataset: vacíos, sin alfanuméricos, `none` o `test`."""
+    """Comentarios de relleno del dataset: vacíos, sin alfanuméricos, `none` o `test`.
+
+    `None` es el valor vaciado por la clasificación de comentarios sin opinión (D14) y no
+    cuenta como basura; un comentario ausente o que no es texto sí.
+    """
+    if value is CLEARED_COMMENT:
+        return False
     if not isinstance(value, str):
         return True
     text = value.strip()
     return not text or not _ALNUM_RE.search(text) or text.lower() in JUNK_COMMENTS
+
+
+def is_no_opinion_comment(value: Any) -> bool:
+    """Comentarios que no expresan opinión (`ok`, `idk`, `n/a`, `no comment`), D14."""
+    return isinstance(value, str) and value.strip().lower() in NO_OPINION_COMMENTS
 
 
 def to_iso(moment: datetime) -> str:
@@ -103,6 +121,10 @@ class RatingOutcome:
     after: int | None = None
     reason: str = ""
 
+    def after_rating(self, raw: Any) -> Any:
+        """Rating resultante: el original si no cambia, el corregido si cambia."""
+        return raw if self.action == "ok" else self.after
+
 
 def normalize_review_rating(raw: Any) -> RatingOutcome:
     """D3: texto `"1".."5"` → entero; fuera de rango → `null` para inferirlo con el LLM."""
@@ -146,6 +168,8 @@ class ReviewEvaluation:
         for change in self.changes:
             if change.field == "date":
                 patch["dateIso"] = change.after["$date"]
+            elif change.field == "movie_id":
+                patch["movieId"] = change.after
             else:
                 patch[change.field] = change.after
         return patch
@@ -155,8 +179,31 @@ def _oid(value: Any) -> str:
     return str(value.get("$oid")) if isinstance(value, dict) else str(value)
 
 
-def evaluate_review(raw: dict[str, Any], movie_ids: set[str], now: datetime) -> ReviewEvaluation:
-    """Aplica las reglas en orden de precedencia: las bajas cortan la evaluación."""
+def resolve_canonical(
+    movie_id: str, redirects: dict[str, str], movie_ids: set[str]
+) -> str | None:
+    """Sigue `copia → canónica` (D2) hasta una película vigente; `None` si no hay destino válido."""
+    seen: set[str] = set()
+    current = movie_id
+    while current in redirects and current not in seen:
+        seen.add(current)
+        current = redirects[current]
+        if current in movie_ids:
+            return current
+    return None
+
+
+def evaluate_review(
+    raw: dict[str, Any],
+    movie_ids: set[str],
+    now: datetime,
+    redirects: dict[str, str] | None = None,
+) -> ReviewEvaluation:
+    """Aplica las reglas en orden de precedencia: las bajas cortan la evaluación.
+
+    `redirects` mapea cada película en cuarentena a su canónica (D2): las reseñas de una
+    copia duplicada se reasignan en lugar de eliminarse como huérfanas.
+    """
     evaluation = ReviewEvaluation(
         review_id=_oid(raw.get("_id")),
         movie_id=_oid(raw.get("movie_id")),
@@ -165,24 +212,48 @@ def evaluate_review(raw: dict[str, Any], movie_ids: set[str], now: datetime) -> 
     )
 
     if evaluation.movie_id not in movie_ids:
-        evaluation.removal = ReviewChange(
-            "orphan_review", "movie_id", raw.get("movie_id"), None,
-            "La reseña referencia una película inexistente en el catálogo.",
+        canonical = resolve_canonical(evaluation.movie_id, redirects or {}, movie_ids)
+        if canonical is None:
+            evaluation.removal = ReviewChange(
+                "orphan_review", "movie_id", raw.get("movie_id"), None,
+                "La reseña referencia una película inexistente en el catálogo.",
+            )
+            return evaluation
+        evaluation.changes.append(
+            ReviewChange(
+                "duplicate_movie_review", "movie_id", evaluation.movie_id, canonical,
+                f"La película {evaluation.movie_id} era un duplicado en cuarentena; "
+                f"la reseña se reasignó a la película canónica {canonical}.",
+            )
         )
-        return evaluation
+        evaluation.movie_id = canonical
     if not is_valid_user_id(raw.get("user_id")):
         evaluation.removal = ReviewChange(
-            "spam_review", "user_id", raw.get("user_id"), None,
+            "invalid_review_user", "user_id", raw.get("user_id"), None,
             "Usuario fuera de usr_0001–usr_2000 (placeholder anónimo); se elimina la reseña.",
         )
         return evaluation
     is_seed = raw.get("source") != "user"
-    if is_seed and is_junk_comment(raw.get("comment")):
+    if is_seed and is_junk_comment(raw.get("comment", _MISSING)):
         evaluation.removal = ReviewChange(
             "spam_review", "comment", raw.get("comment"), None,
             "Comentario vacío o de relleno sin contenido útil.",
         )
         return evaluation
+    if is_seed and is_no_opinion_comment(raw.get("comment")):
+        if normalize_review_rating(raw.get("rating")).after_rating(raw.get("rating")) is None:
+            evaluation.removal = ReviewChange(
+                "spam_review", "comment", raw.get("comment"), None,
+                "Comentario sin opinión y sin calificación válida: no hay texto para inferirla; "
+                "se elimina la reseña.",
+            )
+            return evaluation
+        evaluation.changes.append(
+            ReviewChange(
+                "spam_review", "comment", raw.get("comment"), CLEARED_COMMENT,
+                "Comentario sin opinión; se conserva el voto y se vacía el comentario.",
+            )
+        )
 
     date_outcome = normalize_review_date(raw.get("date"), now)
     if date_outcome.action == "remove":
@@ -202,7 +273,8 @@ def evaluate_review(raw: dict[str, Any], movie_ids: set[str], now: datetime) -> 
     if rating_outcome.action == "set":
         evaluation.changes.append(
             ReviewChange(
-                "spam_review", "rating", raw.get("rating"), rating_outcome.after, rating_outcome.reason
+                "invalid_review_rating", "rating", raw.get("rating"), rating_outcome.after,
+                rating_outcome.reason,
             )
         )
         evaluation.rating_after = rating_outcome.after

@@ -12,23 +12,30 @@ type HealthChecker interface {
 	Healthy() bool
 }
 
+// ReadinessChecker exposes whether the service already accepts interactions.
+type ReadinessChecker interface {
+	Ready() bool
+}
+
 // Server contains the HTTP handlers.
 type Server struct {
-	service *interaction.Service
-	health  HealthChecker
-	log     *slog.Logger
+	service   *interaction.Service
+	health    HealthChecker
+	readiness ReadinessChecker
+	log       *slog.Logger
 }
 
 // NewHandler builds the full HTTP handler with middleware.
-func NewHandler(service *interaction.Service, health HealthChecker, log *slog.Logger) http.Handler {
+func NewHandler(service *interaction.Service, health HealthChecker, readiness ReadinessChecker, log *slog.Logger) http.Handler {
 	if log == nil {
 		log = slog.Default()
 	}
 
 	server := &Server{
-		service: service,
-		health:  health,
-		log:     log,
+		service:   service,
+		health:    health,
+		readiness: readiness,
+		log:       log,
 	}
 
 	var handler http.Handler = http.HandlerFunc(server.route)
@@ -47,11 +54,14 @@ func (s *Server) route(w http.ResponseWriter, r *http.Request) {
 		}
 		s.handleHealth(w, r)
 	case "/internal/interactions":
-		if r.Method != http.MethodPost {
-			methodNotAllowed(w, http.MethodPost)
-			return
+		switch r.Method {
+		case http.MethodPost:
+			s.handleInteraction(w, r)
+		case http.MethodGet:
+			s.handleGetReview(w, r)
+		default:
+			methodNotAllowed(w, http.MethodGet+", "+http.MethodPost)
 		}
-		s.handleInteraction(w, r)
 	default:
 		writeError(w, http.StatusNotFound, "NOT_FOUND", "resource not found")
 	}

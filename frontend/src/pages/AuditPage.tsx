@@ -1,6 +1,7 @@
 import type React from 'react'
+import { useEffect, useRef } from 'react'
 import { useSearchParams } from 'react-router-dom'
-import { keepPreviousData, useQuery } from '@tanstack/react-query'
+import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
   AlertTriangle,
   ArrowRight,
@@ -15,19 +16,25 @@ import {
   fetchAuditSummary,
 } from '../api/audit'
 import {
-  SYSTEM_STATUS_POLL_INTERVAL_MS,
-  useSystemStatus,
-} from '../context/systemStatusContext'
-import {
   AUDIT_ANOMALY_LABELS,
   AUDIT_ANOMALY_META,
+  AUDIT_ENTRY_STATUS_LABELS,
+  AUDIT_STATUS_LABELS,
+  AUDIT_STATUS_ORDER,
   createEmptyAuditCounts,
-} from '../mocks/audit'
-import type { AuditAnomalyType, AuditEntry } from '../types/audit'
+} from '../constants/audit'
+import type { AuditAnomalyType, AuditEntry, AuditStatusCounts } from '../types/audit'
 import { Chip } from '../components/ui/Chip'
 import { EmptyState } from '../components/ui/EmptyState'
 import { ErrorState } from '../components/ui/ErrorState'
 import { Pagination } from '../components/ui/Pagination'
+
+/** Intervalo de refresco mientras `curationStatus` sea `pending` o `running`. */
+export const AUDIT_POLL_INTERVAL_MS = 2_000
+
+function isCurationInProgress(status: string | undefined): boolean {
+  return status === 'running' || status === 'pending'
+}
 
 const VALID_ANOMALY_TYPES = new Set<string>(AUDIT_ANOMALY_META.map((item) => item.type))
 
@@ -72,6 +79,18 @@ function formatAuditTimestamp(iso: string): string {
   }).format(parsed)
 }
 
+/**
+ * Desglose "N corregidas · M eliminadas" de un tipo. Solo se muestra cuando el tipo mezcla
+ * acciones (por ejemplo, fechas corregidas y reseñas eliminadas por fecha inválida).
+ */
+function formatStatusBreakdown(statuses: AuditStatusCounts | undefined): string | null {
+  if (!statuses) return null
+  const parts = AUDIT_STATUS_ORDER.filter((status) => (statuses[status] ?? 0) > 0).map(
+    (status) => `${statuses[status]} ${AUDIT_STATUS_LABELS[status]}`,
+  )
+  return parts.length > 1 ? parts.join(' · ') : null
+}
+
 const LlmDetailBlock: React.FC<{ entry: AuditEntry }> = ({ entry }) => {
   if (!entry.llm) return null
   const confidenceLabel = formatConfidence(entry.llm.confidence)
@@ -108,7 +127,6 @@ const LlmDetailBlock: React.FC<{ entry: AuditEntry }> = ({ entry }) => {
 
 export const AuditPage: React.FC = () => {
   const [searchParams, setSearchParams] = useSearchParams()
-  const { state: systemState } = useSystemStatus()
 
   const activeType = parseTypeParam(searchParams.get('type'))
   const page = parsePageParam(searchParams.get('page'))
@@ -116,17 +134,23 @@ export const AuditPage: React.FC = () => {
   const summaryQuery = useQuery({
     queryKey: ['audit', 'summary'],
     queryFn: ({ signal }) => fetchAuditSummary(signal),
-    refetchInterval: (query) => {
-      const curationStatus = query.state.data?.curationStatus
-      if (systemState === 'curating' || curationStatus === 'running') {
-        return SYSTEM_STATUS_POLL_INTERVAL_MS
-      }
-      return false
-    },
+    refetchInterval: (query) =>
+      isCurationInProgress(query.state.data?.curationStatus) ? AUDIT_POLL_INTERVAL_MS : false,
   })
 
-  const isCurationRunning =
-    systemState === 'curating' || summaryQuery.data?.curationStatus === 'running'
+  const isCurationRunning = isCurationInProgress(summaryQuery.data?.curationStatus)
+  const queryClient = useQueryClient()
+  const previousCurationStatus = useRef(summaryQuery.data?.curationStatus)
+
+  // Al finalizar la curación se refrescan los registros para mostrar el resultado completo.
+  useEffect(() => {
+    const current = summaryQuery.data?.curationStatus
+    const previous = previousCurationStatus.current
+    previousCurationStatus.current = current
+    if (isCurationInProgress(previous) && current && !isCurationInProgress(current)) {
+      void queryClient.invalidateQueries({ queryKey: ['audit', 'entries'] })
+    }
+  }, [summaryQuery.data?.curationStatus, queryClient])
 
   const entriesQuery = useQuery({
     queryKey: [
@@ -144,7 +168,7 @@ export const AuditPage: React.FC = () => {
         signal,
       ),
     placeholderData: keepPreviousData,
-    refetchInterval: isCurationRunning ? SYSTEM_STATUS_POLL_INTERVAL_MS : false,
+    refetchInterval: isCurationRunning ? AUDIT_POLL_INTERVAL_MS : false,
   })
 
   const handleSelectType = (nextType: AuditAnomalyType | '') => {
@@ -174,6 +198,7 @@ export const AuditPage: React.FC = () => {
 
   const summary = summaryQuery.data
   const counts = summary?.byType ?? createEmptyAuditCounts()
+  const statusCounts = summary?.byTypeAndStatus ?? {}
   const totalSummaryRecords = summary?.totalRecords ?? 0
   const curationStatus = summary?.curationStatus ?? 'pending'
   const entries = entriesQuery.data?.items ?? []
@@ -294,6 +319,7 @@ export const AuditPage: React.FC = () => {
 
             {AUDIT_ANOMALY_META.map((meta) => {
               const count = counts[meta.type] ?? 0
+              const breakdown = formatStatusBreakdown(statusCounts[meta.type])
               const isSelected = activeType === meta.type
               return (
                 <button
@@ -313,6 +339,11 @@ export const AuditPage: React.FC = () => {
                   <p className="text-2xl font-bold text-starflix-accent tabular-nums mt-2">
                     {count}
                   </p>
+                  {breakdown && (
+                    <p className="font-metadata text-xs text-starflix-text-secondary tabular-nums mt-1">
+                      {breakdown}
+                    </p>
+                  )}
                 </button>
               )
             })}
@@ -435,7 +466,10 @@ export const AuditPage: React.FC = () => {
                         <span className="inline-flex items-center px-2.5 py-1 rounded-full bg-starflix-bg border border-starflix-border text-xs font-semibold text-starflix-text">
                           {AUDIT_ANOMALY_LABELS[entry.anomalyType]}
                         </span>
-                        <p className="font-metadata text-xs text-starflix-text-secondary mt-2 tabular-nums">
+                        <p className="text-xs text-starflix-text-secondary mt-2">
+                          Acción: {AUDIT_ENTRY_STATUS_LABELS[entry.status] ?? entry.status}
+                        </p>
+                        <p className="font-metadata text-xs text-starflix-text-secondary mt-1 tabular-nums">
                           {formatAuditTimestamp(entry.createdAt)}
                         </p>
                       </td>
@@ -495,6 +529,9 @@ export const AuditPage: React.FC = () => {
                     </p>
                     <p className="font-mono text-xs text-starflix-text-secondary break-all">
                       {entry.collection} · {entry.field} · {entry.documentId}
+                    </p>
+                    <p className="text-xs text-starflix-text-secondary">
+                      Acción: {AUDIT_ENTRY_STATUS_LABELS[entry.status] ?? entry.status}
                     </p>
                   </div>
 

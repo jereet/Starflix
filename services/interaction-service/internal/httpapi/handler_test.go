@@ -12,36 +12,33 @@ import (
 	"time"
 
 	"github.com/jereet/Starflix/services/interaction-service/internal/interaction"
-	"github.com/jereet/Starflix/services/interaction-service/internal/movies"
-	"github.com/jereet/Starflix/services/interaction-service/internal/users"
 )
 
 const validBody = `{"user_id":"usr_0001","movie_id":"507f1f77bcf86cd799439011","rating":4,"comment":"Muy buena"}`
 
-type fakeMovieChecker struct {
-	exists bool
-	err    error
-	calls  int
-	lastID string
+type fakeRepository struct {
+	refs        interaction.References
+	refsErr     error
+	refsCalls   int
+	review      *interaction.Review
+	reviewErr   error
+	reviewCalls int
+	lastUserID  string
+	lastMovieID string
 }
 
-func (f *fakeMovieChecker) Exists(_ context.Context, movieID string) (bool, error) {
-	f.calls++
-	f.lastID = movieID
-	return f.exists, f.err
+func (f *fakeRepository) CheckReferences(_ context.Context, userID, movieID string) (interaction.References, error) {
+	f.refsCalls++
+	f.lastUserID = userID
+	f.lastMovieID = movieID
+	return f.refs, f.refsErr
 }
 
-type fakeUserDirectory struct {
-	exists bool
-	err    error
-	calls  int
-	lastID string
-}
-
-func (f *fakeUserDirectory) Exists(_ context.Context, userID string) (bool, error) {
-	f.calls++
-	f.lastID = userID
-	return f.exists, f.err
+func (f *fakeRepository) FindReview(_ context.Context, userID, movieID string) (*interaction.Review, error) {
+	f.reviewCalls++
+	f.lastUserID = userID
+	f.lastMovieID = movieID
+	return f.review, f.reviewErr
 }
 
 type fakePublisher struct {
@@ -62,43 +59,46 @@ func (f fakeHealth) Healthy() bool {
 	return f.healthy
 }
 
+type fakeReadiness struct {
+	ready bool
+}
+
+func (f fakeReadiness) Ready() bool {
+	return f.ready
+}
+
 type fixturesOptions struct {
 	userExists  bool
-	userErr     error
 	movieExists bool
-	movieErr    error
+	refsErr     error
+	review      *interaction.Review
+	reviewErr   error
 	publishErr  error
 	healthy     bool
-	directory   users.Directory
+	notReady    bool
 }
 
 type fixtures struct {
-	handler       http.Handler
-	publisher     *fakePublisher
-	movieChecker  *fakeMovieChecker
-	userDirectory *fakeUserDirectory
+	handler    http.Handler
+	publisher  *fakePublisher
+	repository *fakeRepository
 }
 
 func newFixtures(opts fixturesOptions) *fixtures {
-	movieChecker := &fakeMovieChecker{
-		exists: opts.movieExists,
-		err:    opts.movieErr,
+	repository := &fakeRepository{
+		refs: interaction.References{
+			UserExists:  opts.userExists,
+			MovieExists: opts.movieExists,
+		},
+		refsErr:   opts.refsErr,
+		review:    opts.review,
+		reviewErr: opts.reviewErr,
 	}
-
-	userDirectory := &fakeUserDirectory{
-		exists: opts.userExists,
-		err:    opts.userErr,
-	}
-
-	var directory users.Directory = userDirectory
-	if opts.directory != nil {
-		directory = opts.directory
-	}
-
 	publisher := &fakePublisher{err: opts.publishErr}
+
 	service := interaction.NewService(
-		movieChecker,
-		directory,
+		repository,
+		repository,
 		publisher,
 		interaction.WithClock(func() time.Time {
 			return time.Date(2026, 12, 3, 12, 34, 56, 0, time.UTC)
@@ -109,13 +109,12 @@ func newFixtures(opts fixturesOptions) *fixtures {
 	)
 
 	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
-	handler := NewHandler(service, fakeHealth{healthy: opts.healthy}, logger)
+	handler := NewHandler(service, fakeHealth{healthy: opts.healthy}, fakeReadiness{ready: !opts.notReady}, logger)
 
 	return &fixtures{
-		handler:       handler,
-		publisher:     publisher,
-		movieChecker:  movieChecker,
-		userDirectory: userDirectory,
+		handler:    handler,
+		publisher:  publisher,
+		repository: repository,
 	}
 }
 
@@ -191,8 +190,8 @@ func TestInteractionAccepted(t *testing.T) {
 	if event.OccurredAt != body.QueuedAt {
 		t.Errorf("queuedAt = %q, event occurredAt = %q", body.QueuedAt, event.OccurredAt)
 	}
-	if f.movieChecker.calls != 1 || f.userDirectory.calls != 1 {
-		t.Errorf("dependency calls = movie:%d user:%d, want 1 each", f.movieChecker.calls, f.userDirectory.calls)
+	if f.repository.refsCalls != 1 {
+		t.Errorf("reference checks = %d, want 1", f.repository.refsCalls)
 	}
 }
 
@@ -424,85 +423,49 @@ func TestInteractionValidationErrors(t *testing.T) {
 	}
 }
 
-func TestInteractionUserNotFound(t *testing.T) {
-	f := newFixtures(fixturesOptions{
-		userExists:  false,
-		movieExists: true,
-		healthy:     true,
-	})
+func TestInteractionReferenceErrors(t *testing.T) {
+	tests := []struct {
+		name        string
+		userExists  bool
+		movieExists bool
+		refsErr     error
+		wantStatus  int
+		wantCode    string
+	}{
+		{name: "user not found", userExists: false, movieExists: true, wantStatus: http.StatusBadRequest, wantCode: "USER_NOT_FOUND"},
+		{name: "movie not found or quarantined", userExists: true, movieExists: false, wantStatus: http.StatusNotFound, wantCode: "MOVIE_NOT_FOUND"},
+		{name: "repository unavailable", refsErr: context.DeadlineExceeded, wantStatus: http.StatusServiceUnavailable, wantCode: "REPOSITORY_UNAVAILABLE"},
+	}
 
-	response := doRequest(t, f.handler, http.MethodPost, "/internal/interactions", "application/json", validBody)
-	if response.Code != http.StatusBadRequest {
-		t.Fatalf("status = %d, want 400; body=%s", response.Code, response.Body.String())
-	}
-	if code := responseErrorCode(t, response.Body.Bytes()); code != "USER_NOT_FOUND" {
-		t.Errorf("error code = %q, want USER_NOT_FOUND", code)
-	}
-	if f.movieChecker.calls != 0 || len(f.publisher.events) != 0 {
-		t.Error("movie checker or publisher was called for a missing user")
-	}
-}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			f := newFixtures(fixturesOptions{
+				userExists:  test.userExists,
+				movieExists: test.movieExists,
+				refsErr:     test.refsErr,
+				healthy:     true,
+			})
 
-func TestInteractionLocalUserOutOfRange(t *testing.T) {
-	f := newFixtures(fixturesOptions{
-		movieExists: true,
-		healthy:     true,
-		directory:   users.NewLocalDirectory(1, 2000),
-	})
-
-	body := `{"user_id":"usr_2001","movie_id":"507f1f77bcf86cd799439011","rating":4}`
-	response := doRequest(t, f.handler, http.MethodPost, "/internal/interactions", "application/json", body)
-	if response.Code != http.StatusBadRequest {
-		t.Fatalf("status = %d, want 400; body=%s", response.Code, response.Body.String())
-	}
-	if code := responseErrorCode(t, response.Body.Bytes()); code != "USER_NOT_FOUND" {
-		t.Errorf("error code = %q, want USER_NOT_FOUND", code)
-	}
-	if f.movieChecker.calls != 0 || len(f.publisher.events) != 0 {
-		t.Error("movie checker or publisher was called for an out-of-range user")
-	}
-}
-
-func TestInteractionUserDirectoryUnavailable(t *testing.T) {
-	f := newFixtures(fixturesOptions{
-		userErr:     context.DeadlineExceeded,
-		movieExists: true,
-		healthy:     true,
-	})
-
-	response := doRequest(t, f.handler, http.MethodPost, "/internal/interactions", "application/json", validBody)
-	if response.Code != http.StatusServiceUnavailable {
-		t.Fatalf("status = %d, want 503; body=%s", response.Code, response.Body.String())
-	}
-	if code := responseErrorCode(t, response.Body.Bytes()); code != "CATALOG_UNAVAILABLE" {
-		t.Errorf("error code = %q, want CATALOG_UNAVAILABLE", code)
-	}
-}
-
-func TestInteractionMovieNotFound(t *testing.T) {
-	f := newFixtures(fixturesOptions{
-		userExists:  true,
-		movieExists: false,
-		healthy:     true,
-	})
-
-	response := doRequest(t, f.handler, http.MethodPost, "/internal/interactions", "application/json", validBody)
-	if response.Code != http.StatusNotFound {
-		t.Fatalf("status = %d, want 404; body=%s", response.Code, response.Body.String())
-	}
-	if code := responseErrorCode(t, response.Body.Bytes()); code != "MOVIE_NOT_FOUND" {
-		t.Errorf("error code = %q, want MOVIE_NOT_FOUND", code)
-	}
-	if len(f.publisher.events) != 0 {
-		t.Error("publisher was called for a missing movie")
+			response := doRequest(t, f.handler, http.MethodPost, "/internal/interactions", "application/json", validBody)
+			if response.Code != test.wantStatus {
+				t.Fatalf("status = %d, want %d; body=%s", response.Code, test.wantStatus, response.Body.String())
+			}
+			if code := responseErrorCode(t, response.Body.Bytes()); code != test.wantCode {
+				t.Errorf("error code = %q, want %q", code, test.wantCode)
+			}
+			if len(f.publisher.events) != 0 {
+				t.Error("publisher was called")
+			}
+		})
 	}
 }
 
 func TestInteractionSystemNotReady(t *testing.T) {
 	f := newFixtures(fixturesOptions{
-		userExists: true,
-		movieErr:   movies.ErrNotReady,
-		healthy:    true,
+		userExists:  true,
+		movieExists: true,
+		healthy:     true,
+		notReady:    true,
 	})
 
 	response := doRequest(t, f.handler, http.MethodPost, "/internal/interactions", "application/json", validBody)
@@ -512,27 +475,11 @@ func TestInteractionSystemNotReady(t *testing.T) {
 	if code := responseErrorCode(t, response.Body.Bytes()); code != "SYSTEM_NOT_READY" {
 		t.Errorf("error code = %q, want SYSTEM_NOT_READY", code)
 	}
-	if len(f.publisher.events) != 0 {
-		t.Error("publisher was called while the catalog was not ready")
+	if got := response.Header().Get("Retry-After"); got != "10" {
+		t.Errorf("Retry-After = %q, want 10", got)
 	}
-}
-
-func TestInteractionMovieUnavailable(t *testing.T) {
-	f := newFixtures(fixturesOptions{
-		userExists: true,
-		movieErr:   context.DeadlineExceeded,
-		healthy:    true,
-	})
-
-	response := doRequest(t, f.handler, http.MethodPost, "/internal/interactions", "application/json", validBody)
-	if response.Code != http.StatusServiceUnavailable {
-		t.Fatalf("status = %d, want 503; body=%s", response.Code, response.Body.String())
-	}
-	if code := responseErrorCode(t, response.Body.Bytes()); code != "CATALOG_UNAVAILABLE" {
-		t.Errorf("error code = %q, want CATALOG_UNAVAILABLE", code)
-	}
-	if len(f.publisher.events) != 0 {
-		t.Error("publisher was called after a catalog error")
+	if f.repository.refsCalls != 0 || len(f.publisher.events) != 0 {
+		t.Error("repository or publisher was called while not ready")
 	}
 }
 
@@ -560,26 +507,35 @@ func TestHealth(t *testing.T) {
 	tests := []struct {
 		name       string
 		healthy    bool
+		notReady   bool
 		wantStatus int
 		wantBody   healthResponse
 	}{
 		{
-			name:       "connected",
+			name:       "connected and ready",
 			healthy:    true,
 			wantStatus: http.StatusOK,
-			wantBody:   healthResponse{Status: "ok", RabbitMQ: "ok"},
+			wantBody:   healthResponse{Status: "ok", RabbitMQ: "ok", Ready: true},
+		},
+		{
+			name:       "connected but not ready stays 200",
+			healthy:    true,
+			notReady:   true,
+			wantStatus: http.StatusOK,
+			wantBody:   healthResponse{Status: "ok", RabbitMQ: "ok", Ready: false},
 		},
 		{
 			name:       "disconnected",
 			healthy:    false,
+			notReady:   true,
 			wantStatus: http.StatusServiceUnavailable,
-			wantBody:   healthResponse{Status: "degraded", RabbitMQ: "disconnected"},
+			wantBody:   healthResponse{Status: "degraded", RabbitMQ: "disconnected", Ready: false},
 		},
 	}
 
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
-			f := newFixtures(fixturesOptions{healthy: test.healthy})
+			f := newFixtures(fixturesOptions{healthy: test.healthy, notReady: test.notReady})
 			response := doRequest(t, f.handler, http.MethodGet, "/health", "", "")
 
 			if response.Code != test.wantStatus {
@@ -592,6 +548,117 @@ func TestHealth(t *testing.T) {
 			}
 			if body != test.wantBody {
 				t.Errorf("body = %+v, want %+v", body, test.wantBody)
+			}
+		})
+	}
+}
+
+const reviewTarget = "/internal/interactions?movieId=507f1f77bcf86cd799439011&userId=usr_0001"
+
+func TestGetReviewFound(t *testing.T) {
+	rating := 4
+	userName := "Ana"
+	date := "2026-12-03T12:34:56Z"
+	source := "user"
+	f := newFixtures(fixturesOptions{
+		healthy: true,
+		review: &interaction.Review{
+			ID:       "6650f1f77bcf86cd79943901",
+			MovieID:  "507f1f77bcf86cd799439011",
+			UserID:   "usr_0001",
+			UserName: &userName,
+			Rating:   &rating,
+			Comment:  "Muy buena",
+			Date:     &date,
+			Source:   &source,
+		},
+	})
+
+	response := doRequest(t, f.handler, http.MethodGet, reviewTarget, "", "")
+	if response.Code != http.StatusOK {
+		t.Fatalf("status = %d, want 200; body=%s", response.Code, response.Body.String())
+	}
+
+	want := `{"review":{"id":"6650f1f77bcf86cd79943901","movieId":"507f1f77bcf86cd799439011","userId":"usr_0001","userName":"Ana","rating":4,"comment":"Muy buena","date":"2026-12-03T12:34:56Z","source":"user"}}`
+	if got := strings.TrimSpace(response.Body.String()); got != want {
+		t.Errorf("body = %s\nwant  %s", got, want)
+	}
+	if f.repository.reviewCalls != 1 || f.repository.lastUserID != "usr_0001" || f.repository.lastMovieID != "507f1f77bcf86cd799439011" {
+		t.Errorf("review lookups = %d, user = %q, movie = %q", f.repository.reviewCalls, f.repository.lastUserID, f.repository.lastMovieID)
+	}
+	if f.repository.refsCalls != 0 {
+		t.Error("GET must not validate movie or user existence")
+	}
+}
+
+func TestGetReviewNullableFields(t *testing.T) {
+	f := newFixtures(fixturesOptions{
+		healthy: true,
+		review: &interaction.Review{
+			ID:      "6650f1f77bcf86cd79943901",
+			MovieID: "507f1f77bcf86cd799439011",
+			UserID:  "usr_0001",
+		},
+	})
+
+	response := doRequest(t, f.handler, http.MethodGet, reviewTarget, "", "")
+	want := `{"review":{"id":"6650f1f77bcf86cd79943901","movieId":"507f1f77bcf86cd799439011","userId":"usr_0001","userName":null,"rating":null,"comment":"","date":null,"source":null}}`
+	if got := strings.TrimSpace(response.Body.String()); got != want {
+		t.Errorf("body = %s\nwant  %s", got, want)
+	}
+}
+
+func TestGetReviewMissing(t *testing.T) {
+	f := newFixtures(fixturesOptions{healthy: true})
+
+	response := doRequest(t, f.handler, http.MethodGet, reviewTarget, "", "")
+	if response.Code != http.StatusOK {
+		t.Fatalf("status = %d, want 200; body=%s", response.Code, response.Body.String())
+	}
+	if got := strings.TrimSpace(response.Body.String()); got != `{"review":null}` {
+		t.Errorf("body = %s, want {\"review\":null}", got)
+	}
+}
+
+func TestGetReviewErrors(t *testing.T) {
+	tests := []struct {
+		name       string
+		target     string
+		reviewErr  error
+		notReady   bool
+		wantStatus int
+		wantCode   string
+	}{
+		{name: "missing user", target: "/internal/interactions?movieId=507f1f77bcf86cd799439011", wantStatus: http.StatusBadRequest, wantCode: "INVALID_USER_ID"},
+		{name: "invalid user", target: "/internal/interactions?movieId=507f1f77bcf86cd799439011&userId=usr_1", wantStatus: http.StatusBadRequest, wantCode: "INVALID_USER_ID"},
+		{name: "user out of range", target: "/internal/interactions?movieId=507f1f77bcf86cd799439011&userId=usr_2001", wantStatus: http.StatusBadRequest, wantCode: "INVALID_USER_ID"},
+		{name: "missing movie", target: "/internal/interactions?userId=usr_0001", wantStatus: http.StatusBadRequest, wantCode: "INVALID_MOVIE_ID"},
+		{name: "invalid movie", target: "/internal/interactions?movieId=abc&userId=usr_0001", wantStatus: http.StatusBadRequest, wantCode: "INVALID_MOVIE_ID"},
+		{name: "repository unavailable", target: reviewTarget, reviewErr: context.DeadlineExceeded, wantStatus: http.StatusServiceUnavailable, wantCode: "REPOSITORY_UNAVAILABLE"},
+		{name: "not ready", target: reviewTarget, notReady: true, wantStatus: http.StatusLocked, wantCode: "SYSTEM_NOT_READY"},
+		{name: "not ready wins over invalid ids", target: "/internal/interactions?movieId=abc", notReady: true, wantStatus: http.StatusLocked, wantCode: "SYSTEM_NOT_READY"},
+	}
+
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			f := newFixtures(fixturesOptions{healthy: true, reviewErr: test.reviewErr, notReady: test.notReady})
+
+			response := doRequest(t, f.handler, http.MethodGet, test.target, "", "")
+			if response.Code != test.wantStatus {
+				t.Fatalf("status = %d, want %d; body=%s", response.Code, test.wantStatus, response.Body.String())
+			}
+			if code := responseErrorCode(t, response.Body.Bytes()); code != test.wantCode {
+				t.Errorf("error code = %q, want %q", code, test.wantCode)
+			}
+			retryAfter := response.Header().Get("Retry-After")
+			if test.wantStatus == http.StatusLocked && retryAfter != "10" {
+				t.Errorf("Retry-After = %q, want 10", retryAfter)
+			}
+			if test.wantStatus != http.StatusLocked && retryAfter != "" {
+				t.Errorf("unexpected Retry-After = %q", retryAfter)
+			}
+			if test.notReady && f.repository.reviewCalls != 0 {
+				t.Error("repository was called while not ready")
 			}
 		})
 	}
@@ -610,11 +677,11 @@ func TestRouting(t *testing.T) {
 	}{
 		{
 			name:       "wrong interactions method",
-			method:     http.MethodGet,
+			method:     http.MethodDelete,
 			target:     "/internal/interactions",
 			wantStatus: http.StatusMethodNotAllowed,
 			wantCode:   "METHOD_NOT_ALLOWED",
-			wantAllow:  http.MethodPost,
+			wantAllow:  "GET, POST",
 		},
 		{
 			name:       "wrong health method",

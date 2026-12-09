@@ -6,13 +6,12 @@ import time
 
 import httpx
 
-from app.clients.messaging import MockMessagingBus
-from app.clients.repository import MockRepositoryClient
 from app.config import Settings
 from app.engine.builder import build_recommendation_index
 from app.engine.index import CatalogMovieInput, ReviewInput
 from app.main import create_app
 from app.schemas import MovieImdb, MovieSummary
+from tests.doubles import MockMessagingBus, MockRepositoryClient
 
 
 def _fixture_data() -> tuple[list[CatalogMovieInput], list[ReviewInput]]:
@@ -60,8 +59,6 @@ async def test_cold_start_423_then_unlocks_on_catalog_cleaned_and_warm_starts(
     bus = MockMessagingBus()
     cfg = Settings(
         data_dir=tmp_path,
-        repository_mode="mock",
-        rabbitmq_mode="mock",
         default_recommendations_limit=4,
         default_similar_limit=3,
     )
@@ -79,13 +76,16 @@ async def test_cold_start_423_then_unlocks_on_catalog_cleaned_and_warm_starts(
             assert health_res.json()["indexStatus"] == "pending"
 
             # 2. Internal routes return 423 RECOMMENDATIONS_INDEXING before catalog.cleaned
+            #    with `Retry-After: 10` so clients know when to retry.
             locked_rec = await client.get("/internal/recommendations?userId=usr_0001")
             assert locked_rec.status_code == 423
             assert locked_rec.json()["error"]["code"] == "RECOMMENDATIONS_INDEXING"
+            assert locked_rec.headers["Retry-After"] == "10"
 
             locked_sim = await client.get(f"/internal/movies/{1:024x}/similar")
             assert locked_sim.status_code == 423
             assert locked_sim.json()["error"]["code"] == "RECOMMENDATIONS_INDEXING"
+            assert locked_sim.headers["Retry-After"] == "10"
 
             # 3. Degraded curation event MUST NOT unlock recommendations
             await bus.emit_raw_catalog_cleaned(
@@ -118,6 +118,23 @@ async def test_cold_start_423_then_unlocks_on_catalog_cleaned_and_warm_starts(
             ready_envelope = json.loads(bus.published_ready[0][1].decode("utf-8"))
             assert ready_envelope["type"] == "recommendations.ready"
             assert ready_envelope["payload"]["dataVersion"] == "v1"
+            assert bus.published_ready[0][0].startswith("rec-ready-")
+
+            # 4b. Same data_version again (republished catalog.cleaned): no rebuild, no republish
+            movies_calls_before = repo.fetch_movies_calls
+            await bus.emit_raw_catalog_cleaned(
+                json.dumps(
+                    {
+                        "version": 1,
+                        "type": "catalog.cleaned",
+                        "occurredAt": "2026-12-08T12:02:00Z",
+                        "payload": {"status": "done", "dataVersion": "v1"},
+                    }
+                ).encode("utf-8"),
+                message_id="msg-done-1-bis",
+            )
+            assert len(bus.published_ready) == 1
+            assert repo.fetch_movies_calls == movies_calls_before
 
             health_ready = await client.get("/health")
             assert health_ready.json()["indexStatus"] == "ready"
@@ -177,7 +194,9 @@ async def test_cold_start_423_then_unlocks_on_catalog_cleaned_and_warm_starts(
             assert res_warm.json()["strategy"] == "personalized"
             assert warm_repo.fetch_movies_calls == 0
             assert warm_repo.fetch_reviews_calls == 0
-            assert len(warm_bus.published_ready) == 1
+            # Warm start loads previous artifacts without publishing recommendations.ready
+            assert len(warm_bus.published_ready) == 0
+            assert "Retry-After" not in res_warm.headers
 
 
 async def test_auto_recovery_indexes_automatically_when_curation_already_done(
@@ -188,7 +207,7 @@ async def test_auto_recovery_indexes_automatically_when_curation_already_done(
         movies=movies, reviews=reviews, curation_status="done", data_version="v-recovered"
     )
     bus = MockMessagingBus()
-    cfg = Settings(data_dir=tmp_path, repository_mode="mock", rabbitmq_mode="mock")
+    cfg = Settings(data_dir=tmp_path)
     app = create_app(settings=cfg, repository_client=repo, messaging_bus=bus)
 
     async with app.router.lifespan_context(app):

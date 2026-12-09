@@ -1,6 +1,6 @@
 # Ciclo de Vida, Estados de Arranque y Persistencia Atómica
 
-Detalle de la gestión de estados operativos, coordinación con `cleaning-service` y `api-gateway`, y esquema de persistencia en el volumen `recommendation_data`.
+Detalle de la gestión de estados operativos, coordinación con `cleaning-service` vía RabbitMQ y `Repository`, y esquema de persistencia en el volumen `recommendation_data`.
 
 ---
 
@@ -10,9 +10,8 @@ En el diseño del servicio se distinguen explícitamente dos conceptos independi
 
 1. **Cold Start de infraestructura (primer `docker compose up` sobre base sucia):**
    - Mientras el catálogo crudo está siendo saneado por `cleaning-service` o mientras `recommendation-service` ejecuta su indexación inicial (`indexStatus` en `pending` o `indexing`), los endpoints `/internal/recommendations` y `/internal/movies/{id}/similar` responden **estrictamente `423 Locked` (`RECOMMENDATIONS_INDEXING`)**.
-   - **Razón arquitectónica doble:**
-     - Evita recomendar películas duplicadas o calcular rankings sobre ratings corruptos aún no curados.
-     - Respeta el observador pasivo de `api-gateway` (`state.Store.ObserveUpstreamResponse`), que interpreta cualquier respuesta `2xx` de `recommendation-service` como confirmación de que todo el sistema alcanzó el estado `ready`.
+   - Cada respuesta `423` incluye el header **`Retry-After: 10`** para que el cliente sepa cuándo reintentar.
+   - **Razón arquitectónica:** evita recomendar películas duplicadas o calcular rankings sobre ratings corruptos aún no curados. El servicio expresa su propio estado en sus respuestas (`423` mientras no está operativo, `200` una vez listo, e `indexStatus` en `/health`); no se lo informa a ningún otro componente.
 2. **Cold Start algorítmico (usuario o película sin historial suficiente una vez `ready`):**
    - Con el índice ya operativo (`indexStatus == "ready"`), las solicitudes sin `userId` o correspondientes a usuarios con menos de `MIN_USER_REVIEWS_FOR_PERSONALIZED` (`3`) reseñas válidas reciben `200 OK` con el ranking **Baseline Bayesiano** diversificado (`strategy: "popular"`), excluyendo cualquier película que el usuario ya hubiera calificado.
 
@@ -22,10 +21,15 @@ En el diseño del servicio se distinguen explícitamente dos conceptos independi
 
 | Escenario | Condición al iniciar | Comportamiento de `RecommendationCoordinator` |
 |---|---|---|
-| **Arranque en frío (*Cold Start*)** | `recommendation_data` vacío y `systemState.curation.status` en `pending`/`running` | Permanece en `pending` (`423`), se suscribe a la cola durable `catalog.cleaned` en RabbitMQ y, al recibir el evento con `status == "done"`, barre `Repository`, entrena en CPU, guarda en disco, pasa a `ready` y publica `recommendations.ready`. |
-| **Arranque en caliente (*Warm Start*)** | Artefactos válidos presentes en `recommendation_data` | Verifica hashes SHA-256, carga matrices `.npz` y catálogo JSON en RAM en **`< 1 s`** sin barrer `Repository`, pasa de inmediato a `ready` y publica `recommendations.ready` para sincronizar el estado en memoria de `api-gateway`. |
-| **Auto-recuperación sin índice** | `recommendation_data` vacío (o corrupto), pero `Repository` ya reporta `curation.status == "done"` | La tarea de verificación inicial detecta que la curación ya concluyó previamente y dispara `build_and_activate` de forma autónoma sin quedarse esperando un evento `catalog.cleaned` ya emitido. |
+| **Arranque en frío (*Cold Start*)** | `recommendation_data` vacío y `systemState.curation.status` en `pending`/`running` | Permanece en `pending` (`423`), se suscribe a la cola durable `catalog.cleaned` en RabbitMQ y, al recibir el evento con `status == "done"`, barre `Repository`, entrena en CPU, guarda en disco, pasa a `ready` y publica `recommendations.ready` (índice nuevo). |
+| **Arranque en caliente (*Warm Start*)** | Artefactos válidos presentes en `recommendation_data` | Verifica hashes SHA-256, carga matrices `.npz` y catálogo JSON en RAM en **`< 1 s`** sin barrer `Repository` y pasa de inmediato a `ready`. **No** publica `recommendations.ready`: no se construyó un índice nuevo. |
+| **Auto-recuperación sin índice** | `recommendation_data` vacío (o corrupto), pero `Repository` ya reporta `curation.status == "done"` | La tarea de verificación inicial detecta que la curación ya concluyó previamente y dispara `build_and_activate` de forma autónoma sin quedarse esperando un evento `catalog.cleaned` ya emitido (y publica `recommendations.ready` al activar el índice nuevo). |
+| **`catalog.cleaned` repetido** | Llega `catalog.cleaned` con el mismo `dataVersion` del índice ya activo | No reconstruye ni republica `recommendations.ready`; conserva el índice vigente. |
 | **Curación degradada** | `curation.status == "degraded"` o evento con `status: "degraded"` | Mantiene el recomendador deshabilitado (`423`) sin construir índices sobre datos incompletos ni emitir `recommendations.ready`. |
+
+### 2.1 Política de publicación de `recommendations.ready`
+
+`recommendations.ready` se publica **solo** cuando `build_and_activate` construye, persiste y activa un índice nuevo (arranque en frío tras `catalog.cleaned`, auto-recuperación o un `catalog.cleaned` con un `dataVersion` distinto al activo). No se publica al cargar artefactos previos en arranque en caliente ni cuando llega un `catalog.cleaned` con el mismo `dataVersion` del índice activo.
 
 ---
 

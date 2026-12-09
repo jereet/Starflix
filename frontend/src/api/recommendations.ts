@@ -1,24 +1,28 @@
-import { apiFetch, USE_MOCKS } from './client'
-import { getMockRecommendations, getMockSimilarMovies } from '../mocks/recommendations'
+import { apiFetch } from './client'
 import type { Movie } from '../types/catalog'
 import type {
   RecommendationsResponse,
   SimilarMoviesResponse,
 } from '../types/recommendation'
 
+export interface RecommendationsOptions {
+  /** Cantidad pedida (el servicio admite hasta 50; por defecto devuelve 12). */
+  limit?: number
+}
+
 export async function fetchRecommendations(
   userId?: string | null,
   signal?: AbortSignal,
+  options: RecommendationsOptions = {},
 ): Promise<RecommendationsResponse> {
   const normalizedUserId = userId?.trim() || null
-
-  if (USE_MOCKS) {
-    return getMockRecommendations(normalizedUserId)
-  }
 
   const searchParams = new URLSearchParams()
   if (normalizedUserId) {
     searchParams.set('userId', normalizedUserId)
+  }
+  if (options.limit !== undefined) {
+    searchParams.set('limit', String(options.limit))
   }
   const qs = searchParams.toString()
   const path = qs ? `/recommendations?${qs}` : '/recommendations'
@@ -40,10 +44,6 @@ export async function fetchSimilarMovies(
   movieId: string,
   signal?: AbortSignal,
 ): Promise<SimilarMoviesResponse> {
-  if (USE_MOCKS) {
-    return getMockSimilarMovies(movieId)
-  }
-
   const response = await apiFetch<SimilarMoviesResponse | Movie[]>(
     `/movies/${encodeURIComponent(movieId)}/similar`,
     { signal },

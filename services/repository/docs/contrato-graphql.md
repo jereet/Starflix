@@ -49,6 +49,23 @@ query CatalogPage($page: Int!, $limit: Int!, $q: String, $genre: String) {
 }
 ```
 
+### `catalog-service` (reseñas positivas de un usuario para la home)
+```graphql
+query UserReviews($userId: ID!, $minRating: Int!, $limit: Int!) {
+  reviewsByUser(userId: $userId, minRating: $minRating, limit: $limit) {
+    id
+    movieId
+    movieTitle
+    rating
+    date
+  }
+}
+```
+
+- Filtra `rating >= minRating` (acepta enteros válidos y strings numéricos del dataset sin curar), ordena por `rating` desc, luego `date` desc y `_id` desc, y descarta reseñas cuya película no existe en `movies` (huérfanas o en cuarentena).
+- `movieTitle` se resuelve con un `$lookup` a `movies` proyectando solo `title`.
+- Valida `userId` (`usr_0001`–`usr_2000`), `minRating` (1–5) y `limit` (1–100); fuera de rango devuelve `BAD_USER_INPUT`.
+
 ### `interaction-service` (validación previa de película y usuario en 1 sola petición HTTP)
 ```graphql
 query ValidateInteraction($movieId: ID!, $userId: ID!) {
@@ -56,6 +73,26 @@ query ValidateInteraction($movieId: ID!, $userId: ID!) {
   user(id: $userId) { id displayName }
 }
 ```
+
+### `interaction-service` (voto vigente de un usuario sobre una película)
+```graphql
+query UserReview($userId: ID!, $movieId: ID!) {
+  review(userId: $userId, movieId: $movieId) {
+    id
+    movieId
+    userId
+    userName
+    rating
+    comment
+    date
+    source
+  }
+}
+```
+
+`review` devuelve `null` si el usuario no tiene reseña para esa película. Si antes de la curación existen votos duplicados del par `(user_id, movie_id)`, devuelve el más reciente (por `date` y luego `_id`). Un `userId` fuera de `usr_0001..usr_2000` o un `movieId` que no es `ObjectId` responde `BAD_USER_INPUT`.
+
+`movie(id)` lee solo la colección `movies`: una película movida a `movies_quarantine` (por ejemplo, un duplicado) devuelve `null`.
 
 ### `interaction-worker` (persistencia idempotente por `(user_id, movie_id)`)
 ```graphql
@@ -116,6 +153,20 @@ mutation CurateAndAudit(
 }
 ```
 
+**Taxonomía de auditoría (`AuditAnomalyType`).** Cada tipo nombra una única causa; la acción aplicada se lee en `status` de cada entrada:
+
+| Tipo | Significado | `status` habitual |
+|---|---|---|
+| `spam_review` | Reseña con comentario basura o sin opinión evaluable. | `removed` |
+| `invalid_review_user` | Reseña con `user_id` fuera de `usr_0001..usr_2000`. | `removed` |
+| `invalid_review_rating` | Rating de reseña convertido (texto → entero) o anulado para inferirlo con el LLM. | `fixed` |
+| `duplicate_movie_review` | Reseña de una película duplicada reasignada a la canónica (`field: movie_id`). | `fixed` |
+| `invalid_date` | Fecha de reseña convertida o reseña eliminada por fecha no interpretable o futura. | `fixed` / `removed` |
+
+`auditSummary.byType` trae el total por tipo (todas las claves del enum, con `0` si no hay registros) y `auditSummary.byTypeAndStatus` el desglose por acción, por ejemplo `{"invalid_date": {"fixed": 850, "removed": 60}, "duplicate_movie": {}}`; los tipos sin registros llevan un objeto vacío.
+
+**Reasignación de reseñas.** `bulkCurateReviews` acepta `movieId` en `ReviewCurationPatchInput` para mover una reseña a otra película (lo usa `cleaning-service` con las reseñas de películas en cuarentena). El destino debe existir en `movies`; si alguno no existe responde `NOT_FOUND` y no aplica el lote. `movieId: null` responde `BAD_USER_INPUT`.
+
 ### `ai-service` (caché de traducciones en lote)
 ```graphql
 query GetCachedTranslations($ids: [ID!]!) {
@@ -147,6 +198,9 @@ enum AuditAnomalyType {
   invalid_imdb_rating
   title_whitespace
   spam_review
+  invalid_review_user
+  invalid_review_rating
+  duplicate_movie_review
   invalid_date
   orphan_review
   duplicate_vote
@@ -228,6 +282,7 @@ type AuditSummary {
   totalRecords: Int!
   counts: [AuditAnomalyCount!]!
   byType: ExtendedJSON!
+  byTypeAndStatus: ExtendedJSON!
   updatedAt: String
 }
 
@@ -361,6 +416,8 @@ type Query {
   rawMoviesBatch(afterId: ID = null, limit: Int! = 1000, filter: ExtendedJSON = null): RawDocumentBatch!
   rawMovie(id: ID!): RawDocument
   reviewsByMovie(movieId: ID!, page: Int! = 1, limit: Int! = 5): ReviewPage!
+  review(userId: ID!, movieId: ID!): Review
+  reviewsByUser(userId: ID!, minRating: Int! = 1, limit: Int! = 10): [UserReview!]!
   reviewsCursor(afterId: ID = null, limit: Int! = 2000, onlyRated: Boolean! = true): ReviewCursorBatch!
   rawReviewsBatch(afterId: ID = null, limit: Int! = 2000, filter: ExtendedJSON = null): RawDocumentBatch!
   users(q: String = null, limit: Int! = 50): UsersResult!
@@ -407,6 +464,7 @@ type Review {
 
 input ReviewCurationPatchInput {
   id: ID!
+  movieId: ID
   rating: Int
   comment: String
   dateIso: String
@@ -481,6 +539,19 @@ type User {
   id: ID!
   displayName: String!
   email: String
+}
+
+type UserReview {
+  id: ID!
+  movieId: ID!
+  userId: String!
+  userName: String
+  userEmail: String
+  rating: Int
+  comment: String!
+  date: String
+  source: String
+  movieTitle: String!
 }
 
 type UsersResult {

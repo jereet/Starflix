@@ -14,6 +14,8 @@ from app.pipeline.reviews_rules import ReviewEvaluation, evaluate_review, pick_s
 
 logger = logging.getLogger(__name__)
 
+_QUARANTINE_PAGE_SIZE = 100  # tope de paginación offset de repository
+
 
 @dataclass
 class SanitationResult:
@@ -45,10 +47,31 @@ class ReviewsStage:
                 return ids
             after_id = batch.next_cursor
 
+    async def _redirects(self) -> dict[str, str]:
+        """`copia en cuarentena → película canónica`, leído de `movies_quarantine` (D2).
+
+        Se lee de la colección y no del resultado en memoria de la fase 2 para que una
+        corrida reanudada después de la deduplicación siga reasignando las reseñas.
+        """
+        redirects: dict[str, str] = {}
+        page = 1
+        while True:
+            result = await self._repo.quarantined_movies(page, _QUARANTINE_PAGE_SIZE)
+            for item in result.get("items") or []:
+                raw = item.get("raw") or {}
+                meta = raw.get("_quarantine") or {}
+                canonical = meta.get("canonicalMovieId")
+                if isinstance(canonical, str) and canonical:
+                    redirects[str(item["id"])] = canonical
+            if not result.get("hasNextPage"):
+                return redirects
+            page += 1
+
     async def sanitize(self, run_id: str, now: datetime | None = None) -> SanitationResult:
-        """Fase 3: huérfanas, usuarios inválidos, spam, fechas y ratings."""
+        """Fase 3: reasignación de duplicadas, huérfanas, usuarios, spam, fechas y ratings."""
         moment = now or datetime.now(timezone.utc)
         movie_ids = await self._movie_ids()
+        redirects = await self._redirects()
         result = SanitationResult()
         pending: list[ReviewEvaluation] = []
         after_id: str | None = None
@@ -57,7 +80,7 @@ class ReviewsStage:
             batch = await self._repo.raw_reviews_batch(after_id, self._read_size)
             for raw in batch.items:
                 result.scanned += 1
-                evaluation = evaluate_review(raw, movie_ids, moment)
+                evaluation = evaluate_review(raw, movie_ids, moment, redirects)
                 if evaluation.removal is not None or evaluation.changes:
                     pending.append(evaluation)
                 if len(pending) >= self._write_size:

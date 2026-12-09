@@ -4,26 +4,10 @@ import { buildApp } from '../src/app.js';
 import { GraphqlRepositoryClient } from '../src/clients/index.js';
 import { loadConfig } from '../src/config/env.js';
 import { badRequest, notFound, serviceUnavailable } from '../src/errors/httpErrors.js';
-import {
-  applyPartialMetadata,
-  isPartialCurationStatus,
-  type CurationStatus,
-} from '../src/schemas/contracts.js';
 
 describe('GET /health', () => {
-  it('returns 200 with repository=mock when REPOSITORY_MODE is mock', async () => {
-    const config = loadConfig({ LOG_LEVEL: 'silent', REPOSITORY_MODE: 'mock' });
-    const app = buildApp({ config });
-
-    const response = await app.inject({ method: 'GET', url: '/health' });
-
-    expect(response.statusCode).toBe(200);
-    expect(response.json()).toEqual({ status: 'ok', repository: 'mock' });
-    await app.close();
-  });
-
   it('returns 200 with repository=connected when repository health check succeeds', async () => {
-    const config = loadConfig({ LOG_LEVEL: 'silent', REPOSITORY_MODE: 'graphql' });
+    const config = loadConfig({ LOG_LEVEL: 'silent' });
     const app = buildApp({
       config,
       checkRepositoryHealth: () => Promise.resolve(true),
@@ -37,7 +21,7 @@ describe('GET /health', () => {
   });
 
   it('returns 503 with uniform error envelope when repository health check returns false', async () => {
-    const config = loadConfig({ LOG_LEVEL: 'silent', REPOSITORY_MODE: 'graphql' });
+    const config = loadConfig({ LOG_LEVEL: 'silent' });
     const app = buildApp({
       config,
       checkRepositoryHealth: () => Promise.resolve(false),
@@ -56,7 +40,7 @@ describe('GET /health', () => {
   });
 
   it('returns 503 when repository health check throws unexpectedly', async () => {
-    const config = loadConfig({ LOG_LEVEL: 'silent', REPOSITORY_MODE: 'graphql' });
+    const config = loadConfig({ LOG_LEVEL: 'silent' });
     const app = buildApp({
       config,
       checkRepositoryHealth: () => Promise.reject(new Error('ECONNREFUSED')),
@@ -109,7 +93,7 @@ describe('GraphqlRepositoryClient.checkHealth', () => {
 
 describe('Uniform error handling', () => {
   it('returns 404 uniform error for unknown routes', async () => {
-    const config = loadConfig({ LOG_LEVEL: 'silent', REPOSITORY_MODE: 'mock' });
+    const config = loadConfig({ LOG_LEVEL: 'silent' });
     const app = buildApp({ config });
 
     const response = await app.inject({ method: 'GET', url: '/internal/unknown' });
@@ -125,7 +109,7 @@ describe('Uniform error handling', () => {
   });
 
   it('formats AppError, ZodError, and unexpected errors uniformly without leaking internals', async () => {
-    const config = loadConfig({ LOG_LEVEL: 'silent', REPOSITORY_MODE: 'mock' });
+    const config = loadConfig({ LOG_LEVEL: 'silent' });
     const app = buildApp({ config });
 
     app.get('/test/bad-request', () => {
@@ -179,37 +163,6 @@ describe('Uniform error handling', () => {
       error: { code: 'INTERNAL_ERROR', message: 'Error interno del servidor.' },
     });
     expect(r500.body).not.toContain('sensitive internal stack detail');
-
-    await app.close();
-  });
-});
-
-describe('Partial response metadata', () => {
-  it('flags non-done curation statuses as partial and sets response headers', async () => {
-    expect(isPartialCurationStatus('pending')).toBe(true);
-    expect(isPartialCurationStatus('running')).toBe(true);
-    expect(isPartialCurationStatus('degraded')).toBe(true);
-    expect(isPartialCurationStatus('done')).toBe(false);
-
-    const config = loadConfig({ LOG_LEVEL: 'silent', REPOSITORY_MODE: 'mock' });
-    const app = buildApp({ config });
-
-    app.get<{ Querystring: { status: CurationStatus } }>('/test/partial', (request, reply) => {
-      const meta = applyPartialMetadata(reply, request.query.status);
-      return { ok: true, ...meta };
-    });
-
-    const runningRes = await app.inject({ method: 'GET', url: '/test/partial?status=running' });
-    expect(runningRes.statusCode).toBe(200);
-    expect(runningRes.headers['x-catalog-partial']).toBe('true');
-    expect(runningRes.headers['x-curation-status']).toBe('running');
-    expect(runningRes.json()).toEqual({ ok: true, partial: true, curationStatus: 'running' });
-
-    const doneRes = await app.inject({ method: 'GET', url: '/test/partial?status=done' });
-    expect(doneRes.statusCode).toBe(200);
-    expect(doneRes.headers['x-catalog-partial']).toBe('false');
-    expect(doneRes.headers['x-curation-status']).toBe('done');
-    expect(doneRes.json()).toEqual({ ok: true, partial: false, curationStatus: 'done' });
 
     await app.close();
   });

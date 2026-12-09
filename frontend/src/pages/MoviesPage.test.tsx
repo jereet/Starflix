@@ -5,7 +5,7 @@ import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { MoviesPage } from './MoviesPage'
 import * as catalogApi from '../api/catalog'
-import { MOCK_MOVIES } from '../mocks/catalog'
+import { FIXTURE_MOVIES } from '../test/fixtures/catalog'
 
 const LocationDisplay = () => {
   const location = useLocation()
@@ -47,7 +47,7 @@ afterEach(() => {
 describe('MoviesPage', () => {
   it('renders header, genre chips, first page of movies and pagination', async () => {
     const fetchSpy = vi.spyOn(catalogApi, 'fetchMovies').mockResolvedValueOnce({
-      items: MOCK_MOVIES.slice(0, 12),
+      items: FIXTURE_MOVIES.slice(0, 12),
       page: 1,
       limit: catalogApi.DEFAULT_MOVIES_PAGE_SIZE,
       total: 96,
@@ -121,7 +121,7 @@ describe('MoviesPage', () => {
       const requestedPage = params.page ?? 1
       if (params.genre) {
         return {
-          items: MOCK_MOVIES.filter((movie) => movie.genres.includes(params.genre!)),
+          items: FIXTURE_MOVIES.filter((movie) => movie.genres.includes(params.genre!)),
           page: requestedPage,
           limit: catalogApi.DEFAULT_MOVIES_PAGE_SIZE,
           total: 10,
@@ -131,7 +131,7 @@ describe('MoviesPage', () => {
         }
       }
       return {
-        items: requestedPage === 1 ? MOCK_MOVIES.slice(0, 12) : MOCK_MOVIES.slice(12, 24),
+        items: requestedPage === 1 ? FIXTURE_MOVIES.slice(0, 12) : FIXTURE_MOVIES.slice(12, 24),
         page: requestedPage,
         limit: catalogApi.DEFAULT_MOVIES_PAGE_SIZE,
         total: 96,

@@ -1,66 +1,33 @@
-# See https://help.github.com/articles/ignoring-files/ for more about ignoring files.
-
-# dependencies
-/node_modules
-/.pnp
-.pnp.*
-.yarn/*
-!.yarn/patches
-!.yarn/plugins
-!.yarn/releases
-!.yarn/versions
-
-# testing
-/coverage
-
-# next.js
-/.next/
-/out/
-
-# production
-/build
-
-# misc
-.DS_Store
-*.pem
-
-# debug
-npm-debug.log*
-yarn-debug.log*
-yarn-error.log*
-.pnpm-debug.log*
-
-# local env files
-.env*.local
+# Variables de entorno (la clave de Gemini se entrega por separado)
 .env
+.env*.local
 
-# vercel
-.vercel
-
-# typescript
+# Node (frontend y catalog-service tienen además su propio .gitignore)
+node_modules/
+dist/
+coverage/
 *.tsbuildinfo
-next-env.d.ts
+npm-debug.log*
 
-# cache
-.cache
-.eslintcache
-.turbo
-.swc
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+.pytest_cache/
+.ruff_cache/
+*.egg-info/
 
-# openspec (artefactos locales de planificación/agentes, no versionar)
+# Sistema operativo y editores
+.DS_Store
+.idea/
+.vscode/
+
+# Planificación local de agentes (no versionar)
 openspec/
 .openspec/
 .openspec.yaml
-
-# local task lists
 *task.md
 *tasks.md
 
-# python
-__pycache__/
-*.py[cod]
-*$py.class
-.venv/
-.pytest_cache/
-*.egg-info/
-.ruff_cache/
+# Worktrees locales de git
+.worktrees/

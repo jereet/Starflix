@@ -71,7 +71,8 @@ describe('UserMenu & UserProvider', () => {
 
     await user.type(searchInput, 'usr_0150')
 
-    const option = await screen.findByRole('option', { name: /usr_0150/i })
+    // Debounce + búsqueda: margen holgado para no fallar con la suite corriendo en paralelo
+    const option = await screen.findByRole('option', { name: /usr_0150/i }, { timeout: 3000 })
     await user.click(option)
 
     expect(screen.getByText('usr_0150')).toBeInTheDocument()

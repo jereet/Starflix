@@ -57,6 +57,22 @@ async def test_infere_con_cache_y_justificacion_del_modelo():
     assert by_id[f"{3:024x}"]["action"] == "remove_review"
 
 
+async def test_comentarios_sin_opinion_o_vacios_no_van_al_llm():
+    session = FakeMcpSession(
+        unrated=[_unrated(1, "Loved it"), _unrated(2, " N/A "), _unrated(3, "ok"), _unrated(4, "")]
+    )
+    llm = FakeLLM(_rate)
+    result = await SemanticReviewsStage(llm, Settings()).run(session, "run_1")
+
+    sent = [item["comment"] for prompt in llm.prompts for item in prompt]
+    assert sent == ["Loved it"]
+    assert (result.reviews, result.inferred, result.removed) == (4, 1, 3)
+    by_id = {d["review_id"]: d for d in session.review_decisions}
+    for n in (2, 3, 4):
+        assert by_id[f"{n:024x}"]["action"] == "remove_review"
+        assert by_id[f"{n:024x}"]["anomaly_type"] == "spam_review"
+
+
 async def test_acepta_respuesta_envuelta_en_objeto():
     session = FakeMcpSession(unrated=[_unrated(1, "Loved it")])
     llm = FakeLLM(lambda items: {"decisions": _rate(items)})

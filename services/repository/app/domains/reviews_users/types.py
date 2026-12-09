@@ -17,6 +17,13 @@ class Review:
 
 
 @strawberry.type
+class UserReview(Review):
+    """Reseña de un usuario con el título de la película reseñada."""
+
+    movie_title: str
+
+
+@strawberry.type
 class ReviewPage:
     """Página de reseñas con metadatos de paginación por offset."""
 
@@ -79,6 +86,7 @@ class ReviewCurationPatchInput:
     """Parche parcial de curación sobre una reseña existente."""
 
     id: strawberry.ID
+    movie_id: strawberry.ID | None = strawberry.UNSET
     rating: int | None = strawberry.UNSET
     comment: str | None = strawberry.UNSET
     date_iso: str | None = strawberry.UNSET

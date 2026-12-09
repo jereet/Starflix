@@ -28,7 +28,7 @@ def _mock_db() -> MagicMock:
     return db
 
 
-def test_audit_anomaly_type_has_11_lowercase_values() -> None:
+def test_audit_anomaly_type_has_14_lowercase_values() -> None:
     expected = [
         "duplicate_movie",
         "invalid_year",
@@ -37,13 +37,16 @@ def test_audit_anomaly_type_has_11_lowercase_values() -> None:
         "invalid_imdb_rating",
         "title_whitespace",
         "spam_review",
+        "invalid_review_user",
+        "invalid_review_rating",
+        "duplicate_movie_review",
         "invalid_date",
         "orphan_review",
         "duplicate_vote",
         "llm_rating_inference",
     ]
     members = list(AuditAnomalyType)
-    assert len(members) == 11
+    assert len(members) == 14
     assert [m.name for m in members] == expected
     assert [m.value for m in members] == expected
     assert all(m.value == m.value.lower() for m in members)

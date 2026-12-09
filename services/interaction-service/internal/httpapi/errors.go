@@ -48,6 +48,14 @@ func invalidComment(message string) *apiError {
 	return newAPIError(http.StatusBadRequest, "INVALID_COMMENT", message)
 }
 
+// retryAfterSeconds is the Retry-After hint sent with 423 SYSTEM_NOT_READY.
+const retryAfterSeconds = "10"
+
+func writeSystemNotReady(w http.ResponseWriter) {
+	w.Header().Set("Retry-After", retryAfterSeconds)
+	writeError(w, http.StatusLocked, "SYSTEM_NOT_READY", "catalog curation has not finished yet")
+}
+
 func writeAPIError(w http.ResponseWriter, apiErr *apiError) {
 	writeError(w, apiErr.status, apiErr.code, apiErr.message)
 }

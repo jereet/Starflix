@@ -11,7 +11,7 @@ Orquestación del sistema con Docker Compose. Un único `docker compose up --bui
 
 ## Servicios del compose
 
-- `frontend` (Nginx, único puerto publicado al host)
+- `frontend` (Nginx, único puerto publicado al host: `${FRONTEND_PORT:-80}`)
 - `api-gateway`
 - `catalog-service`
 - `interaction-service`
@@ -22,7 +22,6 @@ Orquestación del sistema con Docker Compose. Un único `docker compose up --bui
 - `repository`
 - `mongodb`
 - `rabbitmq`
-- `ollama`
 
 ## Redes
 
@@ -30,7 +29,7 @@ Orquestación del sistema con Docker Compose. Un único `docker compose up --bui
 |---|---|
 | `frontend_net` | `frontend`, `api-gateway` |
 | `backend_net` | `api-gateway`, microservicios (incluido `repository`), `rabbitmq` |
-| `data_net` | `repository`, `mongodb`, `rabbitmq` |
+| `data_net` | `repository`, `mongodb` |
 
 `mongodb` solo pertenece a `data_net`; `frontend` solo a `frontend_net`. Así el frontend no resuelve ni alcanza MongoDB.
 
@@ -39,7 +38,10 @@ Orquestación del sistema con Docker Compose. Un único `docker compose up --bui
 - `mongo_data`: datos de MongoDB.
 - `rabbitmq_data`: datos de RabbitMQ.
 - `recommendation_data`: artefactos del recomendador.
-- `ollama_models`: modelos descargados por Ollama.
+
+## Variables de entorno
+
+`docker compose` lee el archivo `.env` de la raíz. `.env.example` es la plantilla con todas las variables que usa `docker-compose.yml` y sus valores por defecto; `GEMINI_API_KEY` se entrega por separado y nunca se commitea. `FRONTEND_PORT` define el puerto del host donde se publica el frontend (por defecto `80`).
 
 ## Verificación de aislamiento de red
 

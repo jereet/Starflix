@@ -1,5 +1,4 @@
-import { apiFetch, ApiRequestError, USE_MOCKS } from './client'
-import { getMockMovieById, queryMockMovieReviews, queryMockMovies } from '../mocks/catalog'
+import { apiFetch, ApiRequestError } from './client'
 import type {
   Movie,
   MovieReviewsQueryParams,
@@ -25,10 +24,6 @@ export async function fetchMovies(
     genre: params.genre?.trim() || undefined,
   }
 
-  if (USE_MOCKS) {
-    return queryMockMovies(normalized)
-  }
-
   const searchParams = new URLSearchParams()
   searchParams.set('page', String(normalized.page))
   searchParams.set('limit', String(normalized.limit))
@@ -43,15 +38,6 @@ export async function fetchMovieById(
   signal?: AbortSignal,
   preferredId?: string,
 ): Promise<Movie> {
-  if (USE_MOCKS) {
-    const movie =
-      (preferredId ? getMockMovieById(preferredId) : null) ?? getMockMovieById(slugOrId)
-    if (!movie) {
-      throw new ApiRequestError(404, 'MOVIE_NOT_FOUND', 'La película solicitada no existe.')
-    }
-    return movie
-  }
-
   if (preferredId) {
     return apiFetch<Movie>(`/movies/${encodeURIComponent(preferredId)}`, { signal })
   }
@@ -81,10 +67,6 @@ export async function fetchMovieReviews(
   const normalized: MovieReviewsQueryParams = {
     page: Math.max(1, params.page ?? 1),
     limit: params.limit ?? DEFAULT_REVIEWS_PAGE_SIZE,
-  }
-
-  if (USE_MOCKS) {
-    return queryMockMovieReviews(movieId, normalized)
   }
 
   const searchParams = new URLSearchParams()
