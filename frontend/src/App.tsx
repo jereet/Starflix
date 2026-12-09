@@ -3,6 +3,7 @@ import { RouterProvider } from 'react-router-dom'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { ApiRequestError } from './api/client'
 import { NotificationsProvider } from './context/NotificationsProvider'
+import { ToastProvider } from './context/ToastProvider'
 import { UserProvider } from './context/UserProvider'
 import { router } from './router'
 
@@ -31,11 +32,13 @@ export default function App() {
 
   return (
     <QueryClientProvider client={queryClient}>
-      <NotificationsProvider>
-        <UserProvider>
-          <RouterProvider router={router} />
-        </UserProvider>
-      </NotificationsProvider>
+      <ToastProvider>
+        <NotificationsProvider>
+          <UserProvider>
+            <RouterProvider router={router} />
+          </UserProvider>
+        </NotificationsProvider>
+      </ToastProvider>
     </QueryClientProvider>
   )
 }

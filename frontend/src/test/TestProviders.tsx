@@ -3,6 +3,7 @@ import { useState } from 'react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { NotificationsProvider } from '../context/NotificationsProvider'
 import { UserProvider } from '../context/UserProvider'
+import { ToastProvider } from '../context/ToastProvider'
 
 /** Espera corta del detector silencioso en tests (en lugar de `Retry-After` segundos). */
 export const TEST_RETRY_DELAY_MS = 25
@@ -25,9 +26,11 @@ export const TestProviders: React.FC<TestProvidersProps> = ({ children, queryCli
   const [client] = useState(() => queryClient ?? createTestQueryClient())
   return (
     <QueryClientProvider client={client}>
-      <NotificationsProvider retryDelayMs={() => TEST_RETRY_DELAY_MS}>
-        <UserProvider>{children}</UserProvider>
-      </NotificationsProvider>
+      <ToastProvider>
+        <NotificationsProvider retryDelayMs={() => TEST_RETRY_DELAY_MS}>
+          <UserProvider>{children}</UserProvider>
+        </NotificationsProvider>
+      </ToastProvider>
     </QueryClientProvider>
   )
 }

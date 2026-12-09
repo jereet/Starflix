@@ -17,8 +17,9 @@ Documento de referencia para construir y revisar pantallas de Starflix sin inven
 | `frontend/src/components/layout/AppShell.tsx` | Shell: header, avisos superiores (`TopNotices`), `main` y footer; lanza la sonda global de disponibilidad. |
 | `frontend/src/components/layout/Header.tsx` | Header sticky, navegación, pill de usuario y menú móvil. |
 | `frontend/src/components/layout/Footer.tsx` | Footer compacto con marca y copyright. |
-| `frontend/src/components/ui/*.tsx` | Componentes base reutilizables: `Chip`, `SearchField`, `PosterCard`, `GenreTile`, `InfoCard`, `Pagination`, `Skeleton`, `EmptyState` y `ErrorState`. |
-| `frontend/src/components/movies/*.tsx` | `MovieRail` (riel horizontal con título, acción y estados), `MovieReviewsSection` y `ReviewForm`. |
+| `frontend/src/components/ui/*.tsx` | Componentes base reutilizables: `Chip`, `SearchField`, `Select`, `PosterCard`, `GenreTile`, `InfoCard`, `Pagination`, `Skeleton`, `EmptyState`, `ErrorState` y `ToastViewport`. |
+| `frontend/src/components/movies/*.tsx` | `MovieRail` (riel horizontal con título, acción y estados), `MovieReviewsSection`, `ReviewForm`, `TranslatableText` y `TranslationNotice`. |
+| `frontend/src/context/ToastProvider.tsx` | Estado de los toasts y hook `useToast` (`context/toastContext.ts`). |
 | `frontend/src/components/home/HeroCarousel.tsx` | Carrusel principal de la home (10 slides con etiqueta de motivo: recomendaciones, populares o catálogo como respaldo). |
 | `frontend/src/pages/*.tsx` | Composiciones de home, exploración, detalle, auditoría y 404. |
 | `docs/arquitectura/frontend.md` | Arquitectura visual de alto nivel (rutas, tokens, tipografía, layout, componentes y accesibilidad). |
@@ -273,7 +274,7 @@ Reglas: un solo primario por bloque de acciones; el secundario no compite en col
 
 - Altura visual 36 px, radio pill, texto 12 px.
 - Activo: `bg-starflix-accent text-starflix-text border-starflix-accent shadow-md`.
-- Se usa para filtros de género y selector de idioma. No para navegación principal.
+- Se usa para filtros de género. No para navegación principal ni para el selector de idioma (que usa `Select`, §7.15).
 - Para uso táctil, el chip debe quedar dentro de un área de toque de 44 px (`min-h-11` en el contenedor o padding vertical adicional).
 
 ### 7.3 SearchField (`components/ui/SearchField.tsx`)
@@ -407,9 +408,40 @@ Con enlace “Ver todo →” a la derecha, el enlace es fantasma y se alinea al
 | `Skeleton` | Bloque `bg-starflix-surface animate-pulse rounded-xl` con las dimensiones del contenido final (`PosterCardSkeleton`, `MoviesGridSkeleton`, `ReviewsListSkeleton`, `MovieDetailSkeleton`, `HeroSkeleton`). | Implementado (`components/ui/Skeleton.tsx`). |
 | `EmptyState` | Icono 32–48 px en `#656565`, título `.font-section-title`, texto secundario y CTA. | Implementado (`components/ui/EmptyState.tsx`). |
 | `ErrorState` | Igual que vacío + botón “Reintentar” y mensaje del error. | Implementado (`components/ui/ErrorState.tsx`). |
-| `TopNotices` | Lista de avisos bajo el header: barra `bg-starflix-surface border-b border-starflix-border`, punto ámbar en espera, `CheckCircle2` esmeralda en disponible y cerrar (44 px) en los de disponible. Botón “Recargar” (primario chico) en el aviso de disponible; si las dos funcionalidades están disponibles a la vez, aparece una sola vez, en el último aviso de la lista, porque una recarga habilita ambas. Región `role="status"` + `aria-live="polite"`. | Implementado (`components/layout/TopNotices.tsx`). |
+| `TopNotices` | Banner sticky bajo el header (`sticky top-16 md:top-[88px] z-40`: queda fijo al hacer scroll sin tapar el header `z-50`): barra opaca `bg-starflix-surface border-b border-starflix-border shadow-md`, punto ámbar en espera, `CheckCircle2` esmeralda en disponible y cerrar (44 px) en los de disponible. Botón “Recargar” (primario chico) en cada aviso de disponible (en los dos si ambas funcionalidades lo están); los de espera no tienen botón. Región `role="status"` + `aria-live="polite"`. | Implementado (`components/layout/TopNotices.tsx`). |
 | `ReviewForm` | Card `bg-starflix-surface`, tarjeta “Tu reseña” con borde acento, rating 1–5, textarea, botón primario, estado de envío y confirmación (“¡Listo! Tu reseña se envió correctamente.”). | Implementado (`components/movies/ReviewForm.tsx`). |
-| `ChatPanel` | Panel lateral con burbujas, historial, input y estados de carga/error. | Especificado. |
+| `Toast` | Ver §7.16. | Implementado (`components/ui/ToastViewport.tsx`). |
+| `TranslationNotice` | Leyenda `font-metadata text-xs` secundaria con icono `Languages` (14 px, acento): “Sinopsis/Reseñas traducidas al <idioma> por IA · Ver original” (o “Traduciendo al <idioma>…”); “Ver original” es fantasma subrayado con área de 44 px. | Implementado (`components/movies/TranslationNotice.tsx`). |
+| `TranslatableText` | Párrafo que muestra la traducción (con `lang` destino) o el original; mientras traduce, el original queda `opacity-50 animate-pulse` (skeleton sobre el texto, sin salto de layout; sin pulso con `prefers-reduced-motion`) y `aria-busy`. | Implementado (`components/movies/TranslatableText.tsx`). |
+
+### 7.15 Select (`components/ui/Select.tsx`)
+
+Desplegable de selección única extraído del patrón visual de `UserMenu` (§7.8).
+
+```tsx
+<Select
+  label="Idioma"
+  icon={<Languages className="w-3.5 h-3.5 text-starflix-accent" aria-hidden="true" />}
+  value={value}
+  options={[{ value: 'original', label: 'Original' }, { value: 'es', label: 'Español' }]}
+  onChange={setValue}
+/>
+```
+
+- Etiqueta visible `text-xs font-semibold text-starflix-text-secondary` con icono opcional.
+- Disparador: área táctil `min-h-11` con pill `h-9 pl-3.5 pr-3 rounded-full bg-starflix-surface border border-starflix-border text-xs font-semibold`, chevron de 14 px en `#656565` que rota al abrir; hover y abierto con borde acento; foco con anillo de 2 px en acento.
+- Panel: `absolute top-full mt-1 min-w-48 rounded-xl bg-starflix-bg border border-starflix-border shadow-lg p-1.5`, alineado a la derecha por defecto (`align`).
+- Opciones `min-h-11 px-3 rounded-lg text-xs font-semibold`; seleccionada `bg-starflix-accent/20` + `Check` de 16 px en acento; resaltada `bg-starflix-surface` con anillo interno de 1 px en acento.
+- Accesibilidad (patrón listbox de WAI-ARIA): botón con `aria-haspopup="listbox"`, `aria-expanded`, `aria-controls` y nombre “<etiqueta> <valor>” (`aria-labelledby`); al abrir, el foco pasa a la lista (`role="listbox"`, `aria-activedescendant`). Teclas: flechas (también abren desde el botón), Inicio/Fin, Enter/Espacio eligen, Escape cierra y devuelve el foco, Tab y clic afuera cierran.
+- Deshabilitado: `opacity-50 cursor-not-allowed`.
+
+### 7.16 Toast (`context/ToastProvider.tsx` + `components/ui/ToastViewport.tsx`)
+
+- Contenedor `fixed z-50`: abajo centrado en mobile (`inset-x-4`, `bottom` con `env(safe-area-inset-bottom)` y mínimo 16 px) y abajo a la derecha desde `sm` (`right-6 bottom-6`); apila con `gap-3`.
+- Toast: `w-full sm:w-96 rounded-xl bg-starflix-bg border border-starflix-border shadow-lg`, icono de 20 px (`AlertTriangle` `amber-400` en error, `Info` acento, `CheckCircle2` `emerald-400` en éxito), mensaje `text-sm text-starflix-text` y botón cerrar de 44 px (“Cerrar notificación”).
+- Comportamiento: auto-cierre a los 6 s (configurable o desactivable), pausa con hover o foco, cierre manual; mismo `id` reemplaza en lugar de duplicar.
+- Región `role="status"` + `aria-live="polite"` (“Notificaciones”) siempre presente.
+- Uso: errores transitorios y confirmaciones que no pertenecen a una sección; los estados de una sección siguen usando `ErrorState`/`EmptyState`, y la disponibilidad de funcionalidades, `TopNotices`.
 
 ## 8. Estados
 
@@ -553,7 +585,6 @@ export function NuevaPagina() {
 ## 14. Pendientes conocidos
 
 - `Button` y `SectionHeader` no tienen componente propio: se aplican como recetas de clases (§7.1 y §7.5). Extraerlos cuando haga falta cambiar su receta en más de un lugar.
-- `ChatPanel` (§7.14) está especificado pero no implementado.
 
 ---
 

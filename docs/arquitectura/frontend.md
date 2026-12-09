@@ -61,13 +61,15 @@ La paleta base consta de cuatro colores. No se agregan colores de marca; superfi
 ## 5. Componentes base
 
 - `Button`: primario (`#732EE1` / `#D8D8D8`), secundario (`#D8D8D8` / `#1E1E1E`) y fantasma; altura `48px`, radio `6px`, foco visible `2px` en `#732EE1`.
-- `Chip`: pill de `36px`, borde `#656565`, activo `#732EE1` (filtros y selector de idioma).
+- `Chip`: pill de `36px`, borde `#656565`, activo `#732EE1` (filtros de género).
+- `Select`: desplegable de selección única con el patrón visual del `UserMenu` (pill de `36px` en área táctil de `44px`, panel con opciones de `44px`) y patrón listbox de WAI-ARIA; se usa como selector de idioma de la ficha.
+- `Toast`: notificaciones transitorias abajo a la derecha (abajo centradas en mobile), con cierre manual y auto-cierre de 6 s.
 - `Badge`: `NEW`, clasificación por edad, calidad y rating solo cuando el dato exista (no se inventan).
 - `PosterCard`: imagen con scrim inferior, título superpuesto en mayúsculas y metadatos debajo (`año • género`).
 - `SectionHeader`: título, subtítulo opcional y enlace “Ver todo →”.
 - `Carousel`: controles anterior/siguiente, indicador numérico y barras; navegación por teclado; sin autoplay por defecto (si se activa: 8 s, pausa al interactuar y desactivado con `prefers-reduced-motion`).
 - `UserMenu`: pill con avatar, identificador activo y chevron con selector buscable.
-- Otros: `SearchField`, `TopNotices` (avisos superiores), `Skeleton`, `EmptyState`, `ErrorState`, `ReviewForm`, `ChatPanel`, `Footer`.
+- Otros: `SearchField`, `TopNotices` (banner sticky de avisos), `Skeleton`, `EmptyState`, `ErrorState`, `ReviewForm`, `TranslationNotice`, `Footer`.
 
 ---
 
@@ -82,7 +84,7 @@ La paleta base consta de cuatro colores. No se agregan colores de marca; superfi
 - **Exploración `/movies`:** título “Encontrá tu próxima favorita”, subtítulo, chips de género, grilla responsive y paginación accesible.
 - **Detalle `/movies/:id`:** backdrop con scrim, poster, metadatos, sinopsis corta y extendida, reparto y director; CTAs “Escribir reseña” y “Ver similares”; riel de similares, tarjeta “Tu reseña” (si el usuario activo ya votó), formulario de valoración/reseña y listado paginado de reseñas de la comunidad.
 - **Auditoría `/audit`:** tarjetas de métricas con números en acento, filtros por tipo y tabla antes/después + justificación LLM (tarjetas apiladas en mobile). El estado de la curación sale de `curationStatus` en `GET /api/audit/summary`; mientras sea `pending` o `running` la vista se refresca periódicamente y muestra métricas parciales.
-- **Asistente y traducción:** chat cinéfilo en panel lateral con historial y estados de carga/error; selector de idioma mediante chip en header o ficha.
+- **Traducción con IA (ficha):** desplegable de idioma junto al título “Sinopsis” que traduce la sinopsis y las reseñas visibles (ver §8).
 - **Estados:** skeletons, estados vacíos con acción, errores con reintento, placeholders para imágenes faltantes y avisos superiores con `aria-live` (ver §7).
 
 ---
@@ -127,11 +129,15 @@ Los avisos se muestran debajo del header, en una región `role="status"` con `ar
 | Interacciones | “Se está trabajando en la habilitación de las interacciones, recibirás una notificación cuando estén disponibles.” | “Interacciones disponibles: recargá la página para poder dejar reseñas y valoraciones en las películas” |
 
 - El aviso de disponible reemplaza al de espera de la misma funcionalidad y se puede cerrar; los de espera no se cierran.
-- Todo aviso de disponible ofrece el botón **Recargar**. Si las dos funcionalidades están disponibles a la vez, el botón aparece una sola vez, en el último aviso de la lista, porque una recarga habilita ambas.
+- Cada aviso en estado disponible ofrece su propio botón **Recargar**: si las dos funcionalidades están disponibles, el botón aparece en los dos avisos; si solo una lo está, únicamente en el suyo. Los avisos en espera no tienen botón.
 - Fuentes del aviso de disponible:
   1. **SSE `GET /api/events`** (`text/event-stream`): eventos `recommendations.available` e `interactions.available` con data `{"dataVersion": string|null}` y keep-alive `: ping`. La SPA abre una única conexión `EventSource` para toda la app mientras exista alguna espera activa.
   2. **Detector silencioso:** mientras haya una espera activa, se reintenta en segundo plano el endpoint que dio `423` respetando `Retry-After`. Cuando responde `2xx` se muestra el aviso de disponible, sin renderizar la sección ni modificar los datos que la pintan.
 - Nginx sirve `/api/events` sin buffering, caché ni compresión para no demorar los eventos.
+
+### Banner sticky
+
+Los avisos forman un **banner sticky**: quedan fijos justo debajo del header (también sticky, `64px`/`88px`) al hacer scroll, sin taparlo (`z-40`, por debajo del `z-50` del header y de los toasts). Fondo opaco (`starflix-surface`) con borde inferior y sombra para separarlo del contenido que pasa por debajo. Como el header ocupa el borde superior, el banner no necesita compensar `env(safe-area-inset-top)`; si el header incorpora ese padding, el `top` del banner debe sumar el mismo valor. Al estar en el flujo (no `fixed`), su alto empuja el contenido una sola vez al aparecer, sin superponerse. La región conserva `role="status"` y `aria-live="polite"`.
 
 ### “Tu reseña”
 
@@ -140,7 +146,36 @@ Los avisos se muestran debajo del header, en una región `role="status"` con `ar
 
 ---
 
-## 8. Accesibilidad y assets
+## 8. Traducción con IA y toasts
+
+### Selector de idioma
+
+- Ubicación: en la ficha, en la fila del título **Sinopsis** (a la derecha en desktop, debajo en mobile), con la etiqueta visible “Idioma”. Opciones: **Original** (por defecto), Español, Inglés, Portugués, Francés, Alemán e Italiano.
+- Una sola selección controla la **sinopsis** (corta y extendida visibles) y las **reseñas de la página actual**. La elección dura lo que la página (no se persiste en `localStorage`, para no disparar traducciones con LLM al abrir otras fichas en sesiones futuras).
+- Pedidos (`POST /api/ai/translate`, modo lote `texts`):
+  - Sinopsis: `contentType: "synopsis"`, `movieTitle` y `preserveTitle: true` para conservar el título.
+  - Reseñas: un solo pedido con los comentarios no vacíos de la página visible (`contentType: "review"`); la respuesta 1:1 reemplaza solo el texto del comentario. Al paginar con un idioma elegido se traduce la nueva página.
+  - **Original** muestra el texto original sin pedir nada. Las traducciones se cachean en el cliente por (tipo, idioma, textos): volver a un idioma ya traducido no repite el pedido.
+- Indicadores: mientras traduce, el texto original queda atenuado con pulso (skeleton sobre el propio texto, sin salto de layout) y la leyenda dice “Traduciendo al <idioma>…”. Traducido, cada bloque muestra “Sinopsis traducida al <idioma> por IA · Ver original” o “Reseñas traducidas al <idioma> por IA · Ver original”; el texto traducido lleva `lang` del idioma destino.
+
+### Errores de traducción
+
+Ante cualquier error del pedido se muestra **un único toast** (aunque fallen sinopsis y reseñas) y el desplegable **vuelve a “Original”** con los textos originales; no queda un idioma elegido a medias ni botón de reintento: el usuario puede volver a elegir el idioma, lo que repite el pedido.
+
+| Respuesta | Toast |
+|---|---|
+| `503 UPSTREAM_UNAVAILABLE` (el Gateway no obtuvo respuesta del `ai-service`, incluido su timeout de 30 s), `504` o error de red | “La traducción tardó demasiado. Probá de nuevo en unos segundos.” |
+| `503` del `ai-service` (`LLM_UNAVAILABLE`, `REPOSITORY_UNAVAILABLE`) | “El servicio de traducción no está disponible en este momento.” |
+| Otro error (`400 BAD_USER_INPUT`, `500`, respuesta inválida) | “No pudimos traducir el contenido. Se muestra el texto original.” |
+
+### Toasts
+
+- Sistema propio, sin dependencias: `ToastProvider` + hook `useToast()`; contenedor fijo abajo a la derecha en desktop y abajo centrado en mobile (respeta `env(safe-area-inset-bottom)`), por encima del contenido.
+- Región `role="status"` con `aria-live="polite"` siempre presente; cada toast tiene botón de cierre de `44px` y se cierra solo a los 6 s (la cuenta se pausa con el puntero o el foco encima). Un toast con el mismo identificador reemplaza al anterior en lugar de apilarse.
+
+---
+
+## 9. Accesibilidad y assets
 
 - Landmarks semánticos, enlace “Saltar al contenido”, foco visible en `#732EE1` y navegación completa por teclado.
 - Objetivos táctiles `≥44px`; sin desborde horizontal desde `320px`.
@@ -160,4 +195,4 @@ Los avisos se muestran debajo del header, en una región `role="status"` con `ar
 - Ver [catalogo.md](../specs/catalogo.md) para detalles sobre requerimientos de exploración, búsqueda, detalle y reseñas.
 - Ver [identidad-usuario.md](../specs/identidad-usuario.md) para detalles sobre el selector de identidad y persistencia en cliente.
 - Ver [auditoria.md](../specs/auditoria.md) para detalles sobre la ruta oculta `/audit`.
-- Ver [ia.md](../specs/ia.md) para detalles sobre selector de idioma y panel de chat cinéfilo.
+- Ver [ia.md](../specs/ia.md) para detalles sobre la traducción de sinopsis y reseñas.

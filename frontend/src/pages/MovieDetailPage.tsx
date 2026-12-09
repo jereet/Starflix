@@ -8,6 +8,7 @@ import {
   Clapperboard,
   Clock,
   Film,
+  Languages,
   MessageSquare,
   Sparkles,
   Star,
@@ -21,6 +22,17 @@ import {
 import { fetchSimilarMovies } from '../api/recommendations'
 import { ApiRequestError, isLockedError } from '../api/client'
 import { useNotifications } from '../context/notificationsContext'
+import { useToast } from '../context/toastContext'
+import {
+  ORIGINAL_SELECTION,
+  TRANSLATION_OPTIONS,
+  type TranslationSelection,
+} from '../constants/languages'
+import { useTranslatedTexts } from '../hooks/useTranslatedTexts'
+import { translationErrorMessage } from '../utils/translationErrors'
+import { TranslatableText } from '../components/movies/TranslatableText'
+import { TranslationNotice } from '../components/movies/TranslationNotice'
+import { Select } from '../components/ui/Select'
 import { useReportLocked } from '../hooks/useReportLocked'
 import { getGenreLabel } from '../constants/genres'
 import { MovieRail } from '../components/movies/MovieRail'
@@ -62,6 +74,10 @@ export const MovieDetailPage: React.FC = () => {
   const [searchParams, setSearchParams] = useSearchParams()
   const [failedPosterUrl, setFailedPosterUrl] = useState<string | null>(null)
   const { isBlocked } = useNotifications()
+  const { showToast } = useToast()
+  // Idioma de traducción de sinopsis y reseñas; dura lo que la página (no se persiste).
+  const [translationLanguage, setTranslationLanguage] =
+    useState<TranslationSelection>(ORIGINAL_SELECTION)
   const recommendationsBlocked = isBlocked('recommendations')
 
   const stateMovieId = (location.state as MovieDetailLocationState | null)?.movieId
@@ -129,6 +145,37 @@ export const MovieDetailPage: React.FC = () => {
     fetchSimilarMovies(movieId, signal),
   )
   const hideSimilar = recommendationsBlocked || isLockedError(similarQuery.error)
+
+  // Sinopsis visible: corta y, si difiere, la extendida (o solo la extendida si no hay corta).
+  const shortPlot = movie?.plot?.trim() || null
+  const extendedPlot = movie?.fullplot?.trim() || null
+  const displayedExtendedPlot = extendedPlot && extendedPlot !== shortPlot ? extendedPlot : null
+
+  // Ante cualquier error de traducción: un único toast (id fijo, aunque fallen sinopsis y
+  // reseñas) y el desplegable vuelve a "Original", con los textos originales.
+  const handleTranslationError = (error: unknown) => {
+    showToast({
+      id: 'translation-error',
+      variant: 'error',
+      message: translationErrorMessage(error),
+    })
+    setTranslationLanguage(ORIGINAL_SELECTION)
+  }
+
+  const synopsisTranslation = useTranslatedTexts(
+    [shortPlot, displayedExtendedPlot],
+    translationLanguage,
+    { contentType: 'synopsis', movieTitle: movie?.title, onError: handleTranslationError },
+  )
+  const reviewsTranslation = useTranslatedTexts(
+    (reviewsQuery.data?.items ?? []).map((review) => review.comment),
+    translationLanguage,
+    { contentType: 'review', onError: handleTranslationError },
+  )
+
+  const activeTranslationLanguage =
+    translationLanguage === ORIGINAL_SELECTION ? null : translationLanguage
+  const showOriginal = () => setTranslationLanguage(ORIGINAL_SELECTION)
 
   const infoRows = useMemo<InfoCardRow[]>(() => {
     if (!movie) return []
@@ -230,9 +277,10 @@ export const MovieDetailPage: React.FC = () => {
   }
 
   const hasValidPoster = Boolean(movie.poster && failedPosterUrl !== movie.poster)
-  const shortPlot = movie.plot?.trim() || null
-  const extendedPlot = movie.fullplot?.trim() || null
-  const showExtendedPlot = Boolean(extendedPlot && extendedPlot !== shortPlot)
+  const [translatedShortPlot, translatedExtendedPlot] = synopsisTranslation.translated ?? [
+    null,
+    null,
+  ]
   const rating = movie.imdb?.rating ?? null
 
   return (
@@ -382,29 +430,57 @@ export const MovieDetailPage: React.FC = () => {
         <div className="md:col-span-2 space-y-10 min-w-0">
           {/* Synopsis */}
           <section aria-labelledby="synopsis-heading" className="space-y-4">
-            <h2 id="synopsis-heading" className="font-section-title text-starflix-text">
-              Sinopsis
-            </h2>
+            <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-2">
+              <h2 id="synopsis-heading" className="font-section-title text-starflix-text">
+                Sinopsis
+              </h2>
+              <Select
+                label="Idioma"
+                icon={<Languages className="w-3.5 h-3.5 text-starflix-accent" aria-hidden="true" />}
+                value={translationLanguage}
+                options={TRANSLATION_OPTIONS}
+                onChange={setTranslationLanguage}
+              />
+            </div>
+
+            {activeTranslationLanguage && (shortPlot || displayedExtendedPlot) && (
+              <TranslationNotice
+                language={activeTranslationLanguage}
+                isTranslating={synopsisTranslation.isTranslating}
+                subject="Sinopsis traducida"
+                onShowOriginal={showOriginal}
+              />
+            )}
 
             {shortPlot ? (
-              <p className="font-body text-starflix-text/80 max-w-3xl">{shortPlot}</p>
+              <TranslatableText
+                original={shortPlot}
+                translated={translatedShortPlot}
+                isTranslating={synopsisTranslation.isTranslating}
+                language={translationLanguage}
+                className="font-body text-starflix-text/80 max-w-3xl"
+              />
             ) : !extendedPlot ? (
               <p className="font-body text-starflix-text-secondary">
                 No hay sinopsis disponible para esta película.
               </p>
             ) : null}
 
-            {showExtendedPlot && extendedPlot && (
-              <div className="pt-2 space-y-2">
-                <h3 className="font-card-title text-sm uppercase tracking-wide text-starflix-text-secondary">
-                  Sinopsis extendida
-                </h3>
-                <p className="font-body text-starflix-text/80 max-w-3xl">{extendedPlot}</p>
+            {displayedExtendedPlot && (
+              <div className={shortPlot ? 'pt-2 space-y-2' : ''}>
+                {shortPlot && (
+                  <h3 className="font-card-title text-sm uppercase tracking-wide text-starflix-text-secondary">
+                    Sinopsis extendida
+                  </h3>
+                )}
+                <TranslatableText
+                  original={displayedExtendedPlot}
+                  translated={translatedExtendedPlot}
+                  isTranslating={synopsisTranslation.isTranslating}
+                  language={translationLanguage}
+                  className="font-body text-starflix-text/80 max-w-3xl"
+                />
               </div>
-            )}
-
-            {!shortPlot && extendedPlot && (
-              <p className="font-body text-starflix-text/80 max-w-3xl">{extendedPlot}</p>
             )}
           </section>
 
@@ -506,6 +582,21 @@ export const MovieDetailPage: React.FC = () => {
             onPageChange={handleReviewsPageChange}
             onRetry={() => {
               void reviewsQuery.refetch()
+            }}
+            translation={{
+              language: translationLanguage,
+              comments: reviewsTranslation.translated,
+              isTranslating: reviewsTranslation.isTranslating,
+              notice:
+                activeTranslationLanguage &&
+                (reviewsQuery.data?.items ?? []).some((review) => review.comment.trim()) ? (
+                  <TranslationNotice
+                    language={activeTranslationLanguage}
+                    isTranslating={reviewsTranslation.isTranslating}
+                    subject="Reseñas traducidas"
+                    onShowOriginal={showOriginal}
+                  />
+                ) : undefined,
             }}
           />
         </div>

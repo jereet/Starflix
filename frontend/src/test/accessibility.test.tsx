@@ -117,6 +117,41 @@ describe('WCAG / axe-core Accessibility Audit (T69)', () => {
     await runAxeAudit(container)
   })
 
+  it('has zero axe violations on /movies/blade-runner with translated content and the language dropdown open', async () => {
+    const user = userEvent.setup()
+    const { container } = renderFullApp('/movies/blade-runner')
+
+    expect(await screen.findByRole('heading', { level: 1, name: 'Blade Runner' })).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: /^idioma/i }))
+    await user.click(screen.getByRole('option', { name: 'Inglés' }))
+    expect(await screen.findByText('Sinopsis traducida al inglés por IA')).toBeInTheDocument()
+    expect(await screen.findByText('Reseñas traducidas al inglés por IA')).toBeInTheDocument()
+
+    await user.click(screen.getByRole('button', { name: /^idioma/i }))
+    expect(screen.getByRole('listbox', { name: 'Idioma' })).toBeInTheDocument()
+
+    await runAxeAudit(container)
+  })
+
+  it('has zero axe violations with a translation error toast visible', async () => {
+    const user = userEvent.setup()
+    getFakeApi().translate.failWith = {
+      status: 503,
+      code: 'LLM_UNAVAILABLE',
+      message: 'No disponible.',
+    }
+    const { container } = renderFullApp('/movies/blade-runner')
+
+    expect(await screen.findByRole('heading', { level: 1, name: 'Blade Runner' })).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: /^idioma/i }))
+    await user.click(screen.getByRole('option', { name: 'Italiano' }))
+    expect(
+      await screen.findByText('El servicio de traducción no está disponible en este momento.'),
+    ).toBeInTheDocument()
+
+    await runAxeAudit(container.ownerDocument.body)
+  })
+
   it('has zero axe violations on /audit (AuditPage)', async () => {
     const { container } = renderFullApp('/audit')
 
