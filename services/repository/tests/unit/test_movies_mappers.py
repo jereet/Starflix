@@ -62,14 +62,16 @@ def test_map_movie_valid_complete_document_and_non_mutation() -> None:
     assert movie.type == "movie"
 
 
-def test_map_movie_year_anomalies() -> None:
+def test_map_movie_year_anomalies(monkeypatch) -> None:
+    # El máximo es el año en curso: se fija para no depender de la fecha real.
+    monkeypatch.setattr("app.domains.movies.mappers.current_utc_year", lambda: 2026)
     base_id = ObjectId()
     cases = [
         (-2015, None),
         (1887, None),
-        (2031, None),
+        (2027, None),
         (1888, 1888),
-        (2030, 2030),
+        (2026, 2026),
         ("1994", 1994),
         (" 2001 ", 2001),
         ("2015è", None),

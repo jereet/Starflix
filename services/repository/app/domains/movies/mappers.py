@@ -6,15 +6,13 @@ from typing import Any
 import strawberry
 
 from app.domains.movies.types import Movie, MovieAwards, MovieImdb
-from app.scalars import to_iso_utc
+from app.scalars import MOVIE_YEAR_MIN, current_utc_year, to_iso_utc
 
 _PURE_INT_RE = re.compile(r"^[+-]?\d+$")
 _PURE_FLOAT_RE = re.compile(r"^[+-]?(?:\d+\.?\d*|\.\d+)$")
 _THOUSANDS_INT_RE = re.compile(r"^(?:\d{1,3}(?:,\d{3})+|\d+)$")
 _GENRE_SPLIT_RE = re.compile(r"[,/|]")
 
-YEAR_MIN = 1888
-YEAR_MAX = 2030
 RUNTIME_MIN = 1
 RUNTIME_MAX = 600
 IMDB_RATING_MIN = 0.0
@@ -191,7 +189,7 @@ def map_movie(doc: dict[str, Any]) -> Movie:
     return Movie(
         id=strawberry.ID(str(doc["_id"])),
         title=title,
-        year=_parse_int_in_range(doc.get("year"), YEAR_MIN, YEAR_MAX),
+        year=_parse_int_in_range(doc.get("year"), MOVIE_YEAR_MIN, current_utc_year()),
         runtime=_parse_int_in_range(doc.get("runtime"), RUNTIME_MIN, RUNTIME_MAX),
         genres=parse_genres_value(doc.get("genres")),
         directors=_parse_str_list(doc.get("directors")),

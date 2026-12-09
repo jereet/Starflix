@@ -11,6 +11,17 @@ from app.errors import bad_user_input
 VALID_USER_ID_PATTERN = r"^usr_(000[1-9]|00[1-9]\d|0[1-9]\d{2}|1\d{3}|2000)$"
 _VALID_USER_ID_RE = re.compile(VALID_USER_ID_PATTERN)
 
+MOVIE_YEAR_MIN = 1888
+
+
+def current_utc_year() -> int:
+    """Año en curso (UTC); es el máximo válido de `movies.year`.
+
+    Se evalúa en cada llamada (no al importar) para que el rango acompañe el
+    paso del tiempo sin reiniciar el servicio y para poder fijarlo en tests.
+    """
+    return datetime.now(timezone.utc).year
+
 
 def serialize_extended_json(value: Any) -> Any:
     """Serializa documentos BSON a MongoDB Extended JSON (relaxed)."""

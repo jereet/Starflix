@@ -10,10 +10,8 @@ Toda detección de anomalías se deriva exclusivamente de:
 import re
 from typing import Any
 
-from app.scalars import VALID_USER_ID_PATTERN
+from app.scalars import MOVIE_YEAR_MIN, VALID_USER_ID_PATTERN, current_utc_year
 
-MOVIE_YEAR_MIN = 1888
-MOVIE_YEAR_MAX = 2030
 MOVIE_RUNTIME_MIN = 1
 MOVIE_RUNTIME_MAX = 600
 IMDB_RATING_MIN = 0.0
@@ -31,13 +29,17 @@ MOVIE_TITLE_WHITESPACE_FILTER: dict[str, Any] = {
     "title": {"$type": "string", "$regex": r"(^\s|\s$|\s{2,})"}
 }
 
-MOVIE_INVALID_YEAR_FILTER: dict[str, Any] = {
-    "$or": [
-        {"year": {"$not": {"$type": ["int", "long"]}}},
-        {"year": {"$lt": MOVIE_YEAR_MIN}},
-        {"year": {"$gt": MOVIE_YEAR_MAX}},
-    ]
-}
+
+def movie_invalid_year_filter() -> dict[str, Any]:
+    """Filtro de `year` inválido; el máximo es el año en curso al momento de la consulta."""
+    return {
+        "$or": [
+            {"year": {"$not": {"$type": ["int", "long"]}}},
+            {"year": {"$lt": MOVIE_YEAR_MIN}},
+            {"year": {"$gt": current_utc_year()}},
+        ]
+    }
+
 
 MOVIE_INVALID_RUNTIME_FILTER: dict[str, Any] = {
     "$or": [
@@ -80,16 +82,19 @@ MOVIE_INVALID_IMDB_FILTER: dict[str, Any] = {
     ]
 }
 
-MOVIE_ANY_VIOLATION_FILTER: dict[str, Any] = {
-    "$or": [
-        MOVIE_TITLE_WHITESPACE_FILTER,
-        MOVIE_INVALID_YEAR_FILTER,
-        MOVIE_INVALID_RUNTIME_FILTER,
-        MOVIE_INVALID_GENRES_FILTER,
-        MOVIE_INVALID_IMDB_RATING_FILTER,
-        MOVIE_INVALID_IMDB_VOTES_FILTER,
-    ]
-}
+
+def movie_any_violation_filter() -> dict[str, Any]:
+    return {
+        "$or": [
+            MOVIE_TITLE_WHITESPACE_FILTER,
+            movie_invalid_year_filter(),
+            MOVIE_INVALID_RUNTIME_FILTER,
+            MOVIE_INVALID_GENRES_FILTER,
+            MOVIE_INVALID_IMDB_RATING_FILTER,
+            MOVIE_INVALID_IMDB_VOTES_FILTER,
+        ]
+    }
+
 
 # --- Filtros MongoDB de contrato para reviews ---
 
@@ -149,7 +154,7 @@ def is_strict_number(value: Any) -> bool:
 
 
 def is_valid_movie_year(value: Any) -> bool:
-    return is_strict_int(value) and MOVIE_YEAR_MIN <= value <= MOVIE_YEAR_MAX
+    return is_strict_int(value) and MOVIE_YEAR_MIN <= value <= current_utc_year()
 
 
 def is_valid_movie_runtime(value: Any) -> bool:

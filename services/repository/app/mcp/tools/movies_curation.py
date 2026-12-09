@@ -23,7 +23,6 @@ from app.domains.ops.types import (
 )
 from app.mcp.context import MCPContext, clamp_batch_limit, ensure_batch_limit
 from app.mcp.contract_checks import (
-    MOVIE_ANY_VIOLATION_FILTER,
     detect_movie_violations,
     is_valid_genres_list,
     is_valid_imdb_rating,
@@ -31,6 +30,7 @@ from app.mcp.contract_checks import (
     is_valid_movie_runtime,
     is_valid_movie_title,
     is_valid_movie_year,
+    movie_any_violation_filter,
     normalize_title_key,
 )
 from app.mcp.schemas import (
@@ -202,13 +202,14 @@ async def _get_field_violations_batch(
     eff_limit: int,
     after_id: str | None,
 ) -> AnomalousMoviesBatchOutput:
-    mongo_filter: dict[str, Any] = MOVIE_ANY_VIOLATION_FILTER
+    violation_filter = movie_any_violation_filter()
+    mongo_filter: dict[str, Any] = violation_filter
     if after_id is not None:
         if not isinstance(after_id, str) or not ObjectId.is_valid(after_id):
             raise ValueError(f"after_id inválido: {after_id!r}")
         mongo_filter = {
             "$and": [
-                MOVIE_ANY_VIOLATION_FILTER,
+                violation_filter,
                 {"_id": {"$gt": ObjectId(after_id)}},
             ]
         }

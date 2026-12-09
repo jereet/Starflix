@@ -11,7 +11,7 @@ from app.domains.ops.types import (
     AuditEntryStatus,
 )
 from app.mcp.context import MCPContext
-from app.mcp.contract_checks import MOVIE_ANY_VIOLATION_FILTER
+from app.mcp.contract_checks import movie_any_violation_filter
 from app.mcp.schemas import MovieFixItem, MovieQuarantineItem
 from app.mcp.tools import movies_curation
 from app.pagination import BulkWriteResult
@@ -359,7 +359,7 @@ async def test_get_anomalous_movies_batch_field_violations_cursor_and_validation
 
     find_call = ctx.db.movies.find.call_args
     assert find_call.args[0] == {
-        "$and": [MOVIE_ANY_VIOLATION_FILTER, {"_id": {"$gt": after_oid}}]
+        "$and": [movie_any_violation_filter(), {"_id": {"$gt": after_oid}}]
     }
 
     with pytest.raises(ValueError):
@@ -403,3 +403,13 @@ async def test_get_anomalous_movies_batch_duplicate_groups_pagination() -> None:
     assert page2.next_cursor is None
     assert len(page2.duplicate_groups) == 1
     assert page2.duplicate_groups[0].key == "beta::2005"
+
+
+def test_movie_year_max_is_current_year(monkeypatch) -> None:
+    from app.mcp import contract_checks
+
+    monkeypatch.setattr(contract_checks, "current_utc_year", lambda: 2026)
+    assert contract_checks.is_valid_movie_year(2026) is True
+    assert contract_checks.is_valid_movie_year(2027) is False
+    assert contract_checks.is_valid_movie_year(1888) is True
+    assert {"year": {"$gt": 2026}} in contract_checks.movie_invalid_year_filter()["$or"]

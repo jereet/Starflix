@@ -1,6 +1,7 @@
 """Herramientas MCP de diagnóstico de solo lectura para Repository MCP."""
 
 from collections import defaultdict
+from collections.abc import Callable
 from typing import Any
 
 from app.domains.movies.service import list_movies
@@ -12,7 +13,6 @@ from app.mcp.contract_checks import (
     MOVIE_INVALID_IMDB_RATING_FILTER,
     MOVIE_INVALID_IMDB_VOTES_FILTER,
     MOVIE_INVALID_RUNTIME_FILTER,
-    MOVIE_INVALID_YEAR_FILTER,
     MOVIE_TITLE_WHITESPACE_FILTER,
     REPEATED_COMMENT_MIN_COUNT,
     REVIEW_INVALID_DATE_FILTER,
@@ -21,6 +21,7 @@ from app.mcp.contract_checks import (
     REVIEW_SEED_FILTER,
     REVIEW_SUSPICIOUS_STRUCTURAL_COMMENT_FILTER,
     REVIEW_UNRATED_FILTER,
+    movie_invalid_year_filter,
     normalize_title_key,
 )
 from app.mcp.schemas import (
@@ -35,13 +36,14 @@ from app.mcp.schemas import (
 )
 from app.scalars import serialize_extended_json
 
-_SCALAR_TARGET_SPECS: dict[str, tuple[str, dict[str, Any], str]] = {
-    "movie_year": ("movies", MOVIE_INVALID_YEAR_FILTER, "year"),
-    "movie_runtime": ("movies", MOVIE_INVALID_RUNTIME_FILTER, "runtime"),
-    "movie_genres": ("movies", MOVIE_INVALID_GENRES_FILTER, "genres"),
-    "movie_imdb_rating": ("movies", MOVIE_INVALID_IMDB_RATING_FILTER, "imdb.rating"),
-    "review_date": ("reviews", REVIEW_INVALID_DATE_FILTER, "date"),
-    "review_rating": ("reviews", REVIEW_OUT_OF_RANGE_OR_NON_INT_RATING_FILTER, "rating"),
+# El filtro se construye por consulta: el de `year` depende del año en curso.
+_SCALAR_TARGET_SPECS: dict[str, tuple[str, Callable[[], dict[str, Any]], str]] = {
+    "movie_year": ("movies", movie_invalid_year_filter, "year"),
+    "movie_runtime": ("movies", lambda: MOVIE_INVALID_RUNTIME_FILTER, "runtime"),
+    "movie_genres": ("movies", lambda: MOVIE_INVALID_GENRES_FILTER, "genres"),
+    "movie_imdb_rating": ("movies", lambda: MOVIE_INVALID_IMDB_RATING_FILTER, "imdb.rating"),
+    "review_date": ("reviews", lambda: REVIEW_INVALID_DATE_FILTER, "date"),
+    "review_rating": ("reviews", lambda: REVIEW_OUT_OF_RANGE_OR_NON_INT_RATING_FILTER, "rating"),
 }
 
 
@@ -81,7 +83,7 @@ async def get_curation_snapshot(ctx: MCPContext) -> CurationSnapshotOutput:
     reviews_total = await ctx.db.reviews.count_documents({})
 
     title_whitespace = await ctx.db.movies.count_documents(MOVIE_TITLE_WHITESPACE_FILTER)
-    invalid_year = await ctx.db.movies.count_documents(MOVIE_INVALID_YEAR_FILTER)
+    invalid_year = await ctx.db.movies.count_documents(movie_invalid_year_filter())
     invalid_runtime = await ctx.db.movies.count_documents(MOVIE_INVALID_RUNTIME_FILTER)
     invalid_genres = await ctx.db.movies.count_documents(MOVIE_INVALID_GENRES_FILTER)
     invalid_imdb_rating = await ctx.db.movies.count_documents(
@@ -273,7 +275,8 @@ async def discover_anomalous_values(
     if spec is None:
         raise ValueError(f"Target de anomalía no soportado: {target}")
 
-    collection_name, filt, field = spec
+    collection_name, build_filter, field = spec
+    filt = build_filter()
     collection = getattr(ctx.db, collection_name)
     pipeline: list[dict[str, Any]] = [
         {"$match": filt},

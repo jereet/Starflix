@@ -263,7 +263,7 @@ async def test_mcp_protocol_tools_guardrails_and_coexistence(
                     "apply_review_inferences",
                     {
                         "run_id": "run_mcp_test",
-                        "model": "qwen2.5:7b",
+                        "model": "gemma-4-26b-a4b-it",
                         "decisions": [
                             {
                                 "review_id": str(r_unrated),
@@ -306,7 +306,7 @@ async def test_mcp_protocol_tools_guardrails_and_coexistence(
                     "apply_review_inferences",
                     {
                         "run_id": "run_mcp_test",
-                        "model": "qwen2.5:7b",
+                        "model": "gemma-4-26b-a4b-it",
                         "decisions": [
                             {
                                 "review_id": str(r_unrateable),
@@ -325,7 +325,7 @@ async def test_mcp_protocol_tools_guardrails_and_coexistence(
                     "apply_movie_curation_decisions",
                     {
                         "run_id": "run_mcp_test",
-                        "model": "qwen2.5:7b",
+                        "model": "gemma-4-26b-a4b-it",
                         "fixes": [
                             {
                                 "movie_id": str(m1),

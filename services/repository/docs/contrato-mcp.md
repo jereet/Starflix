@@ -40,7 +40,7 @@ Interfaz **Model Context Protocol (MCP)** expuesta por **`repository`** en `back
      - `action="remove_review"`: elimina físicamente la reseña de `reviews` y registra `audit_logs` con `status="removed"` y `before` real.
    - `purge_exact_comments`: elimina reseñas semilla (`source != "user"`) cuyo `comment` coincida exactamente con patrones basura confirmados y escribe un `audit_log` (`spam_review`, `status="removed"`) por cada documento eliminado.
 8. **`apply_movie_curation_decisions(run_id, model=None, fixes=None, quarantine=None)`**
-   - `fixes`: valida cada `new_value` contra el contrato del campo (`year ∈ [1888, 2030] | null`, `runtime ∈ [1, 600] | null`, `genres` lista limpia no vacía, `imdb_rating ∈ [0, 10] | null`, `imdb_votes >= 0 | null`, `title` normalizado), captura `before` desde MongoDB, delega en `bulk_curate_movies` y escribe `audit_logs` (`status="fixed"`).
+   - `fixes`: valida cada `new_value` contra el contrato del campo (`year ∈ [1888, año en curso (UTC)] | null`, `runtime ∈ [1, 600] | null`, `genres` lista limpia no vacía, `imdb_rating ∈ [0, 10] | null`, `imdb_votes >= 0 | null`, `title` normalizado), captura `before` desde MongoDB, delega en `bulk_curate_movies` y escribe `audit_logs` (`status="fixed"`).
    - `quarantine`: valida `duplicate_movie_id != canonical_movie_id` y existencia de ambos documentos, delega en `quarantine_movies` y escribe `audit_logs` (`anomalyType="duplicate_movie"`, `status="quarantined"`).
 
 ---
