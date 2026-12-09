@@ -24,7 +24,7 @@ La vista de auditoría DEBE mostrar un tablero con los totales consolidados de a
 
 #### Escenario: Tablero con el proceso finalizado
 - **CUANDO** el evaluador abre `/audit` después de completada la curación
-- **ENTONCES** ve los totales de películas deduplicadas, reseñas reasignadas a la película canónica, años normalizados, géneros corregidos, ratings de IMDb ajustados, comentarios basura descartados, reseñas con usuario inválido eliminadas, calificaciones de reseñas convertidas o anuladas, reseñas huérfanas eliminadas, votos consolidados y calificaciones imputadas por el LLM
+- **ENTONCES** ve los totales de cada tipo de anomalía registrado: películas deduplicadas, reseñas reasignadas a la película canónica, títulos con espacios espurios, años normalizados, duraciones normalizadas, géneros corregidos, ratings de IMDb ajustados, comentarios basura descartados, reseñas con usuario inválido eliminadas, fechas de reseñas convertidas o descartadas, calificaciones de reseñas convertidas o anuladas, reseñas huérfanas eliminadas, votos consolidados y calificaciones imputadas por el LLM
 - **Y** en los tipos que mezclan acciones distingue cuántos registros se corrigieron y cuántos se eliminaron
 
 #### Escenario: Tablero durante la curación

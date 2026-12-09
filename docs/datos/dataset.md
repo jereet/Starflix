@@ -67,7 +67,7 @@ salvo que se indique lo contrario; el porcentaje es sobre los 19.842 documentos.
 | `title` | `string` | 100 % | Título; puede tener espacios repetidos o al inicio/fin. |
 | `plot` | `string` | 100 % | Sinopsis corta. |
 | `fullplot` | `string` | 98,5 % | Sinopsis extendida; ausente en 297 documentos. |
-| `year` | `int32` \| `null` \| `string` | 100 % | 19.318 numéricos válidos; 90 numéricos fuera de 1888–2026; 90 strings numéricos; 231 strings corruptos; 113 `null`. |
+| `year` | `int32` \| `null` \| `string` | 100 % | 19.318 numéricos válidos; 90 numéricos fuera del rango 1888 al año en curso; 90 strings numéricos; 231 strings corruptos; 113 `null`. |
 | `runtime` | `int32` \| `null` \| `string` | 98,9 % | 19.184 numéricos válidos (1–600); 87 numéricos inválidos; 88 strings numéricos; 167 strings con unidad (`"120 min"`, `"2h 4m"`); 91 `null`; 225 ausentes. |
 | `genres` | `array<string>` \| `string` | 99,8 % | 19.421 arrays; 378 strings delimitados (`"Action, Drama"`, `"Drama / Thriller"`, `"Comedy\|Drama"`); 43 ausentes. |
 | `rated` | `string` | 67,2 % | Clasificación: `R`, `PG-13`, `PG`, `NOT RATED`, `UNRATED`, `APPROVED`, `G`, `PASSED`, `TV-14`, `TV-PG`, `TV-MA`, `TV-G`, `GP`, `NC-17`, `M`, `X`, `AO`, `TV-Y7`, `Approved`, `Not Rated`. |
@@ -123,7 +123,7 @@ Presencia absoluta sobre los 19.842 documentos (porcentaje sobre el total).
 
 | Anomalía | Conteo | Ejemplo |
 |---|---:|---|
-| `year` numérico fuera de 1888–2026 | 90 | `-2015` |
+| `year` numérico fuera del rango 1888 al año en curso | 90 | `-2015` |
 | `year` string numérico | 90 | `"1994"` |
 | `year` string corrupto | 231 | `"2015è"`, `"circa 1999"`, `"2006è2007"` |
 | `year` nulo | 113 | `null` |
@@ -239,9 +239,7 @@ Notas:
 
 ## 6. Colecciones derivadas (post-curación)
 
-El detalle de las colecciones creadas por la aplicación (`users`, `audit_logs`,
-`system_state`, `translations`, `movies_quarantine`) se documenta en
-[modelo-datos.md](modelo-datos.md).
+Ver [modelo-datos.md](modelo-datos.md) para detalles sobre las colecciones creadas por la aplicación (`users`, `audit_logs`, `system_state`, `translations`, `movies_quarantine`).
 
 ---
 
@@ -257,10 +255,12 @@ El detalle de las colecciones creadas por la aplicación (`users`, `audit_logs`,
 | `reviews` | `{ user_id: 1 }` | No único |
 | `reviews` | `{ movie_id: 1, user_id: 1 }` | No único |
 
-Índices adicionales requeridos por la aplicación (ver [modelo-datos.md](modelo-datos.md)):
+Índices adicionales requeridos por la aplicación:
 - `movies.genres` para filtrado.
 - Índice **único** `(user_id, movie_id)` en `reviews`, que debe crearse **después**
   de consolidar los 458 pares duplicados (si se intenta antes, falla).
+
+Ver [modelo-datos.md](modelo-datos.md) para detalles sobre los índices post-curación.
 
 ---
 

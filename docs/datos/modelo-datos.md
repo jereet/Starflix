@@ -2,7 +2,7 @@
 
 Base de datos: **`peliculas-proyectos`**, gestionada de forma centralizada por el microservicio `Repository`.
 
-Para el análisis detallado de los archivos semilla crudos y sus anomalías exactas, ver [dataset.md](dataset.md).
+Ver [dataset.md](dataset.md) para detalles sobre los archivos semilla crudos y sus anomalías exactas.
 
 ---
 
@@ -38,7 +38,7 @@ No existen en el dataset semilla; las crea o mantiene la aplicación a través d
 | `users` *(derivada)* | `_id` (`usr_0001`…`usr_2000`), `displayName` (`user_name`), `email` (`user_email`) | El dataset **no incluye** colección `users`; las identidades vienen desnormalizadas en `reviews`. `Repository` la materializa de forma perezosa e idempotente desde `reviews` cuando la colección está vacía, filtrando estrictamente `usr_0001`…`usr_2000` (y `cleaning-service` la refresca al cerrar la curación). Respalda `GET /api/users` y la validación de usuarios de `interaction-service`. |
 | `audit_logs` | `runId`, `anomalyType`, `collection`, `documentId`, `documentLabel`, `field`, `before`, `after`, `reason`, `llm {model, justification, confidence, sourceComment}`, `status`, `createdAt` | Trazabilidad de correcciones e inferencias de curación (consultable en `/audit`). |
 | `system_state` | `_id: "global"`, `curation {status, startedAt, finishedAt, metrics}`, `dataVersion`, `updatedAt` | Persistencia del estado de curación de `cleaning-service` (detección de arranque en caliente y resumen de `/audit`). |
-| `translations` | `_id` (`hash(texto + idioma + modelo)`), `sourceHash`, `language`, `translated`, `model`, `createdAt` | Caché de traducciones generadas por `ai-service`. |
+| `translations` | `_id` (SHA-256 determinístico de la versión de clave, el hash del texto, idioma, modelo, `contentType`, `preserveTitle` y `movieTitle` normalizado), `sourceHash` (SHA-256 del texto), `language`, `translated`, `model`, `createdAt` | Caché de traducciones generadas por `ai-service`. |
 | `movies_quarantine` | Documento original de `movies` descartado | Resguardo de películas duplicadas o irrecuperables para auditoría. |
 
 ---

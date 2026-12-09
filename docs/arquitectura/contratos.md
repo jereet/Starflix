@@ -13,7 +13,7 @@ Toda comunicación desde el frontend pasa por el `api-gateway` bajo el prefijo `
 | `GET /api/movies?page&limit&q&genre` | `GET /internal/movies?page&limit&q&genre` | `catalog-service` |
 | `GET /api/movies/{id}` | `GET /internal/movies/{id}` | `catalog-service` |
 | `GET /api/movies/{id}/reviews?page&limit` | `GET /internal/movies/{id}/reviews?page&limit` | `catalog-service` |
-| `GET /api/users?q` | `GET /internal/users?q` | `catalog-service` |
+| `GET /api/users?q&limit` | `GET /internal/users?q&limit` | `catalog-service` |
 | `GET /api/users/{userId}/reviews?minRating&limit` | `GET /internal/users/{userId}/reviews?minRating&limit` | `catalog-service` |
 | `GET /api/recommendations?userId&limit` | `GET /internal/recommendations?userId&limit` | `recommendation-service` |
 | `GET /api/movies/{id}/similar` | `GET /internal/movies/{id}/similar` | `recommendation-service` |
@@ -273,7 +273,7 @@ Cada servicio expresa su estado en sus propias respuestas; ningún servicio le i
 Los microservicios de `backend_net` que requieren leer o escribir datos (`catalog-service`, `interaction-service`, `interaction-worker`, `recommendation-service`, `cleaning-service`, `ai-service`) se comunican exclusivamente con `repository` (nunca directo a MongoDB) mediante:
 
 - **`POST /internal/graphql`:** interfaz GraphQL centralizada para consultas tipadas, barridos por cursor, lecturas crudas en Extended JSON y mutaciones de curación, interacciones, estado, auditoría y caché de traducciones.
-- **`POST /internal/mcp`:** servidor `Repository MCP` (Streamable HTTP) para que el agente LLM de `cleaning-service` diagnostique anomalías y ejecute curación semántica con guardrails y auditoría automática.
+- **`POST /internal/mcp`:** servidor `Repository MCP` (Streamable HTTP) para que el orquestador de `cleaning-service` lea lotes y aplique las decisiones del LLM ya validadas, con guardrails y auditoría automática.
 - **`GET /health`:** verificación de disponibilidad y conectividad con MongoDB (`200` / `503`).
 
 Ver [contrato-graphql.md](../../services/repository/docs/contrato-graphql.md) para detalles sobre el schema SDL, queries, mutations y códigos de error, y [contrato-mcp.md](../../services/repository/docs/contrato-mcp.md) para detalles sobre las herramientas y guardrails de `Repository MCP`.

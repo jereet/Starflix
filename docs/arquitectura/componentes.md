@@ -57,7 +57,7 @@ Encargado de las capacidades de IA orientadas al usuario:
 Interfaz común y centralizada de acceso a los modelos de la base de datos, que abstrae la instancia concreta de persistencia (MongoDB) frente al resto de los microservicios:
 * Centraliza las operaciones de lectura y escritura sobre las colecciones del sistema (`movies`, `reviews`, `audit_logs`, `system_state`, `translations`, `movies_quarantine` y `users`, esta última materializada desde `reviews`).
 * Aísla la lógica de consultas, índices y esquema de almacenamiento del resto de la plataforma.
-* Incluye la implementación de **`Repository MCP`** para exponer acceso controlado a los datos hacia los LLMs utilizados por los microservicios que lo requieran (por ejemplo, `Cleaning Service`).
+* Incluye la implementación de **`Repository MCP`** para exponer acceso controlado a los datos en los flujos asistidos por LLM (por ejemplo, `Cleaning Service`): el orquestador del servicio lee los lotes y aplica por MCP las decisiones del modelo ya validadas; el LLM no recibe herramientas.
 
 ---
 

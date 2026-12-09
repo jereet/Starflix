@@ -14,8 +14,10 @@ cp .env.example .env
 docker compose up --build
 ```
 
+El `.env` solo hace falta para cargar `GEMINI_API_KEY`: todas las demás variables tienen valores por defecto en `docker-compose.yml`, así que `docker compose up --build` funciona también sin ese archivo (con la curación en `degraded` y la traducción no disponible).
+
 - La aplicación queda disponible en `http://localhost` (puerto `FRONTEND_PORT`, por defecto `80`). Es el único puerto publicado al host.
-- **Arranque en frío** (primera vez o tras `docker compose down -v`): MongoDB importa el dataset semilla y `cleaning-service` cura los datos. La curación completa con el LLM tarda entre 11 y 15 minutos. Durante ese tiempo el catálogo y las reseñas se pueden explorar; las recomendaciones y el envío de reseñas quedan bloqueados y la interfaz muestra un aviso. Cuando cada funcionalidad se habilita, la interfaz avisa que hay que recargar la página.
+- **Arranque en frío** (primera vez o tras `docker compose down -v`): MongoDB importa el dataset semilla y `cleaning-service` cura los datos. La curación completa con el LLM tarda entre 9 y 15 minutos. Durante ese tiempo el catálogo y las reseñas se pueden explorar; las recomendaciones y el envío de reseñas quedan bloqueados y la interfaz muestra un aviso. Cuando cada funcionalidad se habilita, la interfaz avisa que hay que recargar la página.
 - **Arranque en caliente** (`docker compose down` + `docker compose up`): los datos curados y el índice de recomendaciones persisten en volúmenes, así que todo queda operativo de inmediato, sin repetir la curación ni la indexación.
 - **Sin `GEMINI_API_KEY`**: la curación aplica todas las reglas determinísticas y queda en estado `degraded`, reintentando cada 45 s. Mientras tanto no se publica `catalog.cleaned`, así que las recomendaciones y las interacciones no se habilitan. La traducción responde `503` y la interfaz muestra un aviso, sin afectar el resto de la plataforma.
 - Para empezar de cero: `docker compose down -v`.
@@ -36,7 +38,7 @@ docker compose up --build
 | `recommendation-service` | Python (FastAPI, NumPy/SciPy/scikit-learn) | Índice híbrido precalculado; responde en milisegundos. |
 | `cleaning-service` | Python (FastAPI) | Curación del dataset con reglas y LLM, auditoría para `/audit`. |
 | `ai-service` | Python (FastAPI) | Traducción de sinopsis y reseñas con Gemini 3.5 Flash-Lite y caché en `Repository`. |
-| `repository` | Python (GraphQL + MCP) | Única puerta a MongoDB: GraphQL para los servicios y `Repository MCP` para el LLM. |
+| `repository` | Python (GraphQL + MCP) | Única puerta a MongoDB: GraphQL para los servicios y `Repository MCP` para las etapas con LLM de la curación. |
 | `mongodb`, `rabbitmq` | Imágenes oficiales | Persistencia (`peliculas-proyectos`) y mensajería (`starflix.events`). |
 
 **Mensajería:** exchange `starflix.events` (topic) con dos colas durables: `interactions` (ingesta de votos) y `catalog.cleaned` (dispara la indexación del recomendador). `recommendations.ready` es un evento sin cola durable. `interaction-service` y `api-gateway` escuchan los hitos con colas temporales exclusivas.
@@ -55,7 +57,7 @@ Por qué tres redes:
 
 - **Defensa en profundidad:** `frontend` solo pertenece a `frontend_net` y `mongodb` solo a `data_net`, así que el frontend no puede resolver ni alcanzar la base. Se verifica con `docker compose exec frontend getent hosts mongodb`, que falla.
 - **Entrada única:** `api-gateway` es el único servicio que pertenece a `frontend_net` y a `backend_net`. Todo pedido del navegador pasa por su validación de borde.
-- **Persistencia centralizada:** `repository` es el único servicio de negocio en `data_net`. Ningún microservicio abre conexión a MongoDB, y el LLM accede a los datos solo a través de `Repository MCP`.
+- **Persistencia centralizada:** `repository` es el único servicio de negocio en `data_net`. Ningún microservicio abre conexión a MongoDB, y las decisiones del LLM llegan a los datos solo a través de `Repository MCP`, que valida y audita cada escritura.
 - **Superficie mínima:** solo `frontend` publica un puerto al host (`FRONTEND_PORT`). Las rutas `/internal/*` y los puertos de MongoDB y RabbitMQ no se exponen.
 
 ---
@@ -118,6 +120,7 @@ Se puede consultar mientras la curación está en curso (muestra los totales acu
 
 - Al recibir `catalog.cleaned`, el servicio lee el dataset curado vía `Repository`, entrena en un hilo de fondo y precalcula el Top-K de cada usuario y de cada película.
 - El índice resultante es inmutable, ocupa menos de 25 MB en RAM y responde cada consulta con lecturas O(1), en menos de 2 ms.
+- El índice se construye una sola vez por versión del catálogo curado (`dataVersion` de `catalog.cleaned`): los votos que llegan después por `interactions` se persisten, pero no recalculan las recomendaciones.
 - Hasta tener índice, el servicio responde `423 RECOMMENDATIONS_INDEXING`.
 - **Warm start:** los artefactos se guardan de forma atómica en el volumen `recommendation_data` (`.npz` + JSON con hashes SHA-256, sin `pickle`) y se cargan en menos de un segundo al reiniciar. Si faltan pero la curación ya terminó, el servicio se reindexa solo.
 
@@ -129,7 +132,7 @@ Ver [modelo-y-algoritmos.md](services/recommendation-service/docs/modelo-y-algor
 
 El catálogo semilla tiene sinopsis y reseñas en inglés. La ficha de cada película ofrece un **desplegable de idioma** con español, inglés, portugués, francés, alemán e italiano (`es`, `en`, `pt`, `fr`, `de`, `it`). Al elegir un idioma, la interfaz traduce:
 
-- **la sinopsis**, en una solicitud individual (`text`, `contentType: "synopsis"`), y
+- **la sinopsis** (corta y extendida), en una solicitud por lote (`texts`, `contentType: "synopsis"`), y
 - **las reseñas visibles** de la página actual, en una sola solicitud por lote (`texts`, `contentType: "review"`). La respuesta mantiene el orden 1:1 y solo se reemplaza el texto del comentario; autor, fecha y calificación no cambian.
 
 El título de la película no se traduce: se envía como `movieTitle` con `preserveTitle: true` y el prompt instruye conservar el título original y los nombres propios (actores, personajes, directores, lugares).
@@ -171,4 +174,4 @@ Starflix/
 - Ver [contratos.md](docs/arquitectura/contratos.md) para detalles sobre los endpoints `/api/*`, los eventos de RabbitMQ y la habilitación progresiva.
 - Ver [infraestructura.md](docs/arquitectura/infraestructura.md) para detalles sobre el compose, las redes y los volúmenes.
 - Ver [docs/specs/](docs/README.md#especificaciones-specs) para detalles sobre las especificaciones verificables por capacidad.
-- Documentación de cada servicio: [api-gateway](services/api-gateway/README.md), [catalog-service](services/catalog-service/README.md), [interaction-service](services/interaction-service/README.md), [interaction-worker](services/interaction-worker/README.md), [recommendation-service](services/recommendation-service/README.md), [cleaning-service](services/cleaning-service/README.md), [ai-service](services/ai-service/README.md), [repository](services/repository/README.md) y [frontend](frontend/README.md).
+- Ver los README de [api-gateway](services/api-gateway/README.md), [catalog-service](services/catalog-service/README.md), [interaction-service](services/interaction-service/README.md), [interaction-worker](services/interaction-worker/README.md), [recommendation-service](services/recommendation-service/README.md), [cleaning-service](services/cleaning-service/README.md), [ai-service](services/ai-service/README.md), [repository](services/repository/README.md) y [frontend](frontend/README.md) para detalles sobre la implementación de cada componente.

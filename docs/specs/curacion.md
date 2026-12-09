@@ -123,7 +123,7 @@ El agente DEBE resolver las colisiones de votos de un mismo usuario sobre una mi
 
 ### Requerimiento: Inferencia semántica de calificaciones con LLM
 
-El agente DEBE usar un modelo de lenguaje (con acceso controlado mediante `Repository MCP` cuando corresponda) para inferir una calificación entera de 1 a 5 en reseñas sobrevivientes cuyo rating es nulo, eliminando aquellas que no puedan asociarse a una calificación válida.
+El sistema DEBE usar un modelo de lenguaje (sin herramientas: el orquestador de `Cleaning Service` lee los lotes y aplica las decisiones validadas mediante `Repository MCP`) para inferir una calificación entera de 1 a 5 en reseñas sobrevivientes cuyo rating es nulo, eliminando aquellas que no puedan asociarse a una calificación válida.
 
 #### Escenario: Reseña con rating nulo y texto evaluable
 - **CUANDO** una reseña tiene `rating: null` y un comentario con contenido de opinión evaluable

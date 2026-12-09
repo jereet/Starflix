@@ -70,7 +70,8 @@ Nota del enunciado:
 
 ### RF-09. Curación y normalización de datos
 Cleaning Service → [Reglas determinísticas] Repository → MongoDB(movies, reviews, movies_quarantine)  
-Cleaning Service → LLM → Repository MCP → Repository → MongoDB(reviews, movies)
+Cleaning Service → Repository MCP (lotes y escrituras validadas) → Repository → MongoDB(reviews, movies)  
+Cleaning Service → LLM (Gemma 4, sin herramientas)
 
 Referencia:
 * En un principio, los datos del dataset se encuentran con problemas, en el primer levantamiento del servidor deben curarse.
@@ -91,7 +92,8 @@ Reglas determinísticas y validación de integridad:
 ---
 
 ### RF-10. Resolución semántica mediante LLM
-Cleaning Service → LLM → Repository MCP → Repository → MongoDB(reviews)
+Cleaning Service → Repository MCP (lotes y escrituras validadas) → Repository → MongoDB(reviews)  
+Cleaning Service → LLM (Gemma 4, sin herramientas)
 
 Referencia:
 * Esto es cuando por ejemplo hay un rating null pero se tiene una reseña de ese usuario. En tal caso el LLM debe inferir una puntuación de rating en base a la reseña.
@@ -131,7 +133,7 @@ Nota del enunciado:
 Frontend → API Gateway (`POST /api/ai/translate`) → AI Service → LLM (Gemini 3.5 Flash-Lite vía API de Gemini)  
 AI Service → Repository (GraphQL `translations` / `saveTranslations`) → MongoDB (`translations`)
 
-* **RF-15 (implementado):** la ficha de película ofrece un desplegable de idioma (`es`, `en`, `pt`, `fr`, `de`, `it`). Al elegir uno, el frontend traduce la sinopsis (solicitud individual) y las reseñas visibles (una solicitud por lote, con orden 1:1), conservando el título original y sin alterar calificaciones ni autores. `AI Service` reutiliza las traducciones guardadas en `translations` y solo llama al LLM por los textos faltantes. Ante `503` (LLM no disponible o timeout de 30 s del Gateway) la interfaz conserva el texto original y muestra un aviso.
+* **RF-15 (implementado):** la ficha de película ofrece un desplegable de idioma (`es`, `en`, `pt`, `fr`, `de`, `it`). Al elegir uno, el frontend traduce la sinopsis corta y extendida (una solicitud por lote) y las reseñas visibles (otra solicitud por lote), ambas con orden 1:1, conservando el título original y sin alterar calificaciones ni autores. `AI Service` reutiliza las traducciones guardadas en `translations` y solo llama al LLM por los textos faltantes. Ante `503` (LLM no disponible o timeout de 30 s del Gateway) la interfaz conserva el texto original y muestra un aviso.
 * **RF-16 (fuera de alcance):** el chat conversacional no forma parte de la entrega; no existe `POST /api/ai/chat`.
 
 Referencia:

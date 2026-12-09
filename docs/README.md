@@ -31,7 +31,8 @@ Visión general y diseño de componentes de la plataforma Starflix (DCIC-Flix26)
   * `RabbitMQ (interactions) → Interaction Worker → Repository`
 
 * **Curación y Auditoría**:
-  * `Cleaning Service → LLM → Repository MCP (Repository)`
+  * `Cleaning Service → Repository MCP (Repository)` (lotes y escrituras validadas)
+  * `Cleaning Service → LLM` (Gemma 4, sin herramientas)
   * `Cleaning Service → Repository`
   * `Cleaning Service → RabbitMQ (catalog.cleaned)`
 
