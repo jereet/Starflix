@@ -18,7 +18,7 @@ Visión general y diseño de componentes de la plataforma Starflix (DCIC-Flix26)
   * `API Gateway → Recommendation Service`
   * `API Gateway → Interaction Service`
   * `API Gateway → Cleaning Service` (auditoría)
-  * `API Gateway → AI Service → LLM`
+  * `API Gateway → AI Service → LLM` (traducción con Gemma 4 vía la API de Gemini)
   * `RabbitMQ (catalog.cleaned, recommendations.ready) → API Gateway` (solo escucha, con colas temporales)
   * `API Gateway → Frontend (SSE en GET /api/events)`
 
@@ -42,7 +42,8 @@ Visión general y diseño de componentes de la plataforma Starflix (DCIC-Flix26)
   * `Recommendation Service → RabbitMQ (recommendations.ready)`
 
 * **IA para el usuario**:
-  * `AI Service → Repository`
+  * `AI Service → Repository` (caché de traducciones en `translations`, vía GraphQL)
+  * El asistente conversacional (chat) está fuera del alcance de la entrega.
 
 * **Persistencia centralizada**:
   * `Repository → MongoDB (movies, reviews, users, audit_logs, system_state, movies_quarantine, translations)`
@@ -74,4 +75,4 @@ Visión general y diseño de componentes de la plataforma Starflix (DCIC-Flix26)
 * Ver [curacion.md](specs/curacion.md) para detalles sobre requerimientos verificables de curación de datos e inferencia con LLM.
 * Ver [auditoria.md](specs/auditoria.md) para detalles sobre requerimientos verificables de la vista de auditoría `/audit`.
 * Ver [ciclo-vida.md](specs/ciclo-vida.md) para detalles sobre requerimientos verificables de arranque en frío, arranque en caliente y disponibilidad progresiva.
-* Ver [ia.md](specs/ia.md) para detalles sobre requerimientos verificables de traducción dinámica y asistente cinéfilo.
+* Ver [ia.md](specs/ia.md) para detalles sobre requerimientos verificables de traducción dinámica de sinopsis y reseñas.

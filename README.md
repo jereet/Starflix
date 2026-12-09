@@ -17,7 +17,7 @@ docker compose up --build
 - La aplicación queda disponible en `http://localhost` (puerto `FRONTEND_PORT`, por defecto `80`). Es el único puerto publicado al host.
 - **Arranque en frío** (primera vez o tras `docker compose down -v`): MongoDB importa el dataset semilla y `cleaning-service` cura los datos. La curación completa con el LLM tarda entre 11 y 15 minutos. Durante ese tiempo el catálogo y las reseñas se pueden explorar; las recomendaciones y el envío de reseñas quedan bloqueados y la interfaz muestra un aviso. Cuando cada funcionalidad se habilita, la interfaz avisa que hay que recargar la página.
 - **Arranque en caliente** (`docker compose down` + `docker compose up`): los datos curados y el índice de recomendaciones persisten en volúmenes, así que todo queda operativo de inmediato, sin repetir la curación ni la indexación.
-- **Sin `GEMINI_API_KEY`**: la curación aplica todas las reglas determinísticas y queda en estado `degraded`, reintentando cada 45 s. Mientras tanto no se publica `catalog.cleaned`, así que las recomendaciones y las interacciones no se habilitan.
+- **Sin `GEMINI_API_KEY`**: la curación aplica todas las reglas determinísticas y queda en estado `degraded`, reintentando cada 45 s. Mientras tanto no se publica `catalog.cleaned`, así que las recomendaciones y las interacciones no se habilitan. La traducción responde `503` y la interfaz muestra un aviso, sin afectar el resto de la plataforma.
 - Para empezar de cero: `docker compose down -v`.
 
 ---
@@ -35,7 +35,7 @@ docker compose up --build
 | `interaction-worker` | Go | Consume la cola `interactions` y persiste las reseñas de forma idempotente. |
 | `recommendation-service` | Python (FastAPI, NumPy/SciPy/scikit-learn) | Índice híbrido precalculado; responde en milisegundos. |
 | `cleaning-service` | Python (FastAPI) | Curación del dataset con reglas y LLM, auditoría para `/audit`. |
-| `ai-service` | — | Traducción y chat cinéfilo (en desarrollo). |
+| `ai-service` | Python (FastAPI) | Traducción de sinopsis y reseñas con Gemma 4 y caché en `Repository`. |
 | `repository` | Python (GraphQL + MCP) | Única puerta a MongoDB: GraphQL para los servicios y `Repository MCP` para el LLM. |
 | `mongodb`, `rabbitmq` | Imágenes oficiales | Persistencia (`peliculas-proyectos`) y mensajería (`starflix.events`). |
 
@@ -125,9 +125,26 @@ Ver [modelo-y-algoritmos.md](services/recommendation-service/docs/modelo-y-algor
 
 ---
 
-## Integraciones con LLM en la interfaz
+## Integración del LLM en la interfaz: traducción dinámica
 
-La traducción multilingüe de sinopsis y reseñas (`POST /api/ai/translate`) y el asistente cinéfilo conversacional (`POST /api/ai/chat`) los provee `ai-service`, que está en desarrollo. Ver [ia.md](docs/specs/ia.md) para detalles sobre los requerimientos de estas capacidades.
+El catálogo semilla tiene sinopsis y reseñas en inglés. La ficha de cada película ofrece un **desplegable de idioma** con español, inglés, portugués, francés, alemán e italiano (`es`, `en`, `pt`, `fr`, `de`, `it`). Al elegir un idioma, la interfaz traduce:
+
+- **la sinopsis**, en una solicitud individual (`text`, `contentType: "synopsis"`), y
+- **las reseñas visibles** de la página actual, en una sola solicitud por lote (`texts`, `contentType: "review"`). La respuesta mantiene el orden 1:1 y solo se reemplaza el texto del comentario; autor, fecha y calificación no cambian.
+
+El título de la película no se traduce: se envía como `movieTitle` con `preserveTitle: true` y el prompt instruye conservar el título original y los nombres propios (actores, personajes, directores, lugares).
+
+**Flujo:** `frontend` → `POST /api/ai/translate` → `api-gateway` (validación de borde) → `ai-service` → Gemma 4.
+
+- **Caché persistida:** `ai-service` calcula una clave determinística por texto, idioma, modelo y contexto, y consulta la colección `translations` a través de `Repository` (GraphQL `translations` / `saveTranslations`; nunca accede a MongoDB directo). Si todos los textos ya están en caché responde sin llamar al LLM (`cached: true`); en un lote parcial solo envía al modelo los textos faltantes y persiste los nuevos. Si `Repository` falla, la traducción se devuelve igual y solo se pierde el guardado.
+- **Modelo:** **Gemma 4 (`gemma-4-26b-a4b-it`) vía la API de Gemini**, el mismo que usa la curación. Ambos servicios comparten `GEMINI_API_KEY`.
+- **Límites:** la API admite 30 solicitudes por minuto por clave para Gemma 4, compartidas con `cleaning-service`; durante una curación en frío la traducción puede recibir `429`. Cada lote de reseñas cuenta como una sola solicitud y los aciertos de caché no consumen cuota. Se aceptan hasta 20 textos por lote y 4.000 caracteres por texto.
+- **Reintentos:** ante `429`, `5xx`, timeouts o JSON inválido, `ai-service` hace hasta 3 intentos (15 s por intento) con backoff exponencial con jitter, dentro de un presupuesto total de 24 s. Si se agotan, responde `503 LLM_UNAVAILABLE` con `Retry-After: 10`.
+- **Timeout y aviso:** el Gateway espera hasta 30 s a `ai-service`; si vence, responde `503 UPSTREAM_UNAVAILABLE`. Ante cualquier error la interfaz conserva el texto original y muestra un aviso (*toast*). Una traducción que termine después del corte igual queda en caché y el siguiente intento la obtiene al instante.
+
+**Fuera de alcance:** el asistente cinéfilo conversacional (chat, RF-16) no forma parte de esta entrega; no existe `POST /api/ai/chat`.
+
+Ver [ai-service](services/ai-service/README.md) para detalles sobre el contrato interno, la caché y el adaptador de Gemini, y [ia.md](docs/specs/ia.md) para detalles sobre los escenarios verificables.
 
 ---
 
