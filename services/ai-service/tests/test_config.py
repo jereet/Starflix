@@ -1,4 +1,4 @@
-"""Pruebas unitarias de configuración, logging y ciclo de vida (T1)."""
+"""Pruebas unitarias de configuración, logging y ciclo de vida."""
 
 import json
 import logging

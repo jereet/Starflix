@@ -28,7 +28,8 @@ class Settings(BaseSettings):
     repository_url: str = "http://repository:8000"
     repository_timeout_ms: int = Field(default=5000, ge=500, le=60000)
 
-    # LLM vía API nativa de Gemini (Gemma 4); GEMINI_API_KEY se comparte con cleaning-service
+    # LLM vía API nativa de Gemini (Gemini 3.5 Flash-Lite); GEMINI_API_KEY se comparte con
+    # cleaning-service, con cuota independiente de la de Gemma 4
     gemini_url: str = "https://generativelanguage.googleapis.com/v1beta"
     gemini_api_key: SecretStr = SecretStr("")
     ai_llm_model: str = "gemini-3.5-flash-lite"

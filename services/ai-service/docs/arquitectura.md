@@ -77,7 +77,7 @@ El dominio depende únicamente del protocolo `TranslationProvider`. El adaptador
 - **Control de latencia y salida:** usa `temperature: 0.1`, `responseMimeType: "application/json"` y `thinkingConfig: {"thinkingLevel": "minimal"}`, descartando partes `thought: true` y validando correspondencia 1:1 por `id`.
 - **Presupuesto interactivo:** reintenta solo ante errores transitorios (`429`, `5xx`, timeouts de red o JSON desalineado) hasta `AI_LLM_MAX_ATTEMPTS` (default `3`) con backoff exponencial `0,5 s · 2^n` acotado por `AI_LLM_BACKOFF_CAP_S` más jitter, dentro de un presupuesto total de `24 s`, por debajo del timeout de `api-gateway` (`AI_UPSTREAM_TIMEOUT_MS=30000`). Cualquier otro estado (p. ej. `400`/`401`/`403`) o la falta de `GEMINI_API_KEY` falla de inmediato sin reintentos. Al agotar los intentos responde `503 LLM_UNAVAILABLE` con `Retry-After: 10`.
 - **Modelo y cuota:** usa `gemini-3.5-flash-lite` (15 solicitudes y 250.000 tokens por minuto), con la misma `GEMINI_API_KEY` que `cleaning-service` pero con cuota independiente de Gemma 4, así que la traducción no compite con la curación. Se eligió por latencia: sobre 10 reseñas reales tarda ~1,7 s contra ~9,8 s de Gemma 4. Cada lote de reseñas cuenta como una sola solicitud (hasta `AI_LLM_MAX_BATCH_SIZE=50`) y los aciertos de caché no consumen cuota.
-- **Si vence el timeout del Gateway:** si la respuesta no llega en 30 s, `api-gateway` corta la llamada y responde `503 UPSTREAM_UNAVAILABLE` (ver [contratos.md](../../../docs/arquitectura/contratos.md)); la traducción que termine después igualmente se persiste en caché y la siguiente solicitud la obtiene con `cached: true`.
+- **Si vence el timeout del Gateway:** si la respuesta no llega en 30 s, `api-gateway` corta la llamada y responde `503 UPSTREAM_UNAVAILABLE`; la traducción que termine después igualmente se persiste en caché y la siguiente solicitud la obtiene con `cached: true`. Ver [contratos.md](../../../docs/arquitectura/contratos.md) para detalles sobre los timeouts y errores del Gateway.
 
 ---
 
@@ -86,7 +86,7 @@ El dominio depende únicamente del protocolo `TranslationProvider`. El adaptador
 | Variable | Default | Descripción |
 |---|---|---|
 | `HOST` / `PORT` | `0.0.0.0` / `3005` | Dirección y puerto interno del servidor HTTP. |
-| `LOG_LEVEL` | `info` | Nivel de logging JSON (`debug`, `info`, `warning`, `error`). |
+| `LOG_LEVEL` | `info` | Nivel de logging JSON (`debug`, `info`, `warn` o `warning`, `error`). |
 | `REPOSITORY_URL` | `http://repository:8000` | URL base interna del microservicio `repository`. |
 | `REPOSITORY_TIMEOUT_MS` | `5000` | Timeout HTTP hacia `repository`. |
 | `GEMINI_URL` | `https://generativelanguage.googleapis.com/v1beta` | Endpoint base de la API nativa de Gemini (no se define en `docker-compose.yml`; solo se sobreescribe en pruebas). |

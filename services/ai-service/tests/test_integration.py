@@ -1,4 +1,4 @@
-"""Pruebas de integración reales contra repository, MongoDB y api-gateway (T8).
+"""Pruebas de integración reales contra repository, MongoDB y api-gateway.
 
 Se ejecutan únicamente cuando están definidas las variables de entorno:
 - AI_IT_REPOSITORY_URL (p. ej. http://repository:8000 en backend_net)
@@ -152,6 +152,6 @@ async def test_integration_gateway_to_ai_service_end_to_end() -> None:
         assert res_chat.status_code == 404
         assert res_chat.json()["error"]["code"] == "ROUTE_NOT_FOUND"
 
-        # El resto de las rutas del gateway siguen operativas.
-        res_status = await client.get("/api/system/status")
-        assert res_status.status_code == 200
+        # El gateway sigue sano tras las llamadas anteriores.
+        res_health = await client.get("/health")
+        assert res_health.status_code == 200

@@ -1,4 +1,4 @@
-"""Pruebas de errores uniformes, schemas y /health (T2)."""
+"""Pruebas de errores uniformes, schemas y /health."""
 
 import httpx
 import pytest

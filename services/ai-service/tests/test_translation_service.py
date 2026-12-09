@@ -1,4 +1,4 @@
-"""Pruebas unitarias de TranslationService (T5)."""
+"""Pruebas unitarias de TranslationService."""
 
 import pytest
 

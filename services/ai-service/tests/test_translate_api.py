@@ -1,4 +1,4 @@
-"""Tests de contrato HTTP de POST /internal/ai/translate (T6)."""
+"""Tests de contrato HTTP de POST /internal/ai/translate."""
 
 import httpx
 import pytest

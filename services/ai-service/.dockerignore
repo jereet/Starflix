@@ -8,5 +8,4 @@ __pycache__/
 docs/
 tests/
 README.md
-tasks.md
 .env

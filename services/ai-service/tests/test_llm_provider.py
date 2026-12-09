@@ -1,4 +1,4 @@
-"""Pruebas unitarias de TranslationProvider, prompts y adaptador Gemini (T4)."""
+"""Pruebas unitarias de TranslationProvider, prompts y adaptador Gemini."""
 
 import json
 from typing import Any

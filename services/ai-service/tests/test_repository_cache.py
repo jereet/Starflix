@@ -1,4 +1,4 @@
-"""Pruebas unitarias de TranslationCacheClient (GraphQL hacia repository) (T3)."""
+"""Pruebas unitarias de TranslationCacheClient (GraphQL hacia repository)."""
 
 import json
 

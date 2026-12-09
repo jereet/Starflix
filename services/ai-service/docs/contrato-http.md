@@ -50,7 +50,7 @@ Acepta exactamente **uno** de `text` (traducción individual) o `texts` (lote, p
 | Campo | Tipo | Obligatorio | Regla |
 |---|---|---|---|
 | `text` | `string` | Sí *(si no se envía `texts`)* | No vacío tras `trim`; máximo `AI_MAX_TEXT_LENGTH` caracteres (default `4000`). |
-| `texts` | `string[]` | Sí *(si no se envía `text`)* | Entre `1` y `AI_LLM_MAX_BATCH_SIZE` (default `20`) cadenas no vacías. |
+| `texts` | `string[]` | Sí *(si no se envía `text`)* | Entre `1` y `AI_LLM_MAX_BATCH_SIZE` (default `50`) cadenas no vacías. |
 | `targetLanguage` | `string` | Sí | Acepta también los aliases `target_language` y `language`. Normaliza códigos regionales (`es-AR` → `es`) y valida contra `AI_SUPPORTED_LANGUAGES` (`es`, `en`, `pt`, `fr`, `de`, `it`). |
 | `sourceLanguage` | `string` | No | Alias `source_language`. Si coincide con `targetLanguage`, devuelve el texto sin cambios sin llamar al LLM. |
 | `contentType` | `string` | No | Alias `content_type`. Valores: `"synopsis"`, `"review"` o `"generic"` (default). |
