@@ -9,7 +9,7 @@ Rutas expuestas por `ai-service` en `backend_net` (puerto `3005`, sin publicaci�
 | Método y Ruta interna | Ruta pública (`api-gateway`) | Descripción |
 |---|---|---|
 | `GET /health` | — *(solo interno)* | Salud del servicio, conectividad con `repository` y estado de configuración del LLM. |
-| `POST /internal/ai/translate` | `POST /api/ai/translate` | Traducción dinámica individual (sinopsis) o por lote (reseñas) con caché persistida. |
+| `POST /internal/ai/translate` | `POST /api/ai/translate` | Traducción dinámica individual (`text`) o por lote (`texts`) con caché persistida. El frontend usa siempre el modo lote, para la sinopsis y para las reseñas. |
 
 El asistente conversacional (chat) está fuera del alcance de la entrega: no existe `POST /internal/ai/chat` (responde `404 ROUTE_NOT_FOUND`).
 
@@ -57,7 +57,7 @@ Acepta exactamente **uno** de `text` (traducción individual) o `texts` (lote, p
 | `movieTitle` | `string` | No | Alias `movie_title`. Título original de referencia para conservar sin traducir. |
 | `preserveTitle` | `boolean` | No | Alias `preserve_title`. Default `true`. |
 
-### Ejemplo — Modo individual (sinopsis)
+### Ejemplo — Modo individual
 
 **Request:**
 ```json

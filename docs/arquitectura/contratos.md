@@ -117,7 +117,7 @@ Canal `text/event-stream` que el `api-gateway` mantiene abierto con cada navegad
 
 ### Contrato de `POST /api/ai/translate`
 
-Traduce una sinopsis (modo individual, `text`) o un lote de reseñas (modo lote, `texts`). El `api-gateway` valida en el borde que el cuerpo sea un único objeto JSON (máximo 64 KiB), que haya idioma destino y que `text` o `texts` no estén vacíos, y reenvía el JSON sin cambios a `POST /internal/ai/translate`. `ai-service` es agnóstico del estado del sistema: nunca responde `423`.
+Acepta `text` (modo individual) o `texts` (modo lote). El frontend usa siempre el modo lote, tanto para la sinopsis (corta y extendida, `contentType: "synopsis"`) como para las reseñas visibles (`contentType: "review"`). El `api-gateway` valida en el borde que el cuerpo sea un único objeto JSON (máximo 64 KiB), que haya idioma destino y que `text` o `texts` no estén vacíos, y reenvía el JSON sin cambios a `POST /internal/ai/translate`. `ai-service` es agnóstico del estado del sistema: nunca responde `423`.
 
 | Campo | Tipo | Regla |
 |---|---|---|

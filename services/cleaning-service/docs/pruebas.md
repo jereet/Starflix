@@ -38,10 +38,12 @@ Arranque en frío completo con `docker compose` sobre el dataset semilla, con vo
 | Tramo | Duración | Resultado |
 |---|---|---|
 | MongoDB (carga del dataset) + `repository` | ~46 s | — |
-| Fases 1 a 4 (determinísticas) | ~23 s | 2.454 películas corregidas. 712 en cuarentena (667 grupos). 4.169 reseñas eliminadas y 2.509 corregidas. 404 votos consolidados. |
+| Fases 1 a 4 (determinísticas) | ~25 s | 2.454 películas corregidas. 712 en cuarentena (667 grupos). 2.099 reseñas eliminadas y 5.255 corregidas (incluye 2.329 reasignadas a la película canónica). 440 votos consolidados. |
 | Fase 5a | ~1 s | Sin años ambiguos: la fecha de estreno resolvió todos. |
-| Fase 5b | ~14 min | 2.129 reseñas, 1.288 aciertos de caché, 35 llamadas al LLM y reintentos por `503` recuperados. |
-| **Total hasta `catalog.cleaned`** | **~15 min** | `system_state` en `done`, evento publicado en la cola durable y `/health` en `done`. |
+| Fase 5b | ~8 min | 2.129 reseñas, 1.288 aciertos de caché, 35 llamadas al LLM y reintentos por `503` recuperados. |
+| **Total hasta `catalog.cleaned`** | **~9 min** | `system_state` en `done`, evento publicado en la cola durable y `/health` en `done`. |
+
+Las cifras de la corrida difieren de los conteos sobre el dataset crudo (691 copias en 647 grupos y 458 pares de votos duplicados, ver [contratos.md](contratos.md)): la deduplicación se aplica después de normalizar títulos y años, lo que agrupa más copias, y la consolidación de votos corre después de eliminar reseñas inválidas y de reasignar las de películas duplicadas.
 
 El volumen de la fase 5b varía levemente entre arranques (~2.050 a ~2.130 reseñas sin rating); la tabla registra la última medición.
 

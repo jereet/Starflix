@@ -4,9 +4,11 @@ Visión general y diseño de componentes de la plataforma Starflix (DCIC-Flix26)
 
 ## Diagrama de Arquitectura
 
-![Diagrama de Arquitectura](diagramas/architecture-diagram-v3.png)
+![Diagrama de Arquitectura](diagramas/starflix-arquitectura-final.png)
 
-> Archivo fuente editable disponible en [Starflix architecture.drawio](diagramas/Starflix%20architecture.drawio).
+> Archivo fuente editable disponible en [starflix-arquitectura-final.drawio](diagramas/starflix-arquitectura-final.drawio).
+
+> Los diagramas de las versiones anteriores de la arquitectura (v1 a v3, previos al desacople de estado) se conservan como referencia histórica en [diagramas/legado/](diagramas/legado/); no describen el sistema actual.
 
 ---
 

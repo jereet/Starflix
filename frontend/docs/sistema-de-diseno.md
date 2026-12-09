@@ -379,7 +379,7 @@ Con enlace “Ver todo →” a la derecha, el enlace es fantasma y se alinea al
 
 ### 7.11 Hero, eyebrow y fila de metadatos
 
-- Eyebrow: `font-eyebrow px-3 py-1 rounded bg-starflix-accent/20 border border-starflix-accent/40 text-starflix-text`, con icono de 14 px en acento.
+- Eyebrow: `font-eyebrow px-3 py-1 rounded bg-starflix-accent/20 border border-starflix-accent/40 text-starflix-text`, solo texto (la etiqueta del motivo del slide no lleva ícono); únicamente el eyebrow del estado vacío conserva el ícono `Film`.
 - Título: `.font-display-title`.
 - Metadatos: `.font-metadata text-xs md:text-sm`, separados por `•`; el rating va en acento con estrella de 12 px.
 - Chip de año: `px-2 py-0.5 rounded bg-starflix-muted/30 border border-starflix-muted/40`.

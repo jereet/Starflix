@@ -26,7 +26,7 @@ El `.env` solo hace falta para cargar `GEMINI_API_KEY`: todas las demás variabl
 
 ## Arquitectura
 
-![Diagrama de arquitectura](docs/diagramas/architecture-diagram-v3.png)
+![Diagrama de arquitectura](docs/diagramas/starflix-arquitectura-final.png)
 
 | Componente | Stack | Rol |
 |---|---|---|
@@ -95,7 +95,7 @@ Se puede consultar mientras la curación está en curso (muestra los totales acu
 
 ## Motor de recomendaciones
 
-**Problema:** el catálogo curado tiene alrededor de 19.150 películas y 59.500 valoraciones de 2.000 usuarios. Cada usuario tiene una mediana de 24 votos, pero las películas siguen una cola larga muy marcada: ~35 % no tiene reseñas, ~37 % tiene 1 o 2, y solo ~5 % supera las 20. Casi todo el catálogo tiene, en cambio, metadatos ricos.
+**Problema:** el catálogo curado tiene alrededor de 19.130 películas y 58.900 valoraciones de 2.000 usuarios. Cada usuario tiene una mediana de 24 votos, pero las películas siguen una cola larga muy marcada: ~35 % no tiene reseñas, ~37 % tiene 1 o 2, y solo ~5 % supera las 20. Casi todo el catálogo tiene, en cambio, metadatos ricos.
 
 **Decisión: ensamble híbrido adaptativo.** Un filtrado colaborativo puro ignoraría más del 70 % del catálogo por falta de votos (*item cold start*). Uno basado solo en contenido desaprovecharía las valoraciones y sobreespecializaría. Por eso se combinan tres capas, con un peso que depende del soporte de cada película:
 

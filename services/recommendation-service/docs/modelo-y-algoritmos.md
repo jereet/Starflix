@@ -6,7 +6,7 @@ Documentación de las decisiones de modelado, análisis del dataset semilla, alt
 
 ## 1. Radiografía empírica del dataset y motivación del enfoque híbrido
 
-Al inspeccionar la distribución real de interacciones válidas (`1..5`) sobre el catálogo de **Starflix** (~19.151 películas únicas post-deduplicación y ~59.500 valoraciones curadas):
+Al inspeccionar la distribución real de interacciones válidas (`1..5`) sobre el catálogo de **Starflix** (~19.130 películas únicas post-deduplicación y ~58.900 valoraciones curadas):
 
 - **Densidad alta por usuario:** los `2.000` usuarios válidos (`usr_0001`–`usr_2000`) poseen entre **10 y 78 reseñas** cada uno (mediana: **24 reseñas**, media: ~30).
 - **Distribución *long-tail* pronunciada por película:**
