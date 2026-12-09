@@ -17,7 +17,6 @@ from datetime import datetime, timezone
 from typing import Any, Literal
 
 MOVIE_YEAR_MIN = 1888
-MOVIE_YEAR_MAX = 2030
 MOVIE_RUNTIME_MIN = 1
 MOVIE_RUNTIME_MAX = 600
 IMDB_RATING_MIN = 0.0
@@ -32,7 +31,7 @@ ANOMALY_BY_FIELD: dict[str, str] = {
     "imdb.votes": "invalid_imdb_rating",
 }
 
-_YEAR_TOKEN_RE = re.compile(r"(?<!\d)(\d{4})(?!\d)")
+YEAR_TOKEN_RE = re.compile(r"(?<!\d)(\d{4})(?!\d)")
 _GENRE_SPLIT_RE = re.compile(r"\s*[,/|;]\s*")
 _RUNTIME_HM_RE = re.compile(r"^(?:(\d+)\s*h(?:ours?|rs?)?)?\s*(?:(\d+)\s*m(?:in(?:utes?|s)?)?)?$")
 _RUNTIME_MIN_RE = re.compile(r"^(\d+)\s*(?:m|min|mins|minutes?)?$")
@@ -88,8 +87,21 @@ def extract_date_year(raw: Any) -> int | None:
     return None
 
 
-def _valid_year(value: int) -> bool:
-    return MOVIE_YEAR_MIN <= value <= MOVIE_YEAR_MAX
+def current_year() -> int:
+    """Año en curso (UTC): máximo válido de `year`, igual que en `repository`.
+
+    Se evalúa en cada llamada para no fijar el rango al importar el módulo.
+    """
+    return datetime.now(timezone.utc).year
+
+
+def is_valid_year(value: int) -> bool:
+    return MOVIE_YEAR_MIN <= value <= current_year()
+
+
+def year_candidates(text: str) -> tuple[int, ...]:
+    """Años válidos (sin repetir, en orden de aparición) presentes en un texto."""
+    return tuple(dict.fromkeys(int(tok) for tok in YEAR_TOKEN_RE.findall(text) if is_valid_year(int(tok))))
 
 
 # --- title ---
@@ -110,12 +122,12 @@ def normalize_year(raw: Any, released_year: int | None) -> FieldOutcome:
     if raw is None:
         return OK
     if is_strict_int(raw):
-        if _valid_year(raw):
+        if is_valid_year(raw):
             return OK
         return _year_from_out_of_range(raw, raw, released_year)
     if isinstance(raw, float) and raw.is_integer():
         value = int(raw)
-        if _valid_year(value):
+        if is_valid_year(value):
             return _set(value, "Año numérico almacenado como decimal.")
         return _year_from_out_of_range(raw, value, released_year)
     if not isinstance(raw, str):
@@ -124,13 +136,11 @@ def normalize_year(raw: Any, released_year: int | None) -> FieldOutcome:
     text = raw.strip()
     if re.fullmatch(r"-?\d+", text):
         value = int(text)
-        if _valid_year(value):
+        if is_valid_year(value):
             return _set(value, "Año almacenado como texto numérico.")
         return _year_from_out_of_range(raw, value, released_year)
 
-    candidates = tuple(
-        dict.fromkeys(int(tok) for tok in _YEAR_TOKEN_RE.findall(text) if _valid_year(int(tok)))
-    )
+    candidates = year_candidates(text)
     if len(candidates) == 1:
         return _set(candidates[0], "Año con caracteres espurios; se extrajo el único año válido.")
     if len(candidates) > 1:
@@ -144,15 +154,15 @@ def normalize_year(raw: Any, released_year: int | None) -> FieldOutcome:
             reason="Año con varios candidatos sin evidencia determinística.",
             candidates=candidates,
         )
-    if released_year is not None and _valid_year(released_year):
+    if released_year is not None and is_valid_year(released_year):
         return _set(released_year, "Año irreconocible; se tomó el año de la fecha de estreno.")
     return _set(None, "Año irreconocible y sin fecha de estreno; se marca como no disponible.")
 
 
 def _year_from_out_of_range(raw: Any, value: int, released_year: int | None) -> FieldOutcome:
-    if released_year is not None and _valid_year(released_year):
+    if released_year is not None and is_valid_year(released_year):
         return _set(released_year, "Año fuera de rango; se tomó el año de la fecha de estreno.")
-    if _valid_year(abs(value)):
+    if is_valid_year(abs(value)):
         return _set(abs(value), "Año con signo espurio; se conservó su valor absoluto.")
     return _set(None, "Año fuera de rango sin evidencia para corregirlo; se marca como no disponible.")
 

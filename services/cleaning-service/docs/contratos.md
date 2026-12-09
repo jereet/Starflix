@@ -1,6 +1,8 @@
 # Contratos de `cleaning-service`
 
-Interfaces que expone y consume `cleaning-service`. Los contratos generales del sistema están en [contratos.md](../../../docs/arquitectura/contratos.md); acá se detalla solo lo propio del servicio.
+Interfaces que expone y consume `cleaning-service`; acá se detalla solo lo propio del servicio.
+
+Ver [contratos.md](../../../docs/arquitectura/contratos.md) para detalles sobre los contratos generales del sistema.
 
 ---
 
@@ -69,7 +71,7 @@ Liveness del proceso para el `healthcheck` de Docker Compose. Siempre responde `
       "collection": "reviews", "documentId": "573a…", "documentLabel": null,
       "field": "rating", "before": null, "after": 4,
       "reason": "Comentario elogioso sobre la actuación",
-      "llm": { "model": "gemma-4-26b-a4b-it", "justification": "…", "confidence": 0.82, "sourceComment": "Great movie…" },
+      "llm": { "model": "gemma-4-26b-a4b-it", "justification": "…", "confidence": null, "sourceComment": "Great movie…" },
       "status": "inferred", "createdAt": "2026-12-08T10:20:00Z"
     }
   ],
@@ -78,7 +80,7 @@ Liveness del proceso para el `healthcheck` de Docker Compose. Siempre responde `
 }
 ```
 
-Los registros se ordenan del más reciente al más antiguo.
+Los registros se ordenan del más reciente al más antiguo. `llm.confidence` se conserva por compatibilidad con el registro de `repository`, pero `cleaning-service` no lo informa: siempre llega `null`.
 
 ### Errores
 

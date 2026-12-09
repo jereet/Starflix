@@ -12,7 +12,6 @@ from dataclasses import dataclass
 class ReviewDecision:
     action: str  # "infer_rating" | "remove_review"
     rating: int | None
-    confidence: float | None
     justification: str
 
 
@@ -29,6 +28,3 @@ class InferenceCache:
 
     def put(self, comment: str, decision: ReviewDecision) -> None:
         self._entries[normalize_comment(comment)] = decision
-
-    def __len__(self) -> int:
-        return len(self._entries)

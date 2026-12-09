@@ -47,10 +47,10 @@ def parse_decision(raw: Any) -> ReviewDecision | None:
     justification = str(raw.get("justification") or "").strip() or "Sin justificación del modelo."
     if action == "infer_rating":
         if isinstance(rating, int) and not isinstance(rating, bool) and 1 <= rating <= 5:
-            return ReviewDecision("infer_rating", rating, None, justification)
+            return ReviewDecision("infer_rating", rating, justification)
         return None
     if action == "remove_review":
-        return ReviewDecision("remove_review", None, None, justification)
+        return ReviewDecision("remove_review", None, justification)
     return None
 
 
@@ -109,7 +109,6 @@ class SemanticReviewsStage:
                         "rating": None,
                         "anomaly_type": "spam_review",
                         "justification": _NO_TEXT_JUSTIFICATION,
-                        "confidence": None,
                     }
                 )
                 result.removed += 1
@@ -131,7 +130,6 @@ class SemanticReviewsStage:
                 decision = ReviewDecision(
                     "remove_review",
                     None,
-                    None,
                     f"El modelo no devolvió una calificación válida tras {self._max_retries + 1} intentos.",
                 )
             decisions.append(
@@ -141,7 +139,6 @@ class SemanticReviewsStage:
                     "rating": decision.rating,
                     "anomaly_type": "llm_rating_inference",
                     "justification": decision.justification,
-                    "confidence": decision.confidence,
                 }
             )
             if decision.action == "infer_rating":

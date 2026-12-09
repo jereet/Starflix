@@ -18,7 +18,7 @@ _ENTRY = {
     "after": 4,
     "reason": "Comentario elogioso",
     "llm": {
-        "model": "qwen2.5:1.5b",
+        "model": "gemma-4-26b-a4b-it",
         "justification": "Comentario elogioso",
         "confidence": 0.8,
         "sourceComment": "Great movie",

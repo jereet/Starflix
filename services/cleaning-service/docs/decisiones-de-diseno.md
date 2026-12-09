@@ -141,6 +141,23 @@ Con el modelo local se había reducido la salida a etiquetas de sentimiento en l
     - El dataset crudo no trae ninguna reseña con `comment: null` ni sin el campo, así que `null` identifica sin ambigüedad a las reseñas ya clasificadas: `is_junk_comment` no lo trata como basura, mientras que un comentario ausente o que no es texto sigue eliminándose.
 - **Consecuencias:** la fase 3 es idempotente: una segunda pasada no ve cambios en las reseñas clasificadas y su auditoría `fixed` no se pisa con una baja. Las reseñas de usuarios (`source: "user"`) nunca se clasifican.
 
+## D15. Reseñas que el LLM no puede calificar: baja en lugar de `degraded`
+
+- **Contexto:** en la fase 5b hay dos maneras de que una reseña con `rating: null` no reciba una calificación:
+  - **El modelo responde, pero sin una decisión válida para la reseña:** JSON no interpretable, ítem ausente, `rating` fuera de `1..5`, decimal o booleano, o una acción desconocida.
+  - **El modelo decide `remove_review`:** el prompt le pide esa acción cuando el comentario no tiene opinión evaluable (texto sin sentido, marcadores como `ok`, `idk` o `asdf`, o hechos neutros sin valoración).
+- **Comportamiento exacto** (`app/pipeline/semantic_reviews.py`):
+  - **Respuesta inválida:** los ítems sin decisión válida, o el lote entero si la respuesta no es JSON interpretable (`LLMResponseError`), se reintentan hasta `LLM_MAX_RETRIES` veces más (por defecto, 3 intentos en total). Agotados los reintentos, la reseña se elimina (`llm_rating_inference`, `status: removed`) con la justificación "El modelo no devolvió una calificación válida tras N intentos".
+  - **`remove_review` del modelo:** se acepta tal cual y la reseña se elimina con la justificación redactada por el modelo.
+  - **Proveedor caído:** a esta baja **no** se llega si el proveedor no responde. Un `429`/`5xx` o un error de red se reintentan dentro del proveedor hasta `LLM_MAX_ATTEMPTS` con backoff; agotados esos intentos, o ante un rechazo no transitorio (por ejemplo, clave inválida), se lanza `LLMUnavailableError`, que corta la fase sin escribir la ventana en curso y pasa la curación a `degraded` (D13). Al recuperarse el LLM, la corrida se reanuda con el mismo `runId`.
+- **Decisión:** se mantiene la baja en los dos primeros casos y `degraded` solo para la indisponibilidad del proveedor.
+  - **Cumple la spec:** la curación exige eliminar las reseñas sin opinión evaluable y las que, agotados los reintentos, no obtienen una calificación entera válida.
+  - **No se pierde ningún voto:** son reseñas sin rating; lo único que se descarta es un texto que no se pudo asociar a una calificación.
+  - **No se bloquea la plataforma** por unos pocos ítems que el modelo no sabe resolver: si esos fallos pasaran la curación a `degraded`, nunca se publicaría `catalog.cleaned`.
+- **Consecuencias:**
+  - **Hechos neutros:** un comentario que solo describe la película, sin valorarla, también se elimina. Se acepta porque no hay de dónde inferir la nota y la spec no admite reseñas sin rating tras la curación.
+  - **Trazabilidad:** cada baja queda en `/audit` con su justificación, lo que permite distinguir la decisión del modelo de la baja por reintentos agotados.
+
 ---
 
 ## Referencias

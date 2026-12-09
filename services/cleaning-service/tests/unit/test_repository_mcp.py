@@ -46,13 +46,13 @@ async def test_sesion_envia_argumentos_de_cada_herramienta():
     caller = _Caller()
     session = McpSession(caller)
     await session.get_unrated_reviews_batch("abc", 25)
-    await session.apply_review_inferences("run_1", "qwen2.5:1.5b", [{"review_id": "x"}])
+    await session.apply_review_inferences("run_1", "gemma-4-26b-a4b-it", [{"review_id": "x"}])
     await session.get_anomalous_movies_batch(None, 25)
     assert caller.calls == [
         ("get_unrated_reviews_batch", {"limit": 25, "after_id": "abc"}),
         (
             "apply_review_inferences",
-            {"run_id": "run_1", "model": "qwen2.5:1.5b", "decisions": [{"review_id": "x"}]},
+            {"run_id": "run_1", "model": "gemma-4-26b-a4b-it", "decisions": [{"review_id": "x"}]},
         ),
         ("get_anomalous_movies_batch", {"focus": "field_violations", "limit": 25, "after_id": None}),
     ]

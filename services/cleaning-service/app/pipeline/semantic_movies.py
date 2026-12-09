@@ -6,7 +6,6 @@ determinística en la fase 1 (D3).
 """
 
 import logging
-import re
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -14,11 +13,9 @@ from app.clients.repository_mcp import McpSession
 from app.config import Settings
 from app.llm.base import LLMProvider, LLMResponseError
 from app.llm.prompts import build_years_prompt, decisions_by_id
-from app.pipeline.movies_rules import MOVIE_YEAR_MAX, MOVIE_YEAR_MIN
+from app.pipeline.movies_rules import year_candidates
 
 logger = logging.getLogger(__name__)
-
-_YEAR_TOKEN_RE = re.compile(r"(?<!\d)(\d{4})(?!\d)")
 
 
 @dataclass(frozen=True)
@@ -48,13 +45,7 @@ def tasks_from_item(item: dict[str, Any]) -> list[MovieTask]:
 
     year = raw.get("year")
     if isinstance(year, str):
-        candidates = tuple(
-            dict.fromkeys(
-                int(tok)
-                for tok in _YEAR_TOKEN_RE.findall(year)
-                if MOVIE_YEAR_MIN <= int(tok) <= MOVIE_YEAR_MAX
-            )
-        )
+        candidates = year_candidates(year)
         if len(candidates) > 1:
             tasks.append(MovieTask(f"{movie_id}:year", movie_id, title, "year", year, candidates))
 

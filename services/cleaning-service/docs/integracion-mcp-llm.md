@@ -50,16 +50,18 @@ Las que tienen comentario vacío o sin opinión (`ok`, `idk`, `n/a`, `no comment
 4. **Validación por ítem** (`parse_decision`):
    - Se acepta `infer_rating` solo con un entero `1..5` (se rechazan booleanos y decimales) y `remove_review` sin rating.
    - Los ítems inválidos o ausentes en la respuesta se reintentan hasta `LLM_MAX_RETRIES` veces.
+   - Si la respuesta no es JSON interpretable, se reintenta el lote entero.
    - Agotados los reintentos, la reseña se elimina, como exige la spec, con la justificación "El modelo no devolvió una calificación válida tras N intentos".
+   - Esta baja solo ocurre cuando el modelo **responde** sin una decisión válida. Si el proveedor no responde (errores `429`/`5xx` o de red agotados, o un rechazo no transitorio), la fase se corta sin escribir la ventana en curso y la curación pasa a `degraded` (D13). Ver [decisiones-de-diseno.md](decisiones-de-diseno.md) para detalles sobre esta decisión (D15).
 5. **Escritura:** `apply_review_inferences` aplica cada ventana en tramos de hasta 100 decisiones (tope de `repository`).
    - Las inferencias quedan auditadas como `llm_rating_inference` / `inferred`, con modelo, justificación del modelo y comentario original.
-   - Las bajas por falta de opinión evaluable quedan como `llm_rating_inference` / `removed`.
+   - Las bajas quedan como `llm_rating_inference` / `removed`: las que decide el modelo con `remove_review` (comentario sin opinión evaluable, incluidos los hechos neutros sin valoración, según el prompt) y las de reintentos agotados.
    - La herramienta rechaza (`already_rated`) cualquier intento de pisar un rating válido existente.
 
 **Doble registro (D10):** las reseñas cuyo rating original era inválido (por ejemplo, `999`) ya tienen una entrada `invalid_review_rating` de la fase 3 con el valor original. La entrada de esta fase registra la transición `null → rating inferido`.
 
 **Rendimiento** (medido con `gemma-4-26b-a4b-it`, 2 lotes concurrentes):
-- **Volumen:** las ~2.100 reseñas sin rating tienen ~1.250 textos únicos.
+- **Volumen:** según el arranque, llegan entre ~2.050 y ~2.130 reseñas sin rating, con ~840 textos únicos. La última medición de punta a punta procesó 2.129 reseñas: 1.288 se resolvieron por la caché (textos repetidos) y el resto en 35 llamadas al LLM.
 - **Velocidad:** ~0,67 s por texto, lo que deja la fase 5b en ~14 minutos.
 - **Calidad**, contra las calificaciones reales del dataset: 83% de acierto exacto y 97–98% dentro de ±1 estrella.
 

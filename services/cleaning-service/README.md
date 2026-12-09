@@ -23,7 +23,7 @@ python -m venv .venv && .venv/bin/pip install -e ".[dev]"
 ## Documentación
 
 - Ver [docs/arquitectura.md](docs/arquitectura.md) para detalles sobre los componentes internos y los límites de red.
-- Ver [docs/decisiones-de-diseno.md](docs/decisiones-de-diseno.md) para detalles sobre las decisiones de diseño (D1–D13).
+- Ver [docs/decisiones-de-diseno.md](docs/decisiones-de-diseno.md) para detalles sobre las decisiones de diseño (D1–D15).
 - Ver [docs/flujo-curacion.md](docs/flujo-curacion.md) para detalles sobre las fases y las reglas por anomalía.
 - Ver [docs/integracion-mcp-llm.md](docs/integracion-mcp-llm.md) para detalles sobre el uso de `Repository MCP` y el LLM.
 - Ver [docs/ciclo-de-vida.md](docs/ciclo-de-vida.md) para detalles sobre los arranques en frío y en caliente, el modo degradado y los índices.

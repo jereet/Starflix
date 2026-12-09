@@ -40,8 +40,10 @@ Arranque en frío completo con `docker compose` sobre el dataset semilla, con vo
 | MongoDB (carga del dataset) + `repository` | ~46 s | — |
 | Fases 1 a 4 (determinísticas) | ~23 s | 2.454 películas corregidas. 712 en cuarentena (667 grupos). 4.169 reseñas eliminadas y 2.509 corregidas. 404 votos consolidados. |
 | Fase 5a | ~1 s | Sin años ambiguos: la fecha de estreno resolvió todos. |
-| Fase 5b | ~14 min | 2.054 reseñas, 831 textos únicos, 35 llamadas, 40 reintentos por `503` recuperados. |
+| Fase 5b | ~14 min | 2.129 reseñas, 1.288 aciertos de caché, 35 llamadas al LLM y reintentos por `503` recuperados. |
 | **Total hasta `catalog.cleaned`** | **~15 min** | `system_state` en `done`, evento publicado en la cola durable y `/health` en `done`. |
+
+El volumen de la fase 5b varía levemente entre arranques (~2.050 a ~2.130 reseñas sin rating); la tabla registra la última medición.
 
 También se verificó la reanudación idempotente: un reinicio a mitad de la fase 5b retoma con el mismo `runId` y las fases 1 a 4 terminan sin cambios en ~20 s.
 

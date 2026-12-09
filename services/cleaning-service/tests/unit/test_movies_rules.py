@@ -1,5 +1,7 @@
 import pytest
 
+from app.pipeline import movies_rules
+
 from app.pipeline.movies_rules import (
     duplicate_key,
     pick_canonical,
@@ -45,6 +47,15 @@ def test_normalizacion_de_anios(raw, released, expected):
 def test_anio_valido_o_nulo_no_se_toca():
     assert normalize_year(1994, None).action == "ok"
     assert normalize_year(None, 1994).action == "ok"
+
+
+def test_anio_maximo_es_el_anio_en_curso(monkeypatch):
+    # Se fija el "año en curso" para no depender de la fecha real.
+    monkeypatch.setattr(movies_rules, "current_year", lambda: 2026)
+    assert normalize_year(2026, None).action == "ok"
+    assert normalize_year(2027, None).after is None
+    assert normalize_year("2026è2027", None).after == 2026
+    assert movies_rules.year_candidates("1999 / 2027 / 2003") == (1999, 2003)
 
 
 def test_anio_con_varios_candidatos_sin_evidencia_se_delega_al_llm():

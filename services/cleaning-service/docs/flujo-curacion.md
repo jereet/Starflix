@@ -1,6 +1,8 @@
 # Flujo de curación
 
-Fases del pipeline de `cleaning-service`, reglas exactas por anomalía y su mapeo a auditoría. Los conteos de referencia del dataset semilla están en [dataset.md](../../../docs/datos/dataset.md).
+Fases del pipeline de `cleaning-service`, reglas exactas por anomalía y su mapeo a auditoría.
+
+Ver [dataset.md](../../../docs/datos/dataset.md) para detalles sobre los conteos de referencia del dataset semilla.
 
 ```mermaid
 flowchart TD
@@ -23,7 +25,7 @@ Las fases 1 a 4 son determinísticas e idempotentes y se completan siempre antes
 
 ## Fase 1. Normalización determinística de `movies`
 
-`rawMoviesBatch` recorre la colección por cursor y, para cada documento, evalúa los seis campos con funciones puras (`app/pipeline/movies_rules.py`). Los rangos replican los validadores de `repository` (`year` en `1888..2030`, `runtime` en `1..600`, `imdb.rating` en `0..10`).
+`rawMoviesBatch` recorre la colección por cursor y, para cada documento, evalúa los seis campos con funciones puras (`app/pipeline/movies_rules.py`). Los rangos replican los validadores de `repository` (`year` en `1888..año en curso (UTC)`, evaluado en cada corrida, `runtime` en `1..600`, `imdb.rating` en `0..10`).
 
 | Campo | Regla | `anomalyType` | Resultado |
 |---|---|---|---|
@@ -90,5 +92,5 @@ Se ejecutan solo con el modelo disponible y a través de `Repository MCP`. Ver [
 
 ## Referencias
 
-- Ver [decisiones-de-diseno.md](decisiones-de-diseno.md) para detalles sobre las decisiones D1–D13.
+- Ver [decisiones-de-diseno.md](decisiones-de-diseno.md) para detalles sobre las decisiones D1–D15.
 - Ver [curacion.md](../../../docs/specs/curacion.md) para detalles sobre los requerimientos verificables de cada regla.
